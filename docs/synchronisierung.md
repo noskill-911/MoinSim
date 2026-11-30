@@ -51,6 +51,13 @@
 4. Beim Zurücksetzen bleibt der Zugangscode gültig. Bereits geöffnete Geräte
    zeigen „Wartet auf Start“. Ein erneuter Aufruf oder „Patient starten“ startet
    die neue Runde. Einzelreset und Übungsreset ändern den zentralen Zustand.
+   Jeden Tag um **00:00 Uhr Hamburger Zeit** setzt der Server alle aktiven Übungen
+   zurück, auch wenn kein Browser geöffnet ist. Eintreffzeit, Patientenverläufe,
+   Sichtungsentscheidungen und dokumentierte Maßnahmen beginnen mit der nächsten
+   Runde neu. Besetzung, Einstellungen und QR-Codes bleiben erhalten. Die
+   ursprüngliche Gültigkeitsfrist der QR-Codes läuft weiter. Um die Zeiten für
+   eine spätere Nachbesprechung zu behalten, die Übung vor Mitternacht
+   **deaktivieren**. Inaktive und bereits abgelaufene Übungen behalten ihren Bericht.
 5. Unter **Übung** stehen die Besetzungszahlen direkt in der Patientenübersicht.
    Die Tabelle zählt jede Person einmal nach ihrer aktuellen Soll-SK und dem
    jüngsten dokumentierten Schritt. Erstversorgung, Betreuung und die
@@ -95,7 +102,9 @@
    versorgte Person von Rot auf Schwarz, sind beide Zeitpunkte im Bericht sichtbar.
    Die **QR-Druckliste (A4)** kann alle Karten, ein Fahrzeug oder eine
    einzelne Station ausgeben. Auf jeder Karte stehen Übungsname und Station.
-   Der Gesamtsatz beginnt mit der Ausbilderübersicht. Ihre Tabelle zeigt die
+   Der Button **Kompletten Übungssatz drucken (A4)** steht in der Konfiguration
+   direkt bei der Besetzungsübersicht. Der Gesamtsatz beginnt mit der
+   Ausbilderübersicht. Ihre Tabelle zeigt die
    Befreiungslage sowie den SK-Verlauf. Bei einem geplanten Wechsel stehen
    Ausgangs- und Zielkategorie mit Pfeil und Wechselzeit in derselben Spalte.
 6. Die Übung ist auf 45 Minuten ausgelegt. Die Zeit zählt ab dem jeweiligen

@@ -523,7 +523,14 @@
       row.cells[0].querySelector('small').textContent = total === 1 ? '1 Person' : total + ' Personen';
     }
     el('liveSkSummary').hidden = !patients.length;
+    el('jumpToStations').hidden = !patients.length;
   }
+
+  el('jumpToStations').addEventListener('click', () => {
+    const title = el('patientOverviewTitle');
+    title.focus({ preventScroll: true });
+    title.scrollIntoView({ block: 'start' });
+  });
 
   function firstTriageSource(patient) {
     if (!patient.first_triage_at) return '–';

@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>TraumaSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=patient-actions">
+  <link rel="stylesheet" href="style.css?v=station-layout">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -94,6 +94,7 @@
                     <h3 id="stateControlsTitle">Übungszustand</h3>
                     <button id="resetAll" class="action-danger" type="button" data-action="reset_all">Ganze Übung zurücksetzen</button>
                     <button id="closeExercise" class="action-danger" type="button" data-action="close">Übung deaktivieren</button>
+                    <p class="muted small">Aktive Übungen werden um 00:00 Uhr (Hamburger Zeit) zurückgesetzt. Für die Nachbesprechung die Übung vorher deaktivieren.</p>
                   </section>
                 </div>
                 <p id="exerciseFeedback" class="trainer-feedback" role="status"></p>
@@ -206,7 +207,9 @@
             <div><dt>Einklemmungsstellen</dt><dd id="compositionObjects">0</dd></div>
             <div><dt>Personen</dt><dd id="compositionPatients">0</dd></div>
           </dl>
+          <button id="printConfiguredWholeExercise" type="button" aria-describedby="wholeSetContents" disabled>Kompletten Übungssatz drucken (A4)</button>
           <button id="editExerciseTitle" class="action-secondary" type="button" aria-controls="renameExerciseForm" hidden>Umbenennen</button>
+          <p id="wholeSetContents" class="muted small">Seite 1 bleibt bei der Übungsleitung. Danach folgen das Briefing-Blatt und die Patientenkarten.</p>
           <form id="renameExerciseForm" hidden>
             <label for="renameExerciseTitle">Übungsname</label>
             <input id="renameExerciseTitle" maxlength="120" required>
@@ -360,9 +363,6 @@
             <p id="printFeedback" class="trainer-feedback" role="status"></p>
             <p class="muted small">Die Karten enthalten den Ausgangszustand und die Patientenaussage. Bei langen Texten können zusätzliche Seiten entstehen. Wähle im Druckdialog deinen Drucker oder „Als PDF speichern“.</p>
           </details>
-          <h3>Kompletter Übungssatz</h3>
-          <p class="muted small">Der nummerierte Satz beginnt mit der Ausbilderübersicht. Danach folgen das Briefing-Blatt und alle Patientenkarten. Behalte die Ausbilderübersicht bei der Übungsleitung.</p>
-          <button id="printConfiguredWholeExercise" type="button" disabled>Kompletten Übungssatz drucken (A4)</button>
           <h3>Für Ausbilder freigeben</h3>
           <p class="muted small">Ein bestätigtes Ausbilderkonto erhält über einen persönlichen Freigabelink Lesezugriff auf den Übungsbericht. Die Freigabe kann widerrufen werden.</p>
           <button id="shareConfiguredExercise" class="action-secondary" type="button" aria-haspopup="dialog" aria-controls="shareExerciseDialog">Für Ausbilder freigeben</button>
@@ -380,6 +380,7 @@
           <div id="exerciseProgress" class="exercise-progress" role="group" aria-label="Übungsfortschritt und Soll-Sichtungskategorien">
             <span>Erstkontakt erfolgt <strong id="contactProgress">0 von 0</strong></span>
             <span>Maßnahme dokumentiert <strong id="careProgress">0 von 0</strong></span>
+            <button id="jumpToStations" class="action-secondary" type="button" aria-controls="patientOverview" hidden>Zu den Stationen</button>
             <table id="liveSkSummary" class="live-sk-summary" role="table" hidden>
               <caption>Patienten nach Versorgungsstand<small>Jede Person zählt einmal, nach ihrer zuletzt dokumentierten Maßnahme und ihrer aktuellen Soll-SK.</small></caption>
               <thead role="rowgroup"><tr id="liveSkHead" role="row"><th scope="col" role="columnheader">Versorgungsstand</th></tr></thead>
@@ -585,6 +586,6 @@
 <script src="scenario-validation.js?v=triage"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=compact-instructor-print"></script>
-<script src="trainer.js?v=patient-actions"></script>
+<script src="trainer.js?v=station-layout"></script>
 </body>
 </html>

@@ -353,7 +353,7 @@ button:disabled { opacity: .55; cursor: default; }
 .exercise-start-choices label:has(input:checked) { border-color: var(--navy); font-weight: 700; }
 .exercise-start-choices label:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
 #archiveReportDialog {
-  width: min(54rem, calc(100% - 1.5rem));
+  width: min(78rem, calc(100% - 1.5rem));
   max-height: calc(100% - 1.5rem);
   padding: clamp(.8rem, 3vw, 1.35rem);
   border: 1px solid var(--line);
@@ -389,6 +389,8 @@ button:disabled { opacity: .55; cursor: default; }
   .archive-report-actions button { padding-inline: .6rem; }
   .archive-report-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .archive-report-meta dd { font-size: .9rem; overflow-wrap: anywhere; }
+}
+@media (max-width: 1024px) {
   .archive-report-table { display: none; }
   .archive-report-cards { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; }
   .archive-patient-card { min-width: 0; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: .45rem; }
@@ -545,6 +547,7 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
 .exercise-control-group button { max-width: 100%; margin: 0; text-align: left; }
 .exercise-progress { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .55rem 0 .25rem; padding: .4rem .65rem; border-radius: .4rem; background: var(--surface-soft); }
 .exercise-progress > span { display: flex; gap: .4rem; align-items: baseline; }
+#jumpToStations { display: none; }
 .live-sk-summary { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .9rem; }
 .live-sk-summary caption { text-align: left; font-weight: 650; margin: .2rem 0; }
 .live-sk-summary :is(th, td) { text-align: center; padding: .3rem .15rem; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; hyphens: auto; }
@@ -555,6 +558,8 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
 .live-sk-summary .care-stage-empty { color: var(--muted); font-weight: 400; }
 .live-sk-summary .care-stage-label { display: none; }
 @media (max-width: 560px) {
+  #jumpToStations { display: inline-flex; align-items: center; margin: .15rem 0; }
+  .live-sk-summary .care-stage-empty { display: none; }
   .live-sk-summary, .live-sk-summary caption, .live-sk-summary tbody { display: block; }
   .live-sk-summary thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
   .live-sk-summary tbody tr { display: flex; flex-wrap: wrap; gap: .3rem .8rem; padding: .45rem .55rem; margin-top: .35rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }

@@ -32,6 +32,10 @@ alter table public.traumasim_sessions
  add column if not exists triage_mode text not null default 'automatic' check (triage_mode in ('automatic', 'choose')),
  add column if not exists arrived_at timestamptz,
  add column if not exists inactive_at timestamptz;
+-- The installation day is already handled. New exercises start on their local creation day.
+alter table public.traumasim_sessions add column if not exists last_reset_day date not null
+ default ((statement_timestamp() at time zone 'Europe/Berlin')::date);
+
 alter table public.traumasim_patients
  add column if not exists revision integer not null default 0,
  add column if not exists scenario_model jsonb,
@@ -668,6 +672,60 @@ begin
 end;
 $$;
 
+-- Call while holding the session row lock used by both trainer commands and student writes.
+create or replace function traumasim_private.reset_patient_runs(
+ p_session uuid, p_patient text, p_now timestamptz, p_cutoff timestamptz default null
+) returns void language sql set search_path = '' as $$
+ with cleared as (
+   update public.traumasim_patients p
+   set started_at = null, paused_at = null, accumulated_pause_seconds = 0,
+       state = '{}'::jsonb, updated_at = p_now, revision = p.revision + 1,
+       first_triage_at = null, first_triage_source = null, first_care_at = null,
+       first_support_at = null, first_finding_at = null
+   where p.session_id = p_session and (p_patient is null or p.patient_key = p_patient)
+     and (p_cutoff is null or p.started_at is null or p.started_at < p_cutoff)
+   returning p.id
+ )
+ delete from traumasim_private.triage_decisions d using cleared c where d.patient_id = c.id;
+$$;
+
+create or replace function traumasim_private.reset_due_exercise(p_session uuid, p_now timestamptz)
+returns boolean language plpgsql set search_path = '' as $$
+declare
+ local_day date := (p_now at time zone 'Europe/Berlin')::date;
+ midnight_at timestamptz := local_day::timestamp at time zone 'Europe/Berlin';
+begin
+ -- This guarded update locks the session and claims its local day exactly once.
+ update public.traumasim_sessions s
+ set last_reset_day = local_day, arrived_at = case when s.arrived_at >= midnight_at then s.arrived_at end
+ where s.id = p_session and s.last_reset_day < local_day and s.created_at < midnight_at
+   and s.trainer_id is not null and s.inactive_at is null and s.expires_at > p_now;
+ if not found then return false; end if;
+ perform traumasim_private.reset_patient_runs(p_session, null, p_now, midnight_at);
+ return true;
+end;
+$$;
+
+create or replace function traumasim_private.reset_due_exercises()
+returns integer language plpgsql set search_path = '' as $$
+declare
+ run_at timestamptz := clock_timestamp();
+ local_day date := (run_at at time zone 'Europe/Berlin')::date;
+ exercise_id uuid;
+ reset_count integer := 0;
+begin
+ for exercise_id in
+   select s.id from public.traumasim_sessions s
+   where s.last_reset_day < local_day and s.trainer_id is not null and s.inactive_at is null
+     and s.expires_at > run_at and s.created_at < (local_day::timestamp at time zone 'Europe/Berlin')
+   order by s.id for update skip locked
+ loop
+   if traumasim_private.reset_due_exercise(exercise_id, clock_timestamp()) then reset_count := reset_count + 1; end if;
+ end loop;
+ return reset_count;
+end;
+$$;
+
 create or replace function traumasim_private.student_snapshot(
  p_case text, p_patient text, p_code text, p_start_revision integer, p_selection text, p_seen_revision integer
 ) returns jsonb language plpgsql set search_path = '' as $$
@@ -721,6 +779,11 @@ begin
  end if;
  if exercise_access and p_patient like any (array['car-%', 'truck-%', 'object-%']) then
    raise exception using errcode = 'P0002', message = 'Für diesen Patienten ist der einzelne Stations-QR erforderlich.';
+ end if;
+
+ -- A first scan can arrive before cron has acquired this exercise's lock.
+ if not preview_access and exercise.last_reset_day < (clock_timestamp() at time zone 'Europe/Berlin')::date then
+   perform traumasim_private.reset_due_exercise(exercise.id, clock_timestamp());
  end if;
 
  if p_start_revision is not null and not preview_access then
@@ -1288,6 +1351,12 @@ begin
 
    snapshot_time := clock_timestamp();
    exercise_active := exercise.inactive_at is null and exercise.expires_at > snapshot_time;
+   if exercise_active and p_action <> 'reset_all'
+      and exercise.last_reset_day < (snapshot_time at time zone 'Europe/Berlin')::date then
+     if traumasim_private.reset_due_exercise(exercise.id, snapshot_time) then
+       select s.* into exercise from public.traumasim_sessions s where s.id = p_session;
+     end if;
+   end if;
    if p_action = 'archive_report' then
      if exercise_active then
        raise exception using errcode = '22023', message = 'Der Archivbericht ist nur bei inaktiven Übungen verfügbar.';
@@ -1409,21 +1478,18 @@ begin
          update public.traumasim_sessions s set inactive_at = archive_time where s.id = exercise.id;
          return jsonb_build_object('id', exercise.id, 'closed', true);
        end if;
-       update public.traumasim_sessions s set inactive_at = null, expires_at = snapshot_time + interval '24 hours'
+       update public.traumasim_sessions s set inactive_at = null, expires_at = snapshot_time + interval '24 hours',
+         last_reset_day = (snapshot_time at time zone 'Europe/Berlin')::date
        where s.id = exercise.id returning s.* into exercise;
      when 'delete_exercise' then
        delete from public.traumasim_sessions s where s.id = exercise.id;
        return jsonb_build_object('id', exercise.id, 'deleted', true);
      when 'reset', 'reset_all' then
-       delete from traumasim_private.triage_decisions d using public.traumasim_patients p
-       where d.patient_id = p.id and p.session_id = exercise.id and (p_action = 'reset_all' or p.patient_key = p_patient);
-       update public.traumasim_patients
-       set started_at = null, paused_at = null, accumulated_pause_seconds = 0,
-           state = '{}'::jsonb, updated_at = snapshot_time, revision = revision + 1,
-           first_triage_at = null, first_triage_source = null, first_care_at = null, first_support_at = null, first_finding_at = null
-       where session_id = exercise.id and (p_action = 'reset_all' or patient_key = p_patient);
+       perform traumasim_private.reset_patient_runs(exercise.id,
+         case when p_action = 'reset' then p_patient end, snapshot_time);
        if p_action = 'reset_all' then
-         update public.traumasim_sessions s set arrived_at = null where s.id = exercise.id
+         update public.traumasim_sessions s set arrived_at = null,
+           last_reset_day = (snapshot_time at time zone 'Europe/Berlin')::date where s.id = exercise.id
          returning s.* into exercise;
        end if;
      when 'pause' then
@@ -2186,6 +2252,14 @@ grant execute on function public.traumasim_manage_trainer_access(text, text, tex
  traumasim_private.manage_trainer_access(text, text, text) to authenticated;
 grant execute on function public.traumasim_activate_trainer_access(text, text, uuid, uuid),
  traumasim_private.activate_trainer_access(text, text, uuid, uuid) to service_role;
+
+revoke all on function traumasim_private.reset_patient_runs(uuid,text,timestamptz,timestamptz),
+ traumasim_private.reset_due_exercise(uuid,timestamptz), traumasim_private.reset_due_exercises()
+ from public, anon, authenticated;
+
+-- Supabase cron runs in UTC. The per-exercise Berlin date handles DST and missed minutes.
+create extension if not exists pg_cron;
+select cron.schedule('traumasim-midnight-reset', '* * * * *', 'select traumasim_private.reset_due_exercises()');
 
 notify pgrst, 'reload schema';
 commit;
