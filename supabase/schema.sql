@@ -857,6 +857,12 @@ declare
  model jsonb;
  snapshot_time timestamptz;
  seconds numeric;
+ run_seconds numeric;
+ care_start numeric;
+ care_seconds numeric;
+ first_bp_time integer;
+ pause_entry record;
+ survey jsonb;
  duration integer;
  progression jsonb;
  vitals jsonb;
@@ -943,15 +949,33 @@ begin
  snapshot_time := clock_timestamp();
  duration := traumasim_private.patient_duration(model);
  progression := model->'progression';
- seconds := least(duration, traumasim_private.elapsed(patient.started_at, patient.paused_at, patient.accumulated_pause_seconds, snapshot_time));
+ run_seconds := traumasim_private.elapsed(patient.started_at, patient.paused_at, patient.accumulated_pause_seconds, snapshot_time);
+ seconds := least(duration, run_seconds);
+ if patient.first_care_at is not null and patient.started_at is not null then
+   -- Locate the confirmation on the simulation clock, including confirmations during a pause.
+   care_start := extract(epoch from (patient.first_care_at - patient.started_at));
+   for pause_entry in
+     select p.at, p.duration from jsonb_to_recordset(coalesce(patient.state->'monitor_pauses', '[]'::jsonb))
+       as p(at numeric, duration numeric) order by p.at
+   loop
+     exit when care_start <= pause_entry.at;
+     care_start := greatest(pause_entry.at, care_start - pause_entry.duration);
+   end loop;
+   if patient.paused_at < patient.first_care_at then
+     care_start := care_start - extract(epoch from (patient.first_care_at - patient.paused_at));
+   end if;
+   care_start := greatest(0, care_start);
+   care_seconds := greatest(0, run_seconds - care_start);
+   first_bp_time := ceil(care_start + 70)::integer;
+ end if;
  vitals := traumasim_private.vitals(model, seconds);
  bp_interval := case when model->'nibpFastCycle' = 'true'::jsonb then 180 else 300 end;
- if seconds >= 70 then
-   -- Hold the result from the last completed cuff cycle until the next one completes.
-   bp_time := 70 + floor((seconds - 70) / bp_interval)::integer * bp_interval;
-   bp_values := traumasim_private.vitals(model, bp_time);
-   if bp_time > 70 then
-     previous_bp_values := traumasim_private.vitals(model, bp_time - bp_interval);
+ if run_seconds >= first_bp_time then
+   -- Hold the last completed cuff reading. Allow a first measurement even after the case plateau.
+   bp_time := first_bp_time + floor((least(run_seconds, greatest(duration, first_bp_time)) - first_bp_time) / bp_interval)::integer * bp_interval;
+   bp_values := traumasim_private.vitals(model, least(duration, bp_time));
+   if bp_time > first_bp_time then
+     previous_bp_values := traumasim_private.vitals(model, least(duration, bp_time - bp_interval));
    end if;
    -- Only pauses before a completed measurement shift its wall-clock timestamp.
    select coalesce(sum(p.duration), 0),
@@ -968,8 +992,8 @@ begin
      end if;
    end if;
  end if;
- next_bp_time := coalesce(bp_time + bp_interval, 70);
- if patient.paused_at is null and next_bp_time <= duration
+ next_bp_time := coalesce(bp_time + bp_interval, first_bp_time);
+ if patient.paused_at is null and next_bp_time <= greatest(duration, first_bp_time)
     and (progression->>'to' is distinct from 'black' or next_bp_time < duration) then
    next_bp_wall_time := patient.started_at + make_interval(
      secs => (next_bp_time + patient.accumulated_pause_seconds)::double precision);
@@ -1005,8 +1029,24 @@ begin
    order by (stage->>'at_seconds')::integer desc limit 1;
    observation := coalesce(current_voice->>'condition', observation);
  end if;
- -- The choice becomes available at the same time for every category.
- can_select := exercise.triage_mode = 'choose' and seconds >= 10;
+ -- A team can record its own category from first contact.
+ can_select := exercise.triage_mode = 'choose' and patient.started_at is not null;
+ if care_seconds is not null then
+   survey := traumasim_private.primary_survey(model, p_patient, category, vitals, bp_values)
+     || jsonb_build_object('risks','[]'::jsonb,'note',null,'focus','[]'::jsonb);
+   -- The survey must not disclose numerical findings ahead of the monitor.
+   if category not in ('black','affected') then
+     if care_seconds < 40 then
+       survey := jsonb_set(survey, '{findings,B}', '"Befund wird erhoben …"');
+     end if;
+     if care_seconds < 25 then
+       survey := jsonb_set(survey, '{findings,C}', '"Befund wird erhoben …"');
+     end if;
+     if care_seconds < 45 then
+       survey := jsonb_set(survey, '{findings,D}', '"Befund wird erhoben …"');
+     end if;
+   end if;
+ end if;
  return jsonb_build_object(
    'exercise_id', exercise.id,
    'identity', patient.identity_profile,
@@ -1023,9 +1063,7 @@ begin
    'triage_selectable', can_select,
    'observation', case when can_select then observation end,
    'current_voice', current_voice,
-   'primary_survey', case when seconds >= least(120, duration) then
-     traumasim_private.primary_survey(model, p_patient, category, vitals, bp_values)
-       || jsonb_build_object('risks','[]'::jsonb,'note',null,'focus','[]'::jsonb) end,
+   'primary_survey', survey,
    'triage', case when (exercise.triage_mode = 'automatic' and seconds >= triage_delay)
      or (can_select and p_seen_revision = patient.revision and p_selection in ('red', 'yellow', 'green', 'affected', 'black'))
      then jsonb_build_object(
@@ -1040,11 +1078,11 @@ begin
        when p_patient = 'beifahrer' then 'Schwer verletzt, zunächst ohne erkennbare vitale Bedrohung'
        else 'Schwere Verletzung, Kreislauf zunächst kompensiert' end)
    ) end,
-   'monitor', case when not affected and category <> 'black' and seconds >= 25 then jsonb_strip_nulls(jsonb_build_object(
-     'h', vitals->'h',
-     'o', vitals->'o',
-     'r', case when seconds >= 40 then vitals->'r' end,
-     'g', case when seconds >= 45 then vitals->'g' end,
+   'monitor', case when not affected and category <> 'black' and care_seconds is not null then jsonb_strip_nulls(jsonb_build_object(
+     'h', case when care_seconds >= 25 then vitals->'h' end,
+     'o', case when care_seconds >= 25 then vitals->'o' end,
+     'r', case when care_seconds >= 40 then vitals->'r' end,
+     'g', case when care_seconds >= 45 then vitals->'g' end,
      's', bp_values->'s',
      'd', bp_values->'d',
      'bp_at', bp_time,
@@ -1054,10 +1092,10 @@ begin
        's', previous_bp_values->'s', 'd', previous_bp_values->'d', 'at', bp_time - bp_interval,
        'wall_at', previous_bp_wall_time
      ) end,
-     'ecg', case when seconds >= 90 then true end
+     'ecg', case when care_seconds >= 90 then true end
    )) end,
    -- Preserve the complete snapshot for previously loaded student pages.
-   'vitals', case when not affected and category <> 'black' and seconds >= 120 then vitals || jsonb_build_object('s', bp_values->'s', 'd', bp_values->'d') end
+   'vitals', case when not affected and category <> 'black' and care_seconds >= 120 then vitals || jsonb_build_object('s', bp_values->'s', 'd', bp_values->'d') end
  ) || case when patient.scenario_model is not null then jsonb_build_object('brief', jsonb_build_object(
    'title', exercise.title,
    'name', coalesce(case when p_patient ~ '^bus-(5|10)-[0-9]{2}$' and model ? 'bus_briefing' then
@@ -1209,7 +1247,8 @@ declare
 begin
  -- The internal selection only resolves the model category. No comparison leaves this RPC.
  snapshot := traumasim_private.action_snapshot(p_case, p_patient, p_code, p_seen_revision, 'green');
- if snapshot is null or snapshot->>'primary_survey' is null or snapshot#>>'{triage,category}' is null then
+ if snapshot is null or snapshot#>>'{triage,category}' is null
+    or (snapshot->>'triage_mode' = 'choose' and snapshot->>'first_triage_at' is null) then
    return jsonb_build_object('recorded', false);
  end if;
  expected_action := case snapshot#>>'{triage,category}'

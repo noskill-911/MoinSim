@@ -95,9 +95,10 @@
    Sichtung auch im Patientendetail erfassen. **Zeitmessung zurücksetzen**
    entfernt die Eintreffzeit als Referenz. Bereits erfasste Zeitpunkte
    bleiben erhalten und die Patientenverläufe laufen weiter.
-   Nach Freigabe der Befunde dokumentieren Teilnehmende die zur Übungsrolle passende
-   Maßnahme. Bei SK I, II und III bestätigen sie die medizinische Erstversorgung
-   durch zwei Einsatzkräfte. Bei SK B erfassen sie die Übernahme der Betreuung,
+   Nach Anzeige der Soll-SK dokumentieren Teilnehmende die zur Übungsrolle passende
+   Maßnahme. Bei SK I, II und III öffnet die bestätigte medizinische Erstversorgung
+   durch zwei Einsatzkräfte den xABCDE-Befund und den Monitor. Die Messungen beginnen
+   für alle Geräte zum bestätigten Zeitpunkt und ruhen während einer Patientenpause. Bei SK B erfassen sie die Übernahme der Betreuung,
    bei SK Schwarz die Feststellung im Übungsmodell. Wechselt eine bereits
    versorgte Person von Rot auf Schwarz, sind beide Zeitpunkte im Bericht sichtbar.
    Die **QR-Druckliste (A4)** kann alle Karten, ein Fahrzeug oder eine

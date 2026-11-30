@@ -322,7 +322,7 @@
     const showButtons = choosing && snapshot.triage_selectable && (!choice || changingChoice);
     const result = choosing && (!comparing || changingChoice || Date.now() < choice.revealAt) ? null : snapshot?.triage;
     const category = result && (result.category ?? (result.red ? 'red' : 'yellow'));
-    const reason = result?.reason ?? '';
+    const reason = snapshot?.first_care_at ? result?.reason ?? '' : '';
     const condition = result?.condition ?? (comparing ? snapshot.observation : '') ?? '';
     el('triageChoicePanel').hidden = !showButtons;
     el('cancelTriageChange').hidden = !changingChoice || Boolean(pendingChoice);
@@ -358,7 +358,7 @@
   }
 
   function revealedCareAction() {
-    if (preview || !snapshot?.primary_survey || !snapshot.triage || changingChoice) return null;
+    if (preview || !snapshot?.triage || changingChoice) return null;
     if (snapshot.triage_mode === 'choose' && (!choice || Date.now() < choice.revealAt)) return null;
     const category = snapshot.triage.category ?? (snapshot.triage.red ? 'red' : 'yellow');
     if (category === 'affected') return 'support';
@@ -390,6 +390,7 @@
   }
 
   function render() {
+    const careConfirmed = Boolean(snapshot?.first_care_at);
     const brief = snapshot && { ...(snapshot.brief ?? preset), ...snapshot.current_voice };
     const identity = snapshot?.identity;
     el('caseTitle').textContent = brief?.title ?? defaultTitle;
@@ -399,26 +400,26 @@
     details.hidden = !details.textContent;
     const source = el('patientIdentitySource');
     source.textContent = api.identitySource(identity);
-    source.hidden = !identity;
+    source.hidden = !identity || !careConfirmed;
     const place = snapshot && api.busLocation(patientId);
     const placeField = el('patientPlace');
     placeField.hidden = !place;
     placeField.textContent = place ? 'Auffindeort · ' + place + ' · ' + api.busAccessLabel : '';
-    el('intro').textContent = brief?.intro ?? '';
+    el('intro').textContent = careConfirmed ? brief?.intro ?? '' : '';
     const story = brief?.story ?? '';
     const questions = brief?.questions ?? '';
     if (el('story').textContent !== story) el('story').textContent = story;
     if (el('questions').textContent !== questions) el('questions').textContent = questions;
     el('patientQuestions').hidden = !questions.trim();
     el('storyPanel').hidden = !story.trim() && !questions.trim();
-    api.renderPrimarySurvey(el('patientPrimarySurvey'), snapshot?.primary_survey);
+    api.renderPrimarySurvey(el('patientPrimarySurvey'), careConfirmed ? snapshot.primary_survey : null);
     el('startPatient').hidden = preview || snapshot?.status !== 'ready';
     renderTriage();
     scheduleAutomaticTriageMark();
     renderCare();
-    monitor = snapshot?.monitor ?? (snapshot?.vitals && { ...snapshot.vitals, ecg: true });
+    monitor = careConfirmed ? snapshot.monitor ?? (snapshot.vitals && { ...snapshot.vitals, ecg: true }) : null;
     el('vitalsPanel').hidden = !monitor;
-    el('clockPanel').hidden = !snapshot || Boolean(monitor && el('monitorElapsed'));
+    el('clockPanel').hidden = !careConfirmed || Boolean(monitor && el('monitorElapsed'));
     drawClocks();
     if (!snapshot) return;
 

@@ -20,10 +20,7 @@ kann die Liste auch als PDF gespeichert werden.
 Der erste gültige Patientenaufruf startet den Patienten geräteübergreifend. Beim erneuten Öffnen läuft derselbe Verlauf weiter.
 Die simulierte Vorsichtung erscheint ab 10 Sekunden (SK III, grün),
 20 Sekunden (SK II, gelb) oder 35 Sekunden (SK I, rot) gemeinsamer Patientenzeit.
-Die simulierten Vitalwerte erscheinen gestaffelt ab Patientenstart:
-Puls und SpO₂ nach 25 Sekunden, Atemfrequenz nach 40 Sekunden, GCS nach
-45 Sekunden, Blutdruck nach 70 Sekunden und die EKG-Monitorkurve nach
-90 Sekunden. Der Blutdruck bleibt bis zur nächsten abgeschlossenen Messung
+Für die Vorsichtung sehen Teilnehmende die Patientenaussage und die Sichtung. Sobald der Trupp die medizinische Erstversorgung bestätigt, öffnen sich Monitor und xABCDE-Befund für diesen Patienten auf allen Geräten. Die Messzeit läuft ab dieser Bestätigung. Puls und SpO₂ erscheinen nach 25 Sekunden, Atemfrequenz nach 40 Sekunden, GCS nach 45 Sekunden, Blutdruck nach 70 Sekunden und die EKG-Kurve nach 90 Sekunden. Die zugehörigen Zahlen erscheinen auch im xABCDE-Befund erst mit der jeweiligen Messung. Der Blutdruck bleibt bis zur nächsten abgeschlossenen Messung
 stehen. Der Fahrer hat ein 3-Minuten-Intervall, der Beifahrer ein 5-Minuten-Intervall.
 Der Monitor zeigt die Uhrzeit der letzten und der vorherigen Messung sowie
 die geplante Uhrzeit des nächsten Messwerts in der Zeitzone Europe/Berlin.
