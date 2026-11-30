@@ -659,12 +659,13 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
   body.printing-exercise { color-scheme: light; margin: 0; padding: 0; background: white; color: #161616; }
   body.printing-exercise > :is(main, dialog) { display: none; }
   body.printing-exercise .exercise-print { display: block; }
+  /* In print, viewport units follow the available page area, including custom margins. */
   .briefing-sheet {
     display: grid;
     place-content: center;
     justify-items: center;
     gap: 5mm;
-    height: 270mm;
+    min-height: min(270mm, 97vh);
     padding: 10mm;
     text-align: center;
     break-inside: avoid;
@@ -672,9 +673,8 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
   .briefing-sheet h2 { margin: 0; color: inherit; font-size: 30pt; }
   .briefing-sheet p { margin: 0; max-width: 125mm; font-size: 15pt; }
   .briefing-sheet-qr svg { display: block; width: 105mm; height: 105mm; }
-  .briefing-sheet:not(:last-child) { break-after: page; }
+  .exercise-print > section + section { break-before: page; }
   .instructor-sheet {
-    break-after: page;
     color: #172431;
     font-size: 9.5pt;
     line-height: 1.3;
@@ -709,13 +709,11 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
   .print-sk { white-space: nowrap; }
   .instructor-patient-name span { display: block; font-weight: 400; }
   .instructor-patients td p:last-child { margin-bottom: 0; }
-  .station-sheet { break-after: page; }
-  .station-sheet:last-child { break-after: auto; }
   .station-sheet article {
     padding: 5mm 4mm;
     position: relative;
     isolation: isolate;
-    min-height: 268mm;
+    min-height: min(268mm, 97vh);
     overflow-wrap: anywhere;
     break-inside: avoid;
   }
@@ -750,7 +748,7 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
   .station-card-text { margin: 0 0 3mm; }
   .station-card-text h3 { margin: 0 0 1mm; font-size: 13pt; color: inherit; }
   .station-card-text p { margin: 0; font-size: 12pt; line-height: 1.35; white-space: pre-wrap; }
-  .two-per-page .station-sheet article { min-height: 130mm; padding: 4mm; }
+  .two-per-page .station-sheet article { min-height: min(130mm, 48vh); padding: 4mm; }
   .two-per-page .station-card-header { margin-bottom: 2mm; }
   .two-per-page .station-card-header:has(.print-location) { grid-template-columns: minmax(0, 1fr) 30mm auto; }
   .two-per-page .print-location svg { height: 34mm; }
