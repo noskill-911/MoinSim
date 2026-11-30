@@ -68,6 +68,12 @@
     el('activeExerciseControls').hidden = !exercise;
   }
 
+  el('activeExerciseToggle').addEventListener('click', (event) => {
+    const body = el('activeExerciseBody');
+    body.hidden = !body.hidden;
+    event.currentTarget.setAttribute('aria-expanded', String(!body.hidden));
+  });
+
   el('showConfiguration').addEventListener('click', () => showView('configuration'));
   el('showExercise').addEventListener('click', () => showView('exercise'));
   el('configureEmptyExercise').addEventListener('click', () => {
@@ -251,7 +257,7 @@
         'busFeedback', 'truckFeedback', 'objectFeedback', 'triageSettingsFeedback']) message('', id);
     }
     syncArrivalClock(next, changed);
-    el('startArrival').hidden = Boolean(next?.arrived_at);
+    el('startArrival').textContent = next?.arrived_at ? 'Eintreffen erfasst' : 'Eintreffen erfassen';
     const hasPatients = Boolean(next?.patients.length);
     el('configurationEditor').hidden = !next;
     el('noConfigurationExercise').hidden = Boolean(next);
@@ -2640,7 +2646,7 @@
         };
         message(feedback[action], region);
         if (action === 'reset_all' && !el('managementView').hidden) await refreshManagement();
-      }, region);
+      }, action === 'start_arrival' && el('activeExerciseBody').hidden ? 'message' : region);
     });
   }
 

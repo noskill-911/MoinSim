@@ -308,16 +308,24 @@ button:disabled { opacity: .55; cursor: default; }
   border-radius: var(--radius);
   background: var(--active-surface);
 }
-.active-exercise > summary {
+.active-exercise-header { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .85rem; padding-block: .4rem; }
+.active-exercise-header h2 { flex: 1 1 10rem; min-width: 0; }
+#activeExerciseToggle {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: .75rem;
-  padding: .65rem 1rem;
-  margin-inline: -1rem;
-  list-style: none;
+  width: 100%;
+  margin: 0;
+  padding: .25rem;
+  font: inherit;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--navy);
 }
-.active-exercise[open] { padding-bottom: .9rem; }
+#activeExerciseToggle:hover { background: var(--hover-surface); }
+#activeExerciseBody { padding-bottom: .9rem; }
 .active-exercise-label { display: block; color: var(--navy); font-size: .85rem; font-weight: 750; }
 .active-exercise h2 { margin: 0; overflow-wrap: anywhere; font-size: clamp(1.05rem, 3vw, 1.45rem); }
 .active-exercise label { margin: 0; color: var(--muted); font-size: .85rem; }
@@ -574,9 +582,8 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
   padding: .8rem .9rem;
   list-style: none;
 }
-.active-exercise > summary::-webkit-details-marker,
 .booking-card summary::-webkit-details-marker { display: none; }
-.active-exercise > summary::before,
+#activeExerciseToggle::before,
 .booking-card summary::before {
   content: '';
   width: .45rem;
@@ -585,7 +592,7 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
   border-width: 0 2px 2px 0;
   transform: rotate(-45deg);
 }
-.active-exercise[open] > summary::before,
+#activeExerciseToggle[aria-expanded="true"]::before,
 .booking-card[open] summary::before { transform: rotate(45deg); }
 .station-heading { display: inline-flex; align-items: center; gap: .55rem; vertical-align: middle; max-width: 100%; }
 .station-icon {
