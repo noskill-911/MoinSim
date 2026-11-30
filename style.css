@@ -533,6 +533,9 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
 #arrivalClock { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 #exerciseJoin #joinLink, .exercise-briefing { margin-top: .7rem; }
 .exercise-briefing summary { font-size: .85rem; }
+#activeExerciseControls { grid-column: 1 / -1; min-width: 0; }
+#confirmExerciseAction { max-width: min(32rem, calc(100% - 2rem)); overflow-wrap: anywhere; }
+#confirmExerciseAction::backdrop { background: rgb(13 35 56 / 65%); }
 #exerciseAdvanced { margin-top: .45rem; }
 #exerciseAdvanced .exercise-tool-actions { margin-top: .4rem; }
 @media (max-width: 510px) {
@@ -599,7 +602,7 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
 .booking-actions button { margin: 0; }
 :is(#carSeats, #truckSeats, #objectSeats) { display: grid; gap: .65rem; }
 :is(#carSeats, #truckSeats, #objectSeats) .car-seat { min-width: 0; margin: 0; }
-#carChangesDialog {
+#carChangesDialog, #confirmExerciseAction {
   width: min(32rem, calc(100% - 2rem));
   padding: 1.25rem;
   border: 1px solid var(--line);

@@ -64,7 +64,15 @@
   }
 
   function updateExerciseToolbar() {
-    el('exerciseToolbar').hidden = !exercise || el('exerciseView').hidden;
+    const live = !el('exerciseView').hidden;
+    el('exerciseToolbar').hidden = !exercise || !live;
+    el('activeExerciseControls').hidden = !exercise || live;
+    const host = el(live ? 'liveExerciseControls' : 'activeExerciseControls');
+    const controls = el('sharedExerciseControls');
+    if (controls.parentElement !== host) {
+      host.append(controls);
+      el('exerciseAdvanced').open = !live;
+    }
   }
 
   el('showConfiguration').addEventListener('click', () => showView('configuration'));
@@ -245,7 +253,7 @@
     if (changed || (exercise?.triage_mode ?? 'automatic') !== triageMode) el('triageMode').value = triageMode;
     exercise = next;
     if (changed) {
-      el('exerciseAdvanced').open = false;
+      el('exerciseAdvanced').open = el('exerciseView').hidden;
       if (el('exerciseJoin').open) el('exerciseJoin').close();
       for (const id of ['exerciseFeedback', 'joinFeedback', 'printFeedback', 'exerciseNameFeedback', 'carFeedback',
         'busFeedback', 'truckFeedback', 'objectFeedback', 'triageSettingsFeedback']) message('', id);
@@ -1078,6 +1086,7 @@
   }
 
   function signedOut(revoke = false) {
+    if (el('confirmExerciseAction').open) el('confirmExerciseAction').close('cancel');
     closeArchiveReport();
     const saved = readSession();
     const current = saved && saved.id === auth?.id ? saved : auth;
@@ -1425,7 +1434,37 @@
     }
   }
 
-  function manageExercise(item, action, button) {
+  el('confirmExerciseAction').addEventListener('cancel', (event) => {
+    event.preventDefault();
+    event.currentTarget.close('cancel');
+  });
+
+  function confirmExerciseAction(action, item, patient) {
+    const title = 'Übung „' + item.title + '“';
+    const prompt = {
+      close: [title + ' deaktivieren?', 'Die QR-Zugänge werden gesperrt. Du kannst die Übung später reaktivieren.', 'Übung deaktivieren'],
+      delete: [title + ' endgültig löschen?', 'Alle Patienten und erfassten Zeiten dieser Übung werden dauerhaft gelöscht.', 'Endgültig löschen'],
+      reset_all: [title + ' zurücksetzen?', 'Alle Patientenverläufe, die Eintreffzeit und die erfassten Patientenzeitpunkte werden zurückgesetzt. Die Besetzung bleibt erhalten.', 'Ganze Übung zurücksetzen'],
+      clear_arrival: ['Eintreffzeit für ' + title + ' zurücksetzen?', 'Nur die Referenzzeit wird entfernt. Patientenverläufe und dokumentierte Zeitpunkte bleiben erhalten.', 'Zeitmessung zurücksetzen'],
+      reset: [patient && patientOptionLabel(patient) + ' zurücksetzen?', 'In der ' + title + ' werden Verlauf und Zeitpunkte dieser Person zurückgesetzt. Alle übrigen Patienten behalten ihren Stand.', 'Patient zurücksetzen']
+    }[action];
+    if (!prompt) throw new Error('Unbekannte Steuerungsaktion.');
+    const dialog = el('confirmExerciseAction');
+    if (dialog.open) return Promise.resolve(false);
+    const sessionId = auth?.id;
+    const [question, effect, label] = prompt;
+    el('confirmActionTitle').textContent = question;
+    el('confirmActionEffect').textContent = effect;
+    el('applyExerciseAction').textContent = label;
+    dialog.returnValue = 'cancel';
+    return new Promise((resolve) => {
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm' && auth?.id === sessionId), { once: true });
+      dialog.showModal();
+      el('cancelExerciseAction').focus();
+    });
+  }
+
+  async function manageExercise(item, action, button) {
     if (busy) return;
     if (action === 'report') {
       void run(async () => {
@@ -1455,7 +1494,7 @@
       requestDeactivation(item);
       return;
     }
-    if (action === 'delete' && !confirm('Übung „' + item.title + '“ mit ihren Patienten und Übungsdaten endgültig löschen?')) return;
+    if (action === 'delete' && !await confirmExerciseAction('delete', item)) return;
     void run(async () => {
       if (action === 'delete') {
         if (!await changeExerciseLifecycle('delete_exercise', item.id)) return;
@@ -1474,8 +1513,8 @@
     }, 'managementFeedback');
   }
 
-  function requestDeactivation(item) {
-    if (!confirm('Übung „' + item.title + '“ deaktivieren? Die QR-Zugänge werden gesperrt. Du kannst die Übung später reaktivieren.')) return;
+  async function requestDeactivation(item) {
+    if (!await confirmExerciseAction('close', item)) return;
     void run(async () => {
       if (exercise?.id === item.id && !await confirmCarChanges()) return;
       const closed = await changeExerciseLifecycle('close', item.id);
@@ -2562,7 +2601,7 @@
     resetPreview();
   });
   for (const button of actions) {
-    button.addEventListener('click', () => {
+    button.addEventListener('click', async () => {
       const action = button.dataset.action;
       if (!exercise || busy || button.disabled) return;
       if (action === 'close') {
@@ -2571,12 +2610,12 @@
       }
       const region = isExerciseAction(action) ? 'exerciseFeedback' : 'patientFeedback';
       const patient = isExerciseAction(action) ? null : selectedPatient();
-      if (action.startsWith('reset') && !confirm(action === 'reset_all'
-        ? 'Übung „' + exercise.title + '“ zurücksetzen? Alle Patientenverläufe, die Eintreffzeit und die erfassten Patientenzeitpunkte werden zurückgesetzt.'
-        : patientOptionLabel(patient) + ' zurücksetzen? Verlauf und erfasste Patientenzeitpunkte werden zurückgesetzt.')) return;
-      if (action === 'clear_arrival' && !confirm('Eintreffzeit als Referenz zurücksetzen? Patientenverläufe und erfasste Zeitpunkte bleiben erhalten.')) return;
+      const exerciseId = exercise.id;
+      if (['reset', 'reset_all', 'clear_arrival'].includes(action)) {
+        if (!await confirmExerciseAction(action, exercise, patient) || exercise?.id !== exerciseId) return;
+      }
       void run(async () => {
-        const next = await rpc({ p_action: action, p_session: exercise.id, p_patient: patient?.id });
+        const next = await rpc({ p_action: action, p_session: exerciseId, p_patient: patient?.id });
         renderExercise(next);
         const feedback = {
           reset: 'Patientenverlauf und Zeitpunkte zurückgesetzt.',
@@ -2588,6 +2627,7 @@
           resume: 'Patientenverlauf fortgesetzt.'
         };
         message(feedback[action], region);
+        if (action === 'reset_all' && !el('managementView').hidden) await refreshManagement();
       }, region);
     });
   }
