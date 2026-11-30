@@ -15,7 +15,7 @@ Ausbilder unter **Patient im Detail** zu finden.
 
 Unter **Patientenübersicht → QR-Druckliste (A4)** lassen sich die
 Stations-QRs der gewählten Übung fahrzeugweise mit einem oder zwei Codes
-pro Seite drucken. Die Buskarten zeigen den Auffindeort. Im Druckdialog
+pro Seite drucken. Die Karten zeigen den Ausgangszustand und die Patientenaussage, die Buskarten auch den Auffindeort. Im Patienten-Detail lässt sich eine einzelne Karte drucken. Über den Übungs-QR-Dialog kann die gesamte Übung mit allen Patientenkarten gedruckt werden. Im Druckdialog
 kann die Liste auch als PDF gespeichert werden.
 Der erste gültige Patientenaufruf startet den Patienten geräteübergreifend. Beim erneuten Öffnen läuft derselbe Verlauf weiter.
 Die simulierte Vorsichtung erscheint ab 10 Sekunden (SK III, grün),

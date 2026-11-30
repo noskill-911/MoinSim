@@ -357,6 +357,7 @@
       link.value = '';
       link.hidden = true;
       print.disabled = true;
+      el('printWholeExercise').disabled = true;
       return;
     }
     const url = new URL('join.html', location.href);
@@ -367,6 +368,7 @@
     }
     drawQr(qr, url.href, 'QR-Code zum Übungsbeitritt');
     print.disabled = !qr.dataset.url;
+    el('printWholeExercise').disabled = !qr.dataset.url;
   }
 
   el('showExerciseQr').addEventListener('click', () => {
@@ -386,7 +388,7 @@
     el('resizeJoinQr').textContent = enlarged ? 'QR verkleinern' : 'QR vergrößern';
   });
 
-  el('printJoinQr').addEventListener('click', () => {
+  function printBriefing(includePatients) {
     const url = el('joinQr').dataset.url;
     if (!exercise || !url) return;
     const sheet = document.createElement('section');
@@ -404,8 +406,12 @@
     validity.className = 'print-validity';
     validity.textContent = printValidity(exercise.expires_at);
     sheet.append(heading, title, qr, instruction, validity);
-    printExercise([sheet]);
-  });
+    const pages = includePatients ? [sheet, ...buildStationSheets(exercise.patients, 1)] : [sheet];
+    printExercise(pages);
+  }
+
+  el('printJoinQr').addEventListener('click', () => printBriefing(false));
+  el('printWholeExercise').addEventListener('click', () => printBriefing(true));
 
   function drawQr(container, url, title) {
     if (container.dataset.url === url) return;
@@ -570,6 +576,103 @@
     window.print();
   }
 
+  function appendPrintText(card, label, value) {
+    if (typeof value !== 'string' || !value.trim()) return;
+    const section = document.createElement('section');
+    section.className = 'station-card-text';
+    const heading = document.createElement('h3');
+    heading.textContent = label;
+    const text = document.createElement('p');
+    text.textContent = value.trim();
+    section.append(heading, text);
+    card.append(section);
+  }
+
+  function printPatientDescription(patient) {
+    const preset = !patient.custom && window.TRAUMA_CASES.find(item => item.id === exercise.case)
+      ?.patients.find(item => item.id === patient.id);
+    const model = patient.model ?? {};
+    const initial = patient.station_stories?.before;
+    let description = preset?.intro ?? model.intro ?? '';
+    if (model.station_kind === 'truck' && model.car_entrapment === 'door') {
+      description = description.replace(/Tür und B-Säule eingeklemmt\.$/, 'Tür und Kabinenrahmen eingeklemmt.');
+    }
+    if (initial && (model.car_seat?.startsWith('rear-') || / · hinten (links|Mitte|rechts)$/.test(model.name ?? ''))) {
+      description = description.replace(/zwischen Sitz und Armaturenbrett eingeklemmt\.$/,
+        'im Bereich der hinteren Sitzreihe am verformten Vordersitz eingeklemmt.');
+    }
+    const story = initial?.story ?? preset?.story ?? model.story;
+    const condition = initial?.condition;
+    return {
+      description: [description, condition].filter(Boolean).join(' '),
+      story,
+      additional: patient.station_stories?.additional,
+      questions: model.black === true ? null : (preset?.questions ?? model.questions)
+    };
+  }
+
+  function buildStationSheets(patients, perPage) {
+    const groups = new Map();
+    for (const patient of patients) {
+      const group = stationGroup(patient);
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(patient);
+    }
+    const validUntil = printValidity(exercise.expires_at);
+    const pages = [];
+    for (const [group, stations] of [...groups.entries()].sort(([a], [b]) => compareStationGroups(a, b))) {
+      for (let offset = 0; offset < stations.length; offset += perPage) {
+        const sheet = document.createElement('section');
+        sheet.className = 'station-sheet';
+        for (const entry of stations.slice(offset, offset + perPage)) {
+          const station = stationLabel(entry);
+          const card = document.createElement('article');
+          const header = document.createElement('div');
+          header.className = 'station-card-header';
+          const identification = document.createElement('div');
+          const run = document.createElement('p');
+          run.className = 'station-card-meta';
+          run.textContent = exercise.title;
+          const vehicle = document.createElement('h2');
+          vehicle.textContent = group;
+          const patient = document.createElement('p');
+          patient.className = 'station-card-label';
+          patient.textContent = station.label;
+          identification.append(run, vehicle, patient);
+          if (station.detail) {
+            const detail = document.createElement('p');
+            detail.className = 'station-card-place';
+            detail.textContent = station.detail;
+            identification.append(detail);
+          }
+          if (station.place) {
+            const place = document.createElement('p');
+            place.className = 'station-card-place';
+            place.textContent = (station.placeLabel ?? 'Auffindeort') + ' · ' + station.place;
+            identification.append(place);
+          }
+          const validity = document.createElement('p');
+          validity.className = 'station-card-meta';
+          validity.textContent = validUntil;
+          identification.append(validity);
+          const code = document.createElement('div');
+          code.className = 'station-card-qr';
+          drawQr(code, patientLink(stationUrl(entry), entry), 'Stations-QR');
+          header.append(identification, code);
+          card.append(header);
+          const description = printPatientDescription(entry);
+          appendPrintText(card, 'Patientenzustand zu Beginn', description.description);
+          appendPrintText(card, 'Patientenaussage / Beobachtung', description.story);
+          appendPrintText(card, 'Ergänzende Fallinformation', description.additional);
+          appendPrintText(card, 'Auf Nachfrage', description.questions);
+          sheet.append(card);
+        }
+        pages.push(sheet);
+      }
+    }
+    return pages;
+  }
+
   el('printStations').addEventListener('click', () => {
     if (!exercise?.patients.length) return;
     message('', 'printFeedback');
@@ -580,59 +683,15 @@
     const perPage = Number(el('printPerPage').value);
     const selectedGroup = el('printVehicle').value;
     const selectedStation = el('printStation').value;
-    const groups = new Map();
-    for (const patient of exercise.patients) {
-      const group = stationGroup(patient);
-      if (selectedGroup && group !== selectedGroup) continue;
-      if (selectedStation && patient.id !== selectedStation) continue;
-      const qrUrl = patientLink(stationUrl(patient), patient);
-      if (!groups.has(group)) groups.set(group, []);
-      groups.get(group).push({ ...stationLabel(patient), qrUrl });
-    }
-    if (!groups.size) return;
-    const validUntil = printValidity(exercise.expires_at);
-    const pages = [];
-    const sortedGroups = [...groups.entries()].sort(([a], [b]) => compareStationGroups(a, b));
-    for (const [group, stations] of sortedGroups) {
-      for (let offset = 0; offset < stations.length; offset += perPage) {
-        const sheet = document.createElement('section');
-        sheet.className = 'station-sheet';
-        for (const station of stations.slice(offset, offset + perPage)) {
-          const card = document.createElement('article');
-          const run = document.createElement('p');
-          run.className = 'station-card-meta';
-          run.textContent = exercise.title;
-          const vehicle = document.createElement('h2');
-          vehicle.textContent = group;
-          const patient = document.createElement('p');
-          patient.className = 'station-card-label';
-          patient.textContent = station.label;
-          const code = document.createElement('div');
-          code.className = 'station-card-qr';
-          drawQr(code, station.qrUrl, 'Stations-QR');
-          card.append(run, vehicle, patient, code);
-          if (station.detail) {
-            const detail = document.createElement('p');
-            detail.className = 'station-card-place';
-            detail.textContent = station.detail;
-            card.append(detail);
-          }
-          if (station.place) {
-            const place = document.createElement('p');
-            place.className = 'station-card-place';
-            place.textContent = (station.placeLabel ?? 'Auffindeort') + ' · ' + station.place;
-            card.append(place);
-          }
-          const validity = document.createElement('p');
-          validity.className = 'station-card-meta';
-          validity.textContent = validUntil;
-          card.append(validity);
-          sheet.append(card);
-        }
-        pages.push(sheet);
-      }
-    }
-    printExercise(pages, perPage === 2);
+    const patients = exercise.patients.filter(patient =>
+      (!selectedGroup || stationGroup(patient) === selectedGroup) &&
+      (!selectedStation || patient.id === selectedStation));
+    if (patients.length) printExercise(buildStationSheets(patients, perPage), perPage === 2);
+  });
+
+  el('printSinglePatient').addEventListener('click', () => {
+    const patient = selectedPatient();
+    if (patient) printExercise(buildStationSheets([patient], 1));
   });
 
   window.addEventListener('afterprint', () => {

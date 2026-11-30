@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>TraumaSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=dark-mode">
+  <link rel="stylesheet" href="style.css?v=patient-print-text">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -350,7 +350,7 @@
             </div>
             <button id="printStations" class="action-secondary" type="button">Drucken / als PDF speichern</button>
             <p id="printFeedback" class="trainer-feedback" role="status"></p>
-            <p class="muted small">Wähle im Druckdialog deinen Drucker oder „Als PDF speichern“.</p>
+            <p class="muted small">Die Karten enthalten den Ausgangszustand und die Patientenaussage. Bei langen Texten können zusätzliche Seiten entstehen. Wähle im Druckdialog deinen Drucker oder „Als PDF speichern“.</p>
           </details>
           <ul id="patientOverview" class="patient-groups" aria-label="Live-Zustand der Patienten nach Fahrzeug oder Station"></ul>
         </section>
@@ -384,6 +384,7 @@
                 <h3 id="stationTitle">Stations-QR für diesen Patienten</h3>
                 <p id="stationLocation" class="muted small" hidden></p>
                 <div id="stationQr" class="exercise-qr"></div>
+                <button id="printSinglePatient" class="action-secondary" type="button">Patientenkarte drucken (A4)</button>
                 <button id="stationDownload" class="action-secondary" type="button" hidden>QR-Code als SVG speichern</button>
               </div>
             </details>
@@ -428,7 +429,8 @@
   <div class="exercise-tool-actions">
     <button id="resizeJoinQr" class="action-secondary" type="button" aria-controls="joinQr">QR vergrößern</button>
     <button id="copyJoin" class="action-secondary" type="button">Übungslink kopieren</button>
-    <button id="printJoinQr" class="action-secondary" type="button" disabled>Übungs-QR drucken (A4)</button>
+    <button id="printJoinQr" class="action-secondary" type="button" disabled>Nur Übungs-QR drucken (A4)</button>
+    <button id="printWholeExercise" type="button" disabled>Gesamte Übung mit Patientenkarten drucken (A4)</button>
   </div>
   <input id="joinLink" aria-label="Übungslink zum manuellen Kopieren" readonly hidden>
   <p id="joinFeedback" class="trainer-feedback" role="status"></p>
@@ -513,6 +515,6 @@
 <script src="sync.js?v=trainer-enrollment"></script>
 <script src="vendor/qrcode-generator-2.0.4.js?v=2.0.4"></script>
 <script src="scenario-validation.js?v=triage"></script>
-<script src="trainer.js?v=overview-starts"></script>
+<script src="trainer.js?v=patient-print-text"></script>
 </body>
 </html>

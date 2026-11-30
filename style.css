@@ -604,31 +604,36 @@ input#caseTitle, #name, textarea { width: 100%; padding: .55rem; }
   .briefing-sheet p { margin: 0; max-width: 125mm; font-size: 15pt; }
   .briefing-sheet .print-validity { font-size: 12pt; }
   .briefing-sheet-qr svg { display: block; width: 105mm; height: 105mm; }
-  .station-sheet {
-    display: grid;
-    grid-template-rows: 1fr;
-    height: 270mm;
-    break-inside: avoid;
-    break-after: page;
-  }
+  .briefing-sheet:not(:last-child) { break-after: page; }
+  .station-sheet { break-after: page; }
   .station-sheet:last-child { break-after: auto; }
-  .two-per-page .station-sheet { grid-template-rows: repeat(2, minmax(0, 1fr)); }
   .station-sheet article {
-    display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 2mm;
-    padding: 8mm;
-    text-align: center;
+    padding: 5mm 4mm;
     overflow-wrap: anywhere;
+    break-inside: avoid;
   }
   .station-sheet article + article { border-top: 1px dashed #707070; }
-  .station-sheet h2 { margin: 0; color: inherit; font-size: 22pt; }
-  .station-card-label { margin: 0; font-size: 17pt; }
-  .station-card-place { margin: 0; font-size: 13pt; }
-  .station-card-meta { margin: 0; font-size: 11pt; line-height: 1.3; }
-  .station-card-qr svg { display: block; width: 88mm; height: 88mm; }
-  .two-per-page .station-sheet article { min-height: 0; gap: 1.5mm; padding: 4mm 6mm; }
-  .two-per-page .station-card-place { font-size: 12pt; line-height: 1.25; }
-  .two-per-page .station-card-qr svg { width: 58mm; height: 58mm; }
+  .station-card-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5mm;
+    align-items: center;
+    margin-bottom: 4mm;
+  }
+  .station-sheet h2 { margin: 1mm 0; color: inherit; font-size: 22pt; }
+  .station-card-label { margin: 0 0 2mm; font-size: 17pt; font-weight: 700; }
+  .station-card-place { margin: 0 0 1mm; font-size: 12pt; line-height: 1.3; }
+  .station-card-meta { margin: 0; font-size: 10pt; line-height: 1.3; }
+  .station-card-qr svg { display: block; width: 65mm; height: 65mm; }
+  .station-card-text { margin: 0 0 3mm; }
+  .station-card-text h3 { margin: 0 0 1mm; font-size: 13pt; color: inherit; }
+  .station-card-text p { margin: 0; font-size: 12pt; line-height: 1.35; white-space: pre-wrap; }
+  .two-per-page .station-sheet article { min-height: 130mm; padding: 4mm; }
+  .two-per-page .station-card-header { margin-bottom: 2mm; }
+  .two-per-page .station-card-qr svg { width: 42mm; height: 42mm; }
+  .two-per-page .station-sheet h2 { font-size: 17pt; }
+  .two-per-page .station-card-label { font-size: 14pt; }
+  .two-per-page .station-card-text { margin-bottom: 2mm; }
+  .two-per-page .station-card-text h3 { font-size: 11pt; }
+  .two-per-page .station-card-text p { font-size: 10.5pt; line-height: 1.3; }
 }
