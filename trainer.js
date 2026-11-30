@@ -416,37 +416,46 @@
     }
     el('contactProgress').textContent = contacted + ' von ' + patients.length;
     el('careProgress').textContent = inCare + ' von ' + patients.length;
-    const headers = el('liveSkSummary').tHead.rows[0].cells;
-    const rows = [];
-    for (const [key, label] of Object.entries(categoryLabels)) {
-      const group = counts.get(key);
-      if (!group) continue;
-      const row = document.createElement('tr');
-      row.setAttribute('role', 'row');
-      const heading = document.createElement('th');
-      heading.scope = 'row';
-      heading.setAttribute('role', 'rowheader');
-      const badge = document.createElement('span');
-      badge.className = 'triage ' + key;
-      badge.textContent = label;
-      const total = group.waiting + group.contactOnly + group.care;
-      const size = document.createElement('small');
-      size.textContent = total === 1 ? '1 Person' : total + ' Personen';
-      heading.append(badge, size);
-      row.append(heading);
-      for (const value of [group.waiting, group.contactOnly, group.care]) {
-        const cell = row.insertCell();
-        cell.setAttribute('role', 'cell');
-        const mobileLabel = document.createElement('span');
-        mobileLabel.className = 'care-stage-label';
-        mobileLabel.setAttribute('aria-hidden', 'true');
-        mobileLabel.textContent = headers[cell.cellIndex].textContent;
-        cell.append(mobileLabel, String(value));
-        if (value === 0) cell.className = 'care-stage-empty';
+    const header = el('liveSkHead');
+    const rows = el('liveCategories').rows;
+    const categories = Object.keys(categoryLabels).filter(key => counts.has(key));
+
+    // Rebuild columns only when the roster gains or loses a category.
+    const columns = categories.join(' ');
+    if (header.dataset.columns !== columns) {
+      header.dataset.columns = columns;
+      header.replaceChildren(header.cells[0]);
+      for (const row of rows) row.replaceChildren(row.cells[0]);
+      for (const key of categories) {
+        const heading = document.createElement('th');
+        heading.scope = 'col';
+        heading.setAttribute('role', 'columnheader');
+        const badge = document.createElement('span');
+        badge.className = 'triage ' + key;
+        badge.textContent = categoryLabels[key];
+        heading.append(badge);
+        header.append(heading);
+        for (const row of rows) {
+          const cell = row.insertCell();
+          cell.setAttribute('role', 'cell');
+          const mobileLabel = badge.cloneNode(true);
+          mobileLabel.classList.add('care-stage-label');
+          mobileLabel.setAttribute('aria-hidden', 'true');
+          cell.append(mobileLabel, document.createTextNode(''));
+        }
       }
-      rows.push(row);
     }
-    el('liveCategories').replaceChildren(...rows);
+    for (const row of rows) {
+      let total = 0;
+      categories.forEach((key, index) => {
+        const value = counts.get(key)[row.dataset.stage];
+        total += value;
+        const cell = row.cells[index + 1];
+        cell.lastChild.textContent = value;
+        cell.classList.toggle('care-stage-empty', value === 0);
+      });
+      row.cells[0].querySelector('small').textContent = total === 1 ? '1 Person' : total + ' Personen';
+    }
     el('liveSkSummary').hidden = !patients.length;
   }
 

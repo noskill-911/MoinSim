@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>TraumaSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=compact-instructor-print">
+  <link rel="stylesheet" href="style.css?v=care-stage-rows">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -381,14 +381,13 @@
             <span>Erstkontakt erfolgt <strong id="contactProgress">0 von 0</strong></span>
             <span>Erstversorgung eingeleitet <strong id="careProgress">0 von 0</strong></span>
             <table id="liveSkSummary" class="live-sk-summary" role="table" hidden>
-              <caption>Versorgungsstand nach aktueller Soll-SK<small>Jede Person zählt in genau einer Versorgungsstufe.</small></caption>
-              <thead role="rowgroup"><tr role="row">
-                <th scope="col" role="columnheader">Sichtungskategorie</th>
-                <th scope="col" role="columnheader">Noch ohne Erstkontakt</th>
-                <th scope="col" role="columnheader">Erstkontakt erfolgt, Versorgung offen</th>
-                <th scope="col" role="columnheader">Erstversorgung eingeleitet</th>
-              </tr></thead>
-              <tbody id="liveCategories" role="rowgroup"></tbody>
+              <caption>Patienten nach Versorgungsstand<small>Anzahl je aktueller Soll-SK. Jede Person zählt in genau einer Zeile.</small></caption>
+              <thead role="rowgroup"><tr id="liveSkHead" role="row"><th scope="col" role="columnheader">Versorgungsstand</th></tr></thead>
+              <tbody id="liveCategories" role="rowgroup">
+                <tr role="row" data-stage="waiting"><th scope="row" role="rowheader">Ohne Erstkontakt<small></small></th></tr>
+                <tr role="row" data-stage="contactOnly"><th scope="row" role="rowheader">Mit Erstkontakt · Erstversorgung offen<small></small></th></tr>
+                <tr role="row" data-stage="care"><th scope="row" role="rowheader">Medizinische Erstversorgung eingeleitet<small></small></th></tr>
+              </tbody>
             </table>
           </div>
           <h3 id="patientOverviewTitle" class="live-list-title" tabindex="-1">Patienten nach Station</h3>
@@ -580,6 +579,6 @@
 <script src="scenario-validation.js?v=triage"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=compact-instructor-print"></script>
-<script src="trainer.js?v=compact-instructor-print"></script>
+<script src="trainer.js?v=care-stage-rows"></script>
 </body>
 </html>

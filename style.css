@@ -540,18 +540,18 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
 .live-sk-summary caption { text-align: left; font-weight: 650; margin: .2rem 0; }
 .live-sk-summary :is(th, td) { text-align: center; padding: .3rem .15rem; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; hyphens: auto; }
 .live-sk-summary caption small, .live-sk-summary th small { display: block; color: var(--muted); font-weight: 400; }
-.live-sk-summary th:first-child { width: 26%; text-align: left; }
+.live-sk-summary th:first-child { width: 32%; text-align: left; }
 .live-sk-summary .triage { display: inline-block; border-width: 1px; border-radius: .35rem; padding: .1rem .35rem; }
 .live-sk-summary td { font-weight: 700; }
 .live-sk-summary .care-stage-empty { color: var(--muted); font-weight: 400; }
-.care-stage-label { display: none; }
+.live-sk-summary .care-stage-label { display: none; }
 @media (max-width: 560px) {
   .live-sk-summary, .live-sk-summary caption, .live-sk-summary tbody { display: block; }
   .live-sk-summary thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
-  .live-sk-summary tbody tr { display: grid; padding: .35rem .55rem; margin-top: .35rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-  .live-sk-summary tbody th:first-child, .live-sk-summary td { width: auto; display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; border: 0; padding: .12rem 0; text-align: left; }
-  .live-sk-summary tbody th:first-child { margin-bottom: .15rem; }
-  .care-stage-label { display: inline; color: var(--ink); font-weight: 400; }
+  .live-sk-summary tbody tr { display: flex; flex-wrap: wrap; gap: .3rem .8rem; padding: .45rem .55rem; margin-top: .35rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+  .live-sk-summary tbody th:first-child { display: flex; flex: 1 0 100%; align-items: baseline; justify-content: space-between; gap: .5rem; border: 0; padding: 0; }
+  .live-sk-summary td { display: inline-flex; gap: .3rem; align-items: baseline; border: 0; padding: 0; }
+  .live-sk-summary .care-stage-label { display: inline-block; font-weight: 500; }
 }
 .exercise-progress strong { font-variant-numeric: tabular-nums; }
 #live .live-list-title { margin: .55rem 0 .1rem; font-size: 1rem; }
