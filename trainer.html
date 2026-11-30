@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>TraumaSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=central-controls">
+  <link rel="stylesheet" href="style.css?v=print-access-sk">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -69,7 +69,31 @@
           <label class="exercise-switch" for="exercise">Übung wechseln
             <select id="exercise"></select>
           </label>
-          <div id="activeExerciseControls" hidden></div>
+          <div id="activeExerciseControls" hidden>
+            <div id="exerciseToolbar" class="exercise-toolbar" hidden>
+              <div class="exercise-control-groups" role="group" aria-label="Übungssteuerung">
+                <section class="exercise-control-group" aria-labelledby="arrivalControlsTitle">
+                  <h3 id="arrivalControlsTitle">Zeitmessung</h3>
+                  <div class="arrival-timer">
+                    <p><span class="muted small">Seit Eintreffen</span> <span id="arrivalClock">–</span></p>
+                    <button id="startArrival" type="button" data-action="start_arrival" disabled>Eintreffen erfassen</button>
+                  </div>
+                  <button id="clearArrival" class="action-danger" type="button" data-action="clear_arrival" disabled>Zeitmessung zurücksetzen</button>
+                </section>
+                <section class="exercise-control-group" aria-labelledby="accessControlsTitle">
+                  <h3 id="accessControlsTitle">Zugang und Freigabe</h3>
+                  <button id="showExerciseQr" class="action-secondary" type="button" aria-haspopup="dialog" aria-controls="exerciseJoin" hidden>Übungs-QR für Teilnehmende</button>
+                  <button id="shareCurrentExercise" class="action-secondary" type="button" aria-haspopup="dialog" aria-controls="shareExerciseDialog">Für Ausbilder freigeben</button>
+                </section>
+                <section id="exerciseAdvanced" class="exercise-control-group" aria-labelledby="stateControlsTitle">
+                  <h3 id="stateControlsTitle">Übungszustand</h3>
+                  <button id="resetAll" class="action-danger" type="button" data-action="reset_all">Ganze Übung zurücksetzen</button>
+                  <button id="closeExercise" class="action-danger" type="button" data-action="close">Übung deaktivieren</button>
+                </section>
+              </div>
+              <p id="exerciseFeedback" class="trainer-feedback" role="status"></p>
+            </div>
+          </div>
         </section>
         <nav class="trainer-views" aria-label="Ausbilderbereiche">
           <button id="showManagement" type="button" aria-controls="managementView" aria-pressed="true">
@@ -347,31 +371,6 @@
       <div id="patientWorkspace" class="patient-workspace">
         <section id="live" class="panel" hidden>
           <h2 id="liveTitle"></h2>
-          <div id="exerciseToolbar" class="exercise-toolbar" hidden>
-            <div class="exercise-quick-controls" role="group" aria-label="Übungssteuerung">
-              <div class="arrival-timer">
-                <p><span class="muted small">Seit Eintreffen</span> <span id="arrivalClock">–</span></p>
-                <button id="startArrival" type="button" data-action="start_arrival" disabled>Eintreffen erfassen</button>
-              </div>
-              <div class="exercise-tool-actions">
-                <button id="showExerciseQr" class="action-secondary" type="button" aria-haspopup="dialog" aria-controls="exerciseJoin" hidden>Übungs-QR für Teilnehmende</button>
-              </div>
-            </div>
-            <div id="liveExerciseControls">
-              <div id="sharedExerciseControls">
-                <details id="exerciseAdvanced">
-                  <summary>Weitere Steuerung</summary>
-                  <div class="exercise-tool-actions">
-                    <button id="shareCurrentExercise" class="action-secondary" type="button" aria-haspopup="dialog" aria-controls="shareExerciseDialog">Für Ausbilder freigeben</button>
-                    <button id="clearArrival" class="action-danger" type="button" data-action="clear_arrival" disabled>Zeitmessung zurücksetzen</button>
-                    <button id="resetAll" class="action-danger" type="button" data-action="reset_all">Ganze Übung zurücksetzen</button>
-                    <button id="closeExercise" class="action-danger" type="button" data-action="close">Übung deaktivieren</button>
-                  </div>
-                </details>
-                <p id="exerciseFeedback" class="trainer-feedback" role="status"></p>
-              </div>
-            </div>
-          </div>
           <div id="exerciseProgress" class="exercise-progress" aria-label="Fortschritt der Übung">
             <span>Erstkontakt <strong id="contactProgress">0 / 0</strong></span>
             <span>Erstversorgung <strong id="careProgress">0 / 0</strong></span>
@@ -564,7 +563,7 @@
 <script src="vendor/qrcode-generator-2.0.4.js?v=2.0.4"></script>
 <script src="scenario-validation.js?v=triage"></script>
 <script src="print-person.js?v=paper-stations"></script>
-<script src="print-instructor.js?v=paper-stations"></script>
-<script src="trainer.js?v=central-controls"></script>
+<script src="print-instructor.js?v=print-access-sk"></script>
+<script src="trainer.js?v=print-access-sk"></script>
 </body>
 </html>

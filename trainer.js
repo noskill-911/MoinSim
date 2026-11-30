@@ -64,15 +64,8 @@
   }
 
   function updateExerciseToolbar() {
-    const live = !el('exerciseView').hidden;
-    el('exerciseToolbar').hidden = !exercise || !live;
-    el('activeExerciseControls').hidden = !exercise || live;
-    const host = el(live ? 'liveExerciseControls' : 'activeExerciseControls');
-    const controls = el('sharedExerciseControls');
-    if (controls.parentElement !== host) {
-      host.append(controls);
-      el('exerciseAdvanced').open = !live;
-    }
+    el('exerciseToolbar').hidden = !exercise;
+    el('activeExerciseControls').hidden = !exercise;
   }
 
   el('showConfiguration').addEventListener('click', () => showView('configuration'));
@@ -253,7 +246,6 @@
     if (changed || (exercise?.triage_mode ?? 'automatic') !== triageMode) el('triageMode').value = triageMode;
     exercise = next;
     if (changed) {
-      el('exerciseAdvanced').open = el('exerciseView').hidden;
       if (el('exerciseJoin').open) el('exerciseJoin').close();
       for (const id of ['exerciseFeedback', 'joinFeedback', 'printFeedback', 'exerciseNameFeedback', 'carFeedback',
         'busFeedback', 'truckFeedback', 'objectFeedback', 'triageSettingsFeedback']) message('', id);
@@ -482,7 +474,7 @@
         exercise, trainerUrl, printedAt: new Date(),
         helpers: {
           drawQr, patientName, stationKind, stationGroup, stationGroupName, stationLabel, printPatientDescription,
-          fixedCategory, categoryForVitals, forecastLabel, categoryLabels, clock: api.clock, statusLabels: api.labels
+          fixedCategory, categoryForVitals, categoryLabels, printAccess, clock: api.clock, statusLabels: api.labels
         }
       }));
       pages.push(...buildStationSheets(exercise.patients, 1));
@@ -643,13 +635,6 @@
 
   el('printVehicle').addEventListener('change', () => updatePrintStations());
 
-  function printValidity(expiresAt) {
-    const date = new Intl.DateTimeFormat('de-DE', {
-      dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Berlin'
-    }).format(new Date(expiresAt));
-    return 'Gültig bis ' + date + ' Uhr (Berlin)';
-  }
-
   function printExercise(pages, { twoPerPage = false, completeSet = false } = {}) {
     const print = el('exercisePrint');
     print.classList.toggle('two-per-page', twoPerPage);
@@ -701,7 +686,6 @@
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group).push(patient);
     }
-    const validUntil = printValidity(exercise.expires_at);
     const pages = [];
     for (const [group, stations] of [...groups.entries()].sort(([a], [b]) => compareStationGroups(a, b))) {
       for (let offset = 0; offset < stations.length; offset += perPage) {
@@ -739,10 +723,6 @@
             place.textContent = (station.placeLabel ?? 'Auffindeort') + ' · ' + station.place;
             identification.append(place);
           }
-          const validity = document.createElement('p');
-          validity.className = 'station-card-meta';
-          validity.textContent = validUntil;
-          identification.append(validity);
           const code = document.createElement('div');
           code.className = 'station-card-qr';
           drawQr(code, patientLink(stationUrl(entry), entry), 'Stations-QR');
@@ -2179,19 +2159,51 @@
     if (changed) loadCarForm();
   }
 
+  function legacyVehicleAccess(intro) {
+    if (typeof intro !== 'string') return null;
+    const phrases = {
+      'frei zugänglich, keine Einklemmung': 'none',
+      'eingeschlossen, Ausstieg versperrt': 'enclosed',
+      'im Bereich von Tür und B-Säule eingeklemmt': 'door',
+      'im Bereich von Tür und Kabinenrahmen eingeklemmt': 'door',
+      'mit einem Bein im deformierten Fußraum eingeklemmt': 'footwell',
+      'zwischen Sitz und Armaturenbrett eingeklemmt': 'dashboard',
+      'im Bereich der hinteren Sitzreihe am verformten Vordersitz eingeklemmt': 'dashboard',
+      'im Bereich von Dach und Sitz eingeklemmt': 'roof'
+    };
+    return Object.entries(phrases).find(([phrase]) => intro.trimEnd().endsWith(', ' + phrase + '.'))?.[1];
+  }
+
+  function printAccess(patient) {
+    const model = patient.model ?? {};
+    const kind = stationKind(patient);
+    if (kind === 'object') return { label: 'Eingeklemmt', detail: objectEntrapmentLabels[model.car_entrapment] };
+    let code = model.car_entrapment;
+    if (code == null && ['car', 'truck', 'bus'].includes(kind)) {
+      code = legacyVehicleAccess(model.intro);
+      if (!code && !patient.custom && patient.id === 'fahrer' && kind === 'car'
+          && model.intro?.includes('Die Person am Steuer ist im Fußraum eingeklemmt.')) code = 'footwell';
+    }
+    if (code === 'none') return { label: 'Frei zugänglich' };
+    if (code === 'enclosed') return { label: 'Eingeschlossen' };
+    const detail = {
+      door: kind === 'truck' ? 'Tür / Kabinenrahmen' : 'Tür / B-Säule',
+      footwell: 'Fußraum / Bein',
+      dashboard: (model.car_seat?.startsWith('rear-') || (!model.car_seat && /Sitzplatz hinten/i.test(model.intro)))
+        ? 'Sitzreihe / Vordersitz' : 'Sitz / Armaturenbrett',
+      roof: 'Dach / Sitz'
+    };
+    if (Object.hasOwn(detail, code)) return { label: 'Eingeklemmt', detail: detail[code] };
+    return { label: 'Nicht angegeben' };
+  }
+
   function legacyCarConfig(form, model) {
     // Older bookings stored the generated description but not the form values.
     const seat = model.name.split(' · ').at(-1);
     const separator = '. Sitzplatz ' + seat + ', ';
     const at = model.intro.lastIndexOf(separator);
     const vehicle = at < 0 ? '' : model.intro.slice(0, at);
-    const entrapment = {
-      'eingeschlossen, Ausstieg versperrt': 'enclosed',
-      'im Bereich von Tür und B-Säule eingeklemmt': 'door',
-      'mit einem Bein im deformierten Fußraum eingeklemmt': 'footwell',
-      'zwischen Sitz und Armaturenbrett eingeklemmt': 'dashboard',
-      'im Bereich von Dach und Sitz eingeklemmt': 'roof'
-    }[at < 0 ? '' : model.intro.slice(at + separator.length, -1)] ?? 'none';
+    const entrapment = legacyVehicleAccess(model.intro) ?? 'none';
     const profile = model.progression
       ? { yellow: 'green-yellow', red: 'urgent-red', black: 'red-ex' }[model.progression.to]
       : fixedCategory(model) ?? (model.walkable ? 'minor' : model.nibpFastCycle ? 'critical' : 'urgent');

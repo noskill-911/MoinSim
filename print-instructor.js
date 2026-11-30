@@ -22,17 +22,35 @@
     return prefix.slice(0, wordEnd > 0 ? wordEnd : limit).trimEnd() + ' …';
   }
 
-  function initialCategory(patient, helpers) {
-    const model = patient.model ?? {};
-    const fixed = helpers.fixedCategory(model);
-    if (fixed) return fixed;
-    if (model.progression) return model.progression.from;
-    const first = model.points?.[0];
-    return first ? helpers.categoryForVitals(patient, first) : null;
-  }
-
-  function categoryLabel(category, helpers) {
-    return helpers.categoryLabels[category] ?? 'Noch keine Kategorie';
+  function categoryCell(patient, helpers, progression) {
+    const cell = element('td', null, 'instructor-patient-course');
+    const fixed = helpers.fixedCategory(patient.model ?? {});
+    const categories = [];
+    if (fixed) categories.push(fixed);
+    else if (progression) categories.push(progression.from, progression.to);
+    else {
+      for (const point of patient.model?.points ?? []) {
+        const category = helpers.categoryForVitals(patient, point);
+        if (category !== categories.at(-1)) categories.push(category);
+      }
+    }
+    if (!categories.length && patient.category) categories.push(patient.category);
+    const line = element('p');
+    for (const [index, category] of categories.entries()) {
+      if (index) line.append(' → ');
+      const label = helpers.categoryLabels[category]?.split(' · ')[0] ?? 'Unbekannt';
+      line.append(element('strong', label, 'print-sk'));
+    }
+    if (!categories.length) line.textContent = 'Nicht angegeben';
+    cell.append(line);
+    if (progression && Number.isFinite(progression.at_seconds)) {
+      const seconds = progression.at_seconds;
+      cell.append(element('p', seconds % 60 === 0 ? 'Ab Minute ' + seconds / 60 : 'Ab ' + helpers.clock(seconds)));
+    } else if (categories.length > 1) cell.append(element('p', 'Laut Vitalverlauf'));
+    if (patient.status !== 'ready' && patient.category && (categories.length > 1 || !categories.includes(patient.category))) {
+      cell.append(element('p', 'Aktuell · ' + (helpers.categoryLabels[patient.category] ?? 'Unbekannt').split(' · ')[0]));
+    }
+    return cell;
   }
 
   function buildSituation(exercise, helpers) {
@@ -80,33 +98,26 @@
     const location = [station.detail, station.place ? (station.placeLabel ?? 'Auffindeort') + ' · ' + station.place : '']
       .filter(Boolean).join(' · ');
     if (location) name.append(element('span', shortText(location, 140), 'instructor-patient-location'));
-    row.append(name, element('td', categoryLabel(initialCategory(patient, helpers), helpers)));
+    const access = helpers.printAccess(patient);
+    const accessCell = element('td');
+    accessCell.append(element('strong', access.label));
+    if (access.detail) accessCell.append(element('p', access.detail));
 
-    const course = element('td', null, 'instructor-patient-course');
-    const elapsed = Number.isFinite(patient.elapsed) ? Math.max(0, patient.elapsed) : 0;
-    course.append(element('p', (helpers.statusLabels[patient.status] ?? patient.status ?? '–')
-      + ' · Patientenuhr ' + helpers.clock(elapsed)));
-    if (patient.category) course.append(element('p', 'Aktuell · ' + categoryLabel(patient.category, helpers)));
     const progression = helpers.fixedCategory(model) ? null : model.progression;
-    if (progression && Number.isFinite(progression.at_seconds)) {
-      course.append(element('p', 'Geplant · ' + categoryLabel(progression.from, helpers) + ' → '
-        + categoryLabel(progression.to, helpers) + ' bei ' + helpers.clock(progression.at_seconds)));
-    } else {
-      const forecast = helpers.forecastLabel(patient);
-      if (forecast && (!forecast.startsWith('Start · ') || forecast.includes('→'))) course.append(element('p', forecast));
-    }
-    const condition = progression && elapsed >= progression.at_seconds
-      ? patient.station_stories?.after?.condition : patient.station_stories?.before?.condition;
-    if (condition) course.append(element('p', shortText(condition, 140)));
-    row.append(course);
+    row.append(name, accessCell, categoryCell(patient, helpers, progression));
 
     const description = helpers.printPatientDescription(patient);
     const notes = element('td', null, 'instructor-patient-notes');
+    const elapsed = Number.isFinite(patient.elapsed) ? Math.max(0, patient.elapsed) : 0;
+    notes.append(element('p', (helpers.statusLabels[patient.status] ?? patient.status ?? '–')
+      + ' · Patientenuhr ' + helpers.clock(elapsed)));
+    const condition = progression && elapsed >= progression.at_seconds
+      ? patient.station_stories?.after?.condition : patient.station_stories?.before?.condition;
+    if (condition) notes.append(element('p', shortText(condition, 140)));
     const complaint = description.story || description.description;
     if (complaint) notes.append(element('p', 'Zu Beginn · ' + shortText(complaint)));
     const hint = model.secret || description.additional;
     if (hint) notes.append(element('p', 'Hinweis · ' + shortText(hint)));
-    if (!notes.childElementCount) notes.textContent = '–';
     row.append(notes);
     body.append(row);
   }
@@ -136,14 +147,14 @@
     const stamp = new Date(exercise.server_time ?? printedAt);
     const stampText = Number.isFinite(stamp.getTime()) ? dateFormat.format(stamp) + ' Uhr (Berlin)' : 'unbekannt';
     reference.textContent = 'Stand ' + stampText + '. Zeitangaben und geplante Wechsel beziehen sich auf die jeweilige '
-      + 'Patientenuhr ab Patientenstart. Die aktuellen Werte gelten für diesen Ausdruck.';
+      + 'Patientenuhr ab Patientenstart. SK I = Rot, SK II = Gelb, SK III = Grün, SK B = Betroffene.';
     sheet.append(header, element('p', buildSituation(exercise, helpers), 'instructor-sheet-situation'), reference);
 
     const table = element('table', null, 'instructor-patients');
     table.append(element('caption', 'Patienten und geplanter Verlauf · Übungsmodell'));
     const head = element('thead');
     const titles = element('tr');
-    for (const text of ['Station / Name', 'Anfangs-SK', 'Stand / geplanter Verlauf', 'Beschwerde zu Beginn / Ausbilderhinweis']) {
+    for (const text of ['Station / Name', 'Befreiungslage', 'SK-Verlauf', 'Zustand / Ausbilderhinweis']) {
       const cell = element('th', text);
       cell.scope = 'col';
       titles.append(cell);

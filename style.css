@@ -513,17 +513,18 @@ input#caseTitle, #name, textarea { width: 100%; padding: .55rem; }
 
 .workspace-panel { padding-block: .7rem; }
 .exercise-toolbar { margin-top: .7rem; padding-top: .65rem; border-top: 1px solid var(--line); }
-body[data-trainer-view="exercise"] .active-exercise { display: none; }
 body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padding-block: .65rem; }
-#live .exercise-toolbar { margin-top: .35rem; padding-top: 0; border: 0; }
+.exercise-control-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
+.exercise-control-group { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; min-width: 0; }
+.exercise-control-group h3 { margin: 0 0 .1rem; font-size: .9rem; }
+.exercise-control-group button { max-width: 100%; margin: 0; text-align: left; }
+.exercise-control-group .arrival-timer { min-height: 2.75rem; }
 .exercise-progress { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .55rem 0 .25rem; padding: .4rem .65rem; border-radius: .4rem; background: var(--surface-soft); }
 .exercise-progress span { display: flex; gap: .4rem; align-items: baseline; }
 .exercise-progress strong { font-variant-numeric: tabular-nums; }
 #live .live-list-title { margin: .55rem 0 .1rem; font-size: 1rem; }
 .configuration-name > p:not(.trainer-feedback) { margin: .3rem 0 .6rem; }
-.exercise-quick-controls, .arrival-timer { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .65rem; }
-.exercise-quick-controls { justify-content: space-between; }
-.exercise-quick-controls button { margin: 0; }
+.arrival-timer { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .65rem; }
 #exerciseJoin .exercise-qr { width: min(100%, 11rem); margin: .5rem auto .75rem; }
 #exerciseJoin .exercise-qr.is-enlarged { width: min(100%, 23rem); }
 #exerciseJoin .exercise-tool-actions { justify-content: center; }
@@ -536,8 +537,6 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
 #activeExerciseControls { grid-column: 1 / -1; min-width: 0; }
 #confirmExerciseAction { max-width: min(32rem, calc(100% - 2rem)); overflow-wrap: anywhere; }
 #confirmExerciseAction::backdrop { background: rgb(13 35 56 / 65%); }
-#exerciseAdvanced { margin-top: .45rem; }
-#exerciseAdvanced .exercise-tool-actions { margin-top: .4rem; }
 @media (max-width: 510px) {
   .arrival-timer { gap: .25rem .4rem; }
   .arrival-timer p { gap: .25rem; }
@@ -642,7 +641,6 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
   }
   .briefing-sheet h2 { margin: 0; color: inherit; font-size: 30pt; }
   .briefing-sheet p { margin: 0; max-width: 125mm; font-size: 15pt; }
-  .briefing-sheet .print-validity { font-size: 12pt; }
   .briefing-sheet-qr svg { display: block; width: 105mm; height: 105mm; }
   .briefing-sheet:not(:last-child) { break-after: page; }
   .instructor-sheet {
@@ -672,9 +670,11 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
   .instructor-patients tr { break-inside: avoid; }
   .instructor-patients :is(th,td) { text-align: left; vertical-align: top; border: .22mm solid #888; padding: 1.8mm; overflow-wrap: anywhere; }
   .instructor-patients thead th { color: #111; background: #e7ecef; }
-  .instructor-patients thead th:nth-child(1) { width: 24%; }
-  .instructor-patients thead th:nth-child(2) { width: 14%; }
-  .instructor-patients thead th:nth-child(3), .instructor-patients thead th:nth-child(4) { width: 31%; }
+  .instructor-patients thead th:nth-child(1) { width: 22%; }
+  .instructor-patients thead th:nth-child(2) { width: 19%; }
+  .instructor-patients thead th:nth-child(3) { width: 22%; }
+  .instructor-patients thead th:nth-child(4) { width: 37%; }
+  .print-sk { white-space: nowrap; }
   .instructor-patient-name span { display: block; font-weight: 400; }
   .instructor-patients td p:last-child { margin-bottom: 0; }
   .station-sheet { break-after: page; }

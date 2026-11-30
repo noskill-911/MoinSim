@@ -30,7 +30,7 @@
    den bisherigen.
    Über **Umbenennen** lässt sich der Name der aktiven Übung ändern.
    In **Live-Übung** öffnet **Übungs-QR** den Code fürs Briefing. Über **Übungs-QR drucken (A4)**
-   lässt er sich als eigener Aushang mit Übungsname und Gültigkeit ausgeben.
+   lässt er sich als eigener Aushang mit Übungsname und QR-Code ausgeben.
    Teilnehmende scannen ihn einmal und
    können die Seite danach schließen. Während der Übung suchen sie die
    Patienten und öffnen die Stations-QRs im selben Browser. Der Beitritt
@@ -63,9 +63,9 @@
    geladenen Daten sichtbar und sind als veraltet gekennzeichnet.
    Ein Klick auf den Patienten öffnet Steuerung, QR-Code und Vorschau.
    Am Desktop erscheinen sie neben der Liste. Auf schmalen Geräten führt
-   **Zur Patientenliste** zur Auswahl zurück. Eintreffzeit, Übungs-QR und
-   Freigabe stehen oben in der Live-Übung. Unter **Weitere Steuerung**
-   schaltet **Übung deaktivieren** die Übung
+   **Zur Patientenliste** zur Auswahl zurück. In allen drei Ausbilderansichten
+   stehen Eintreffzeit, Übungs-QR und Ausbilderfreigabe oben bei **Aktive Übung**.
+   Unter **Übungszustand** schaltet **Übung deaktivieren** nach Bestätigung die Übung
    inaktiv und sperrt ihre QR-Zugänge. In der Übungsübersicht kann sie
    mit denselben QR-Codes wieder aktiviert werden. Laufende Patientenverläufe
    sind dabei pausiert und lassen sich gezielt fortsetzen.
@@ -80,10 +80,13 @@
    Sichtung. In der Schüleransicht zählt die Auswahl der eigenen SK,
    unabhängig von der Wartezeit auf die Soll-SK. Ausbilder können eine
    Sichtung auch im Patientendetail erfassen. **Zeitmessung zurücksetzen**
-   löscht die Referenz und die gemessenen Zeiten. Die Patientenverläufe
-   laufen dabei weiter.
+   entfernt die Eintreffzeit als Referenz. Bereits erfasste Zeitpunkte
+   bleiben erhalten und die Patientenverläufe laufen weiter.
    Die **QR-Druckliste (A4)** kann alle Karten, ein Fahrzeug oder eine
-   einzelne Station ausgeben. Auf jeder Karte stehen Übungsname und Gültigkeit.
+   einzelne Station ausgeben. Auf jeder Karte stehen Übungsname und Station.
+   Der Gesamtsatz beginnt mit der Ausbilderübersicht. Ihre Tabelle zeigt die
+   Befreiungslage sowie den SK-Verlauf. Bei einem geplanten Wechsel stehen
+   Ausgangs- und Zielkategorie mit Pfeil und Wechselzeit in derselben Spalte.
 6. Die Übung ist auf 45 Minuten ausgelegt. Die Zeit zählt ab dem jeweiligen
    Patientenstart. Bei älteren 25-Minuten-Profilen gelten danach die letzten
    Basiswerte weiter. Die letzten Werte und die Fallinformationen bleiben
