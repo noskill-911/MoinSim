@@ -351,6 +351,7 @@ returns jsonb language sql immutable strict set search_path = '' as $$
    select (p_model->'progression'->>'at_seconds')::numeric as at_seconds
  ), curve as (
    select case when at_seconds is null then least(p_elapsed, 1500)
+     when p_model->'terminal_curve' = 'true'::jsonb then least(1500, p_elapsed * 1500 / at_seconds)
      when p_elapsed <= at_seconds then p_elapsed * 300 / at_seconds
      else least(1500, 300 + (p_elapsed - at_seconds) * 1200
        / (traumasim_private.patient_duration(null) - at_seconds)) end as seconds
@@ -384,6 +385,10 @@ create or replace function traumasim_private.patient_category(
    when p_model->'progression'->>'from' is not null then case
      when p_elapsed >= (p_model->'progression'->>'at_seconds')::integer then p_model->'progression'->>'to'
      else p_model->'progression'->>'from' end
+   when p_model->>'car_profile' = 'minor' then 'green'
+   when p_model->>'car_profile' = 'urgent' then 'yellow'
+   when p_model->>'car_profile' = 'critical' then 'red'
+   -- Historical exercise rule for models without a scripted or named category.
    when (p_patient = 'fahrer' or p_custom)
      and ((p_vitals->>'s')::integer < 100 or (p_vitals->>'g')::integer < 15 or (p_vitals->>'h')::integer >= 120)
      then 'red'
@@ -391,7 +396,7 @@ create or replace function traumasim_private.patient_category(
    else 'yellow' end;
 $$;
 
-create or replace function traumasim_private.station_story(p_model jsonb, p_patient text, p_category text)
+create or replace function traumasim_private.station_story(p_model jsonb, p_patient text, p_category text, p_gcs integer)
 returns jsonb language plpgsql immutable set search_path = '' as $$
 declare
  kind text := coalesce(p_model->>'station_kind', 'car');
@@ -518,7 +523,7 @@ begin
      then 'Die Person ist aufgewühlt und bittet darum, aus der Lage befreit zu werden. Sie gibt keine Verletzung an.'
      else 'Die Person ist aufgewühlt, möchte wissen, was passiert ist, und gibt keine Verletzung an.' end;
    if kind = 'object' then
-     findings := 'Das Objekt ist abgestützt. Der enge Spalt hält die Person trotzdem fest. ' || findings;
+     findings := 'Der enge Spalt hält die Person fest. ' || findings;
    end if;
    reason := 'Unverletzt, aufgewühlt und betreuungsbedürftig';
  elsif profile = 'minor' or (profile = 'green-yellow' and p_category = 'green') then
@@ -550,12 +555,31 @@ begin
        || case when additional is null then ' Am Rumpf sind zusätzlich Anprallspuren zu sehen.'
           else '' end
    end;
-   reason := 'Didaktische Einstufung: Zeichen eines kritischen Schocks';
+   if p_gcs <= 8 then
+     condition := 'Stark bewusstseinsgetrübt. Keine verständliche Auskunft.';
+     findings := 'Die Person ist blass und reagiert nur schwach. Eine verständliche Antwort ist nicht zu erhalten.';
+   elsif p_gcs <= 12 then
+     condition := 'Bewusstsein deutlich getrübt. Nur kurze, unklare Reaktionen.';
+     findings := 'Die Person ist blass und kaltschweißig. Auf Ansprache kommen nur kurze, unklare Reaktionen.';
+   elsif p_gcs = 15 then
+     condition := 'Wach und orientiert. Blass und kaltschweißig.';
+     findings := 'Die Person antwortet noch zusammenhängend, wirkt aber blass und kaltschweißig.';
+   end if;
+   reason := 'Kritischer Verlauf der Übungsrolle mit Kreislaufauffälligkeiten.';
  end if;
  return jsonb_build_object('story', concat_ws(' ', seat_description, access_description, findings),
    'condition', condition, 'reason', reason, 'additional', additional);
 end;
 $$;
+
+-- Historical callers omit the observation time (print/initial state).
+create or replace function traumasim_private.station_story(p_model jsonb, p_patient text, p_category text)
+returns jsonb language sql immutable set search_path = '' as $$
+ select traumasim_private.station_story(p_model, p_patient, p_category,
+   (p_model->'points'->(case when p_model->'progression'->>'to' = p_category then 1 else 0 end)->>'g')::int);
+$$;
+
+revoke all on function traumasim_private.station_story(jsonb,text,text,integer) from public, anon, authenticated;
 
 -- xABCDE summaries are part of the exercise model. Never interpret free text as a confirmed finding.
 create or replace function traumasim_private.primary_survey(
@@ -604,13 +628,12 @@ begin
  end if;
 
  if p_patient = 'fahrer' then
-   e_finding := 'Bein im Fußraum eingeklemmt. Verdacht auf Becken- und Oberschenkelverletzung.';
-   c_finding := 'Verdacht auf innere Blutung. ' || c_finding;
+   e_finding := 'Linkes Bein im Fußraum eingeklemmt, am Oberschenkel sichtbar deformiert.';
    focus := focus || array['C', 'E'];
    risks := array_append(risks, 'C · Fortschreitender Blutverlust mit zunehmender Kreislaufverschlechterung.');
  elsif p_patient = 'beifahrer' then
    b_finding := 'Schmerzen beim tiefen Einatmen. ' || b_finding;
-   e_finding := 'Thoraxprellung im Übungsprofil.';
+   e_finding := 'Druckschmerz im Bereich der Rippen.';
    focus := array['B', 'E'];
    risks := array_append(risks, 'B · Schmerzen können die Atemtiefe einschränken.');
  elsif bus_seat is not null and p_category not in ('affected', 'black') then
@@ -627,8 +650,11 @@ begin
    end;
    focus := focus || array['E'];
    if bus_seat = '02' then
-     d_finding := case when gcs <= 12 then 'Zunehmend schläfrig, antwortet nur noch knapp. '
-       else 'Antwortet verzögert und ist desorientiert. ' end || d_finding;
+     d_finding := case when p_model ? 'builtin_voice_stages' and gcs = 13
+       then 'Öffnet die Augen auf Ansprache, antwortet verwirrt, folgt Aufforderungen (E3/V4/M6). '
+       when p_model ? 'builtin_voice_stages' and gcs = 12
+       then 'Öffnet die Augen auf Ansprache, äußert einzelne Wörter, folgt Aufforderungen (E3/V3/M6). '
+       else '' end || d_finding;
      focus := focus || array['D'];
      risks := array_append(risks, 'D · Die Bewusstseinslage kann sich nach dem Kopfaufprall verschlechtern.');
    elsif bus_seat = '04' then
@@ -654,7 +680,10 @@ begin
    if profile in ('urgent-red', 'red-ex', 'critical') then
      if p_category = 'red' then
        c_finding := 'Blässe und Hinweise auf Kreislaufverschlechterung. ' || c_finding;
-       d_finding := 'Verzögerte Reaktion auf Ansprache. ' || d_finding;
+       d_finding := case when gcs <= 8 then 'Keine verständliche Auskunft. '
+         when gcs <= 12 then 'Nur kurze, unklare Reaktionen. '
+         when gcs < 15 then 'Verzögerte Reaktion auf Ansprache. '
+         else 'Wach und orientiert. ' end || d_finding;
        focus := focus || array['C', 'D'];
      end if;
      risks := array_append(risks, 'C/D · Zunehmende Kreislaufstörung und Bewusstseinseintrübung im Verlauf möglich.');
@@ -726,6 +755,99 @@ begin
 end;
 $$;
 
+-- Adapt only the reviewed stock profiles. Fingerprints exclude the label added during booking.
+-- A copy with any altered clinical content keeps its original model and authored text.
+create or replace function traumasim_private.builtin_clinical_view(p_patient text, p_model jsonb)
+returns jsonb language plpgsql immutable strict set search_path = '' as $$
+declare
+ fingerprint text;
+ stages jsonb;
+ revised_points jsonb;
+ hemorrhage boolean := false;
+begin
+ if p_patient <> 'fahrer' and (p_patient !~ '^bus-(5|10)-[0-9]{2}$' or not (p_model ? 'bus_briefing')) then
+   return p_model;
+ end if;
+ fingerprint := md5((p_model - 'name' - 'bus_briefing')::text);
+ case fingerprint
+   when '5e6de05cf39dbdcc8e0bd973f6ea2d23' then
+     hemorrhage := true;
+     stages := $voice$[
+  {
+    "at_seconds": 360,
+    "condition": "Blass und unruhig, noch orientiert. Durst und Schwindel nehmen zu.",
+    "story": "Mein Bein tut sehr weh. Mir wird schwindelig.",
+    "questions": "Ich habe Durst."
+  },
+  {
+    "at_seconds": 751,
+    "condition": "Blass und kaltschweißig. Die Antworten sind verzögert, die Orientierung lässt nach.",
+    "story": "Mein Bein … mir ist schwindelig.",
+    "questions": "Die Person kann den Hergang nicht mehr zusammenhängend schildern."
+  },
+  {
+    "at_seconds": 1126,
+    "condition": "Die Person öffnet die Augen auf Ansprache und antwortet nur mit einzelnen Worten.",
+    "story": "Bein … Schmerzen …",
+    "questions": null
+  },
+  {
+    "at_seconds": 1351,
+    "condition": "Deutlich bewusstseinsgetrübt. Auf Ansprache kommen nur noch Laute; eine Befragung gelingt nicht.",
+    "story": "Die Person stöhnt, ohne verständliche Worte zu bilden.",
+    "questions": null
+  }
+]$voice$::jsonb;
+   when '9abaef2c8bb1d6acc6e3d013e4594afd' then
+     stages := $voice$[
+  {
+    "at_seconds": 751,
+    "condition": "Schläfrig, öffnet die Augen auf Ansprache, äußert einzelne Wörter und folgt einer einfachen Aufforderung.",
+    "story": "Kopf … weh …",
+    "questions": null
+  }
+]$voice$::jsonb;
+   when '09128864e0b9e698cc264c2680e9c19a' then
+     hemorrhage := true;
+     stages := $voice$[
+  {
+    "at_seconds": 300,
+    "condition": "Die Bauchschmerzen nehmen zu. Die Person sitzt nach vorn gebeugt und wird blass.",
+    "story": "Jetzt tut mir der Bauch richtig weh. Vorhin war mir nur flau.",
+    "questions": "Der Bauch ist gegen die Sitzlehne geprallt."
+  },
+  {
+    "at_seconds": 600,
+    "condition": "Starke Bauchschmerzen, kaltschweißige Haut und Schwindel.",
+    "story": "Mein Bauch! Mir wird schwarz vor Augen.",
+    "questions": null
+  },
+  {
+    "at_seconds": 751,
+    "condition": "Zunehmend benommen und kaltschweißig. Die Person antwortet verzögert.",
+    "story": "Mein Bauch … mir ist kalt.",
+    "questions": null
+  },
+  {
+    "at_seconds": 1351,
+    "condition": "Die Person wird schläfrig, reagiert auf Ansprache und äußert nur noch einzelne Wörter.",
+    "story": "Bauch … kalt …",
+    "questions": null
+  }
+]$voice$::jsonb;
+   else return p_model;
+ end case;
+ if hemorrhage then
+   -- Isolated bleeding may compromise oxygen delivery despite nearly normal arterial saturation.
+   select jsonb_agg(point || jsonb_build_object('o', greatest((point->>'o')::integer,97)) order by seq)
+   into revised_points from jsonb_array_elements(p_model->'points') with ordinality as sample(point,seq);
+   p_model := jsonb_set(p_model, '{points}', revised_points);
+ end if;
+ return p_model || jsonb_build_object('builtin_voice_stages', stages);
+end;
+$$;
+revoke all on function traumasim_private.builtin_clinical_view(text,jsonb) from public, anon, authenticated;
+
 create or replace function traumasim_private.student_snapshot(
  p_case text, p_patient text, p_code text, p_start_revision integer, p_selection text, p_seen_revision integer
 ) returns jsonb language plpgsql set search_path = '' as $$
@@ -756,6 +878,7 @@ declare
  condition_index integer;
  observation text;
  generated_story jsonb;
+ current_voice jsonb;
  can_select boolean;
  exercise_access boolean := split_part(p_code, '.', 2) like 'j%';
  preview_access boolean := split_part(p_code, '.', 2) like 'p%';
@@ -816,6 +939,7 @@ begin
    raise exception using errcode = '42501', message = 'Patientenzugang ungültig oder abgelaufen';
  end if;
 
+ model := traumasim_private.builtin_clinical_view(p_patient,model);
  snapshot_time := clock_timestamp();
  duration := traumasim_private.patient_duration(model);
  progression := model->'progression';
@@ -872,8 +996,15 @@ begin
      else 'Der Unterschenkel schwillt an. Die Schmerzen nehmen zu, Auftreten ist nicht mehr möglich.' end
    when progression->>'to' = 'red' and category = 'red' then 'Die Person wird blass und benommen. Der Kreislauf verschlechtert sich.'
    else model->'condition'->>condition_index end;
- generated_story := traumasim_private.station_story(model, p_patient, category);
+ generated_story := traumasim_private.station_story(model, p_patient, category, (vitals->>'g')::integer);
  observation := coalesce(generated_story->>'condition', observation);
+ if model ? 'builtin_voice_stages' then
+   select stage - 'at_seconds' into current_voice
+   from jsonb_array_elements(model->'builtin_voice_stages') stage
+   where (stage->>'at_seconds')::integer <= seconds
+   order by (stage->>'at_seconds')::integer desc limit 1;
+   observation := coalesce(current_voice->>'condition', observation);
+ end if;
  -- The choice becomes available at the same time for every category.
  can_select := exercise.triage_mode = 'choose' and seconds >= 10;
  return jsonb_build_object(
@@ -891,8 +1022,10 @@ begin
    'triage_mode', exercise.triage_mode,
    'triage_selectable', can_select,
    'observation', case when can_select then observation end,
+   'current_voice', current_voice,
    'primary_survey', case when seconds >= least(120, duration) then
-     traumasim_private.primary_survey(model, p_patient, category, vitals, bp_values) end,
+     traumasim_private.primary_survey(model, p_patient, category, vitals, bp_values)
+       || jsonb_build_object('risks','[]'::jsonb,'note',null,'focus','[]'::jsonb) end,
    'triage', case when (exercise.triage_mode = 'automatic' and seconds >= triage_delay)
      or (can_select and p_seen_revision = patient.revision and p_selection in ('red', 'yellow', 'green', 'affected', 'black'))
      then jsonb_build_object(
@@ -900,7 +1033,8 @@ begin
      'condition', observation,
      'reason', coalesce(generated_story->>'reason', case when category = 'black' then 'Im Übungsmodell verstorben'
        when affected then 'Unverletzt, aufgewühlt und betreuungsbedürftig'
-       when category = 'red' then coalesce(model->>'triageReason', 'Didaktische Einstufung: Zeichen eines kritischen Schocks')
+       when category = 'red' then coalesce(nullif(model->>'triageReason', ''),
+       'Soll-SK nach vereinfachter Übungsregel für Puls, systolischen Blutdruck oder Bewusstseinslage.')
        when category = 'green' then 'Gehfähig; Nachsichtung vorgesehen'
        when patient.scenario_model is not null then 'Schwer verletzt, ohne erkennbare vitale Bedrohung (Übungsmodell)'
        when p_patient = 'beifahrer' then 'Schwer verletzt, zunächst ohne erkennbare vitale Bedrohung'
@@ -926,7 +1060,9 @@ begin
    'vitals', case when not affected and category <> 'black' and seconds >= 120 then vitals || jsonb_build_object('s', bp_values->'s', 'd', bp_values->'d') end
  ) || case when patient.scenario_model is not null then jsonb_build_object('brief', jsonb_build_object(
    'title', exercise.title,
-   'name', coalesce(case when p_patient like 'car-%' then
+   'name', coalesce(case when p_patient ~ '^bus-(5|10)-[0-9]{2}$' and model ? 'bus_briefing' then
+     'Bus · ' || split_part(p_patient, '-', 3) || case when split_part(p_patient, '-', 3) = '01' then ' Fahrer' else ' Fahrgast' end
+     when p_patient like 'car-%' then
      'Pkw ' || (model->>'car_number') || ' – ' || coalesce(case model->>'car_seat'
        when 'driver' then 'Fahrer' when 'front' then 'Beifahrer'
        when 'rear-left' then 'hinten links' when 'rear-center' then 'hinten Mitte'
@@ -943,10 +1079,11 @@ begin
    'story', case
      when generated_story is not null then concat_ws(E'\n\n', generated_story->>'story',
        'Ergänzende Fallinformation: ' || (generated_story->>'additional'))
+     when current_voice is not null then current_voice->>'story'
      when static_black then coalesce(nullif(model->>'story', ''), observation)
      when category = 'black' then 'Die Person gibt im Übungsmodell keine Antwort mehr.'
      else model->>'story' end,
-   'questions', case when category <> 'black' then model->>'questions' end
+   'questions', case when current_voice is not null then current_voice->>'questions' when category <> 'black' then model->>'questions' end
  )) else '{}'::jsonb end;
 end;
 $$;
@@ -1519,7 +1656,8 @@ begin
    'identity', p.identity_profile,
    'code', traumasim_private.patient_code(exercise.id, p.patient_key, exercise.signing_key),
    'preview_code', traumasim_private.preview_code(exercise.id, p.patient_key, exercise.signing_key),
-   'model', patient_model.model,
+   'model', patient_model.model - 'builtin_voice_stages',
+   'voice_stages', patient_model.model->'builtin_voice_stages',
    'primary_survey', traumasim_private.primary_survey(patient_model.model, p.patient_key,
      live_survey.category, live_vitals.sample, live_survey.bp),
    'station_stories', case when initial_story.payload is not null then jsonb_build_object(
@@ -1527,6 +1665,12 @@ begin
      'after', case when patient_model.model->'progression'->>'to' is not null
        then traumasim_private.station_story(patient_model.model, p.patient_key,
          patient_model.model->'progression'->>'to') - 'additional' end,
+     'reduced_responsiveness', case when patient_model.model->>'car_profile' in ('critical','red-ex','urgent-red')
+       or patient_model.model->'nibpFastCycle' = 'true'::jsonb then
+       traumasim_private.station_story(patient_model.model, p.patient_key, 'red', 12) - 'additional' end,
+     'low_responsiveness', case when patient_model.model->>'car_profile' in ('critical','red-ex','urgent-red')
+       or patient_model.model->'nibpFastCycle' = 'true'::jsonb then
+       traumasim_private.station_story(patient_model.model, p.patient_key, 'red', 8) - 'additional' end,
      'additional', initial_story.payload->'additional'
    ) end,
    'custom', p.scenario_model is not null,
@@ -1549,7 +1693,7 @@ begin
  ) order by p.patient_key) into result
  from public.traumasim_patients p
  left join traumasim_private.models m on m.case_key = exercise.case_key and m.patient_key = p.patient_key
- cross join lateral (select coalesce(p.scenario_model, m.model) as model) patient_model
+ cross join lateral (select traumasim_private.builtin_clinical_view(p.patient_key, coalesce(p.scenario_model, m.model)) as model) patient_model
  cross join lateral (select case when p.patient_key like any (array['car-%', 'truck-%', 'object-%'])
    then traumasim_private.station_story(patient_model.model, p.patient_key,
      coalesce(patient_model.model->'progression'->>'from',
@@ -1645,6 +1789,12 @@ begin
          raise exception using errcode = '22023', message = 'Ein Vitalwert fehlt oder liegt außerhalb des Eingabebereichs.';
        end if;
      end loop;
+     if (point->>'d')::numeric > (point->>'s')::numeric then
+       raise exception using errcode = '22023', message = 'Der diastolische Druck darf den systolischen Druck nicht überschreiten.';
+     end if;
+     if (point->>'g')::numeric <> trunc((point->>'g')::numeric) then
+       raise exception using errcode = '22023', message = 'GCS muss eine ganze Zahl zwischen 3 und 15 sein.';
+     end if;
      if (point->>'o')::numeric > 100 or (point->>'g')::numeric not between 3 and 15 then
        raise exception using errcode = '22023', message = 'SpO₂ muss zwischen 0 und 100, GCS zwischen 3 und 15 liegen.';
      end if;
@@ -1938,19 +2088,21 @@ begin
        ('urgent-red', 20, 75, 46, 141, 33, 93, 12),
        ('urgent-red', 25, 68, 42, 146, 34, 92, 11),
        ('red-ex', 0, 92, 59, 126, 28, 95, 13),
-       ('red-ex', 5, 55, 34, 142, 10, 84, 5),
-       ('red-ex', 10, 55, 34, 142, 10, 84, 5),
-       ('red-ex', 15, 55, 34, 142, 10, 84, 5),
-       ('red-ex', 20, 55, 34, 142, 10, 84, 5),
-       ('red-ex', 25, 55, 34, 142, 10, 84, 5)
+       ('red-ex', 5, 78, 49, 136, 32, 94, 12),
+       ('red-ex', 10, 65, 40, 146, 34, 92, 10),
+       ('red-ex', 15, 55, 35, 150, 28, 90, 8),
+       ('red-ex', 20, 45, 30, 108, 14, 86, 6),
+       ('red-ex', 25, 42, 28, 48, 6, 80, 4)
      ) as sample(template, minute, systolic, diastolic, pulse, breaths, saturation, gcs)
      where template = profile;
    elsif profile = 'critical' then
-     select jsonb_agg(point || jsonb_build_object('g', least((point->>'g')::integer, 13)) order by ordinal)
-     into points
-     from traumasim_private.models m
-     cross join lateral jsonb_array_elements(m.model->'points') with ordinality as sample(point, ordinal)
-     where m.case_key = 'vu-baum' and m.patient_key = 'fahrer';
+     select jsonb_agg(jsonb_build_object('t', minute,'s', systolic,'d', diastolic,
+       'h', pulse,'r', breaths,'o', saturation,'g', gcs) order by minute)
+     into points from (values
+       (0, 94, 62, 122, 26, 98, 14), (5, 90, 58, 127, 28, 98, 14),
+       (10, 86, 54, 131, 29, 97, 13), (15, 83, 52, 134, 30, 97, 13),
+       (20, 80, 51, 136, 30, 96, 12), (25, 78, 49, 138, 31, 96, 12)
+     ) as sample(minute,systolic,diastolic,pulse,breaths,saturation,gcs);
    elsif profile = 'black' then
      select jsonb_agg(jsonb_build_object('t', minute, 's', 0, 'd', 0, 'h', 0, 'r', 0, 'o', 0, 'g', 3)
        order by minute)
@@ -1994,6 +2146,9 @@ begin
      'nibpFastCycle', profile in ('critical','urgent-red','red-ex'),
      'progression', progression, 'points', points
    );
+   if profile = 'red-ex' then
+     patient_model := patient_model || jsonb_build_object('terminal_curve', true);
+   end if;
    if station_kind <> 'car' then
      patient_model := patient_model || jsonb_build_object('station_kind', station_kind);
    end if;

@@ -82,6 +82,12 @@
             return { patientIndex, minute, field, message: atMinute + ' · ' + title + ' ' + problem };
           }
         }
+        if (!Number.isInteger(point.g)) {
+          return { patientIndex, minute, field: 'g', message: atMinute + ' · GCS muss eine ganze Zahl von 3 bis 15 sein.' };
+        }
+        if (point.d > point.s) {
+          return { patientIndex, minute, field: 'd', message: atMinute + ' · Der diastolische Blutdruck ist höher als der systolische. Prüfe beide Werte.' };
+        }
       }
       if (patient.points.length !== MINUTES.length) {
         return { patientIndex, field: 't', message: label + ' benötigt genau sechs Zeitpunkte für die Vitalwerte.' };

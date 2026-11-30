@@ -128,6 +128,32 @@ Ein erneuter Abruf einer Patientenkarte erzeugt keinen Sichtungseintrag.
 Der automatische Sichtungsmodus bleibt die Voreinstellung. Für frühere Durchläufe
 stehen nur die damals tatsächlich erfassten Daten zur Verfügung.
 
+## Medizinische Einordnung für Ausbilder
+
+Die Übungszeit läuft pro Person ab dem Erstkontakt. Ein eingestellter SK-Wechsel
+ist ein Ereignis im Drehbuch. Für die Nachbesprechung lohnt sich der Vergleich:
+Welche sichtbaren Veränderungen hat der Trupp bemerkt und wann hat er erneut
+gesichtet? Die Bestätigung einer Maßnahme dokumentiert den Zeitpunkt. Sie bildet
+keine physiologische Wirkung der Versorgung ab.
+
+- **Bewusstsein:** Den GCS-Gesamtwert zusammen mit Augenöffnung, Sprache und
+  Motorik einordnen. Mehrere Kombinationen der drei Teilwerte können dieselbe
+  Summe ergeben. Aus dem Blutdruck allein lässt sich kein GCS ableiten.
+  [Glasgow Coma Scale – strukturierte Beurteilung](https://www.glasgowcomascale.org/what-is-gcs/)
+- **Blutung:** Verletzungsmechanismus, Kreislauf, Bewusstsein und zeitliche
+  Entwicklung gemeinsam beurteilen. Ein einzelner Puls- oder Blutdruckwert
+  bestimmt weder Blutverlust noch Diagnose.
+  [Europäische Leitlinie zur traumatischen Blutung, Empfehlung 5](https://doi.org/10.1186/s13054-023-04327-7)
+- **Stumpfes Bauchtrauma:** Äußere Zeichen können anfangs fehlen. Der in der
+  Übung gewählte Zeitpunkt der Verschlechterung ist ein didaktisches Beispiel.
+  [WSES-Leitlinie zu stumpfen und penetrierenden Darmverletzungen](https://pmc.ncbi.nlm.nih.gov/articles/PMC8896237/)
+- **Sichtung:** Die Soll-SK gehört zum Übungsfall. Bei blockiertem Zugang
+  die tatsächlich beobachtete Gehfähigkeit gesondert besprechen.
+  Für die Anwendung des Hamburger Verfahrens ist die örtlich freigegebene
+  Fassung maßgeblich. Eine historische Checkliste ist in Anhang 10 einer
+  Veröffentlichung der HAW Hamburg dokumentiert.
+  [Hamburger Vorsichtungscheckliste von 2016, Anhang 10](https://reposit.haw-hamburg.de/bitstream/20.500.12738/9048/1/Bamberger_geschwaerzt.pdf#page=76)
+
 ## Eigene Szenarien
 
 Unter **Übersicht → Gespeicherte Vorlagen → Aus aktiver Übung als Vorlage speichern** kann

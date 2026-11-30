@@ -223,14 +223,16 @@
       cardiacPhase = respPhase = 0;
       return;
     }
-    const step = waveFrameTime == null ? 0 : Math.min((now - waveFrameTime) / 1000, .1);
-    waveFrameTime = now;
-    cardiacPhase = (cardiacPhase + step * (monitor.h ?? 0) / 60 * .16) % 1;
-    respPhase = (respPhase + step * (monitor.r ?? 0) / 60 * .16) % 1;
+    const running = snapshot?.status === 'running' && !connectionInterrupted;
+    const step = !running || waveFrameTime == null ? 0 : (now - waveFrameTime) / 1000;
+    waveFrameTime = running ? now : null;
+    // At a fixed screen position one full phase is one heartbeat or one breath.
+    cardiacPhase = (cardiacPhase + step * (monitor.h ?? 0) / 60) % 1;
+    respPhase = (respPhase + step * (monitor.r ?? 0) / 60) % 1;
     if (monitor.ecg) ecgTrace.setAttribute('transform', 'translate(' + cardiacPhase * ecgBeatWidth + ' 0)');
     if (monitor.o != null) el('plethTrace').setAttribute('d', wavePath('pleth', cardiacPhase));
     if (monitor.r != null) el('respTrace').setAttribute('d', wavePath('resp', respPhase));
-    animation = requestAnimationFrame(animateWaves);
+    animation = running ? requestAnimationFrame(animateWaves) : null;
   }
 
   function drawClocks() {
@@ -388,7 +390,7 @@
   }
 
   function render() {
-    const brief = snapshot && (snapshot.brief ?? preset);
+    const brief = snapshot && { ...(snapshot.brief ?? preset), ...snapshot.current_voice };
     const identity = snapshot?.identity;
     el('caseTitle').textContent = brief?.title ?? defaultTitle;
     el('patientTitle').textContent = brief?.name ?? preset?.name ?? 'Übungspatient';
@@ -449,9 +451,9 @@
       el('rr').textContent = r ?? '—';
       el('spo').textContent = o ?? '—';
       el('gcs').textContent = g ?? '—';
-      ecgTrace.toggleAttribute('hidden', !ecg);
-      el('plethTrace').toggleAttribute('hidden', o == null);
-      el('respTrace').toggleAttribute('hidden', r == null);
+      ecgTrace.toggleAttribute('hidden', !ecg || !(h > 0));
+      el('plethTrace').toggleAttribute('hidden', o == null || !(h > 0));
+      el('respTrace').toggleAttribute('hidden', !(r > 0));
       if (animation === null) animation = requestAnimationFrame(animateWaves);
     }
   }

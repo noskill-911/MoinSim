@@ -141,6 +141,11 @@
   }
 
   function categoryForVitals(patient, vitals) {
+    switch (patient.model.car_profile) {
+      case 'minor': return 'green';
+      case 'urgent': return 'yellow';
+      case 'critical': return 'red';
+    }
     const red = (patient.id === 'fahrer' || patient.custom) && (vitals.s < 100 || vitals.g < 15 || vitals.h >= 120);
     return red ? 'red' : patient.model.walkable ? 'green' : 'yellow';
   }
@@ -176,10 +181,15 @@
   function modelVitalsAt(patient, seconds) {
     const progression = patient.model.progression;
     const at = progression?.at_seconds;
-    // The second curve point marks the chosen transition, as in the live calculation.
-    const curveMinute = progression
-      ? (seconds <= at ? seconds * 5 / at : 5 + (seconds - at) * 20 / (previewDuration - at))
-      : Math.min(seconds / 60, 25);
+    // The terminal course uses all six points before EX. Other scripted courses switch at the second point.
+    let curveMinute = Math.min(seconds / 60, 25);
+    if (progression) {
+      if (patient.model.terminal_curve && progression.to === 'black') {
+        curveMinute = Math.min(25, seconds * 25 / at);
+      } else {
+        curveMinute = seconds <= at ? seconds * 5 / at : 5 + (seconds - at) * 20 / (previewDuration - at);
+      }
+    }
     const index = Math.min(4, Math.floor(curveMinute / 5));
     const [a, b] = patient.model.points.slice(index, index + 2);
     const v = {};
@@ -196,6 +206,17 @@
     return v;
   }
 
+  function storyAt(patient, seconds, vitals) {
+    const stories = patient.station_stories;
+    const progression = patient.model.progression;
+    const scripted = patient.voice_stages?.findLast(stage => stage.at_seconds <= seconds);
+    if (scripted) return scripted;
+    if (vitals && vitals.g <= 8 && stories?.low_responsiveness) return stories.low_responsiveness;
+    if (vitals && vitals.g <= 12 && stories?.reduced_responsiveness) return stories.reduced_responsiveness;
+    if (progression && seconds >= progression.at_seconds && stories?.after) return stories.after;
+    return stories?.before ?? null;
+  }
+
   function drawPreview() {
     const patient = selectedPatient();
     if (!patient) return;
@@ -204,15 +225,23 @@
     const at = progression?.at_seconds;
     let category = fixedCategory(patient.model)
       ?? (progression && (previewTime >= at ? progression.to : progression.from));
+    const v = category === 'affected' || category === 'black' ? null : modelVitalsAt(patient, previewTime);
     const stories = patient.station_stories;
-    const story = (progression && previewTime >= at ? stories?.after : null) ?? stories?.before;
+    const story = storyAt(patient, previewTime, v);
     const note = el('secret');
-    note.textContent = [story ? '' : patient.model.secret, progression ? 'Wechsel bei Minute ' + at / 60 : '']
+    note.textContent = [stories ? '' : patient.model.secret, progression ? 'Wechsel bei Minute ' + at / 60 : '']
       .filter(Boolean).join(' · ');
     note.hidden = !note.textContent;
-    el('previewStory').hidden = !story?.story;
+    const preset = !patient.custom && window.TRAUMA_CASES.find(item => item.id === exercise.case)
+      ?.patients.find(item => item.id === patient.id);
+    const initialStory = preset?.story ?? patient.model.story;
+    const quote = story?.story ?? (category === 'black' && (progression || !initialStory) ? 'Die Person gibt keine Antwort.' : initialStory ?? '');
+    el('previewStory').hidden = !quote && !story?.condition;
+    const condition = el('previewCondition');
+    condition.textContent = story?.condition ?? '';
+    condition.hidden = !condition.textContent;
     const storyText = el('previewStoryText');
-    if (storyText.textContent !== (story?.story ?? '')) storyText.textContent = story?.story ?? '';
+    if (storyText.textContent !== quote) storyText.textContent = quote;
     const additional = el('previewStoryAdditional');
     const additionalText = stories?.additional ? 'Zusatz zur Patientenstory: ' + stories.additional : '';
     if (additional.textContent !== additionalText) additional.textContent = additionalText;
@@ -226,12 +255,11 @@
       return;
     }
 
-    const v = modelVitalsAt(patient, previewTime);
     category ||= categoryForVitals(patient, v);
     el('triage').className = 'triage ' + category;
     el('triage').textContent = categoryLabels[category] + ' (Übungsmodell)';
     el('vitals').innerHTML = [
-      ['Blutdruck', v.s + '/' + v.d + ' mmHg'], ['Puls', v.h + '/min'], ['Atemfrequenz', v.r + '/min'],
+      ['Blutdruck · Modellwert', v.s + '/' + v.d + ' mmHg'], ['Puls', v.h + '/min'], ['Atemfrequenz', v.r + '/min'],
       ['SpO₂', v.o + ' %'], ['GCS', v.g + '/15']
     ].map(([name, value]) => '<div class="metric"><span class="muted">' + name + '</span><strong>' + value + '</strong></div>').join('');
   }
@@ -812,8 +840,8 @@
     const preset = !patient.custom && window.TRAUMA_CASES.find(item => item.id === exercise.case)
       ?.patients.find(item => item.id === patient.id);
     const model = patient.model ?? {};
-    const initial = patient.station_stories?.before;
-    let description = preset?.intro ?? model.intro ?? '';
+    const initial = storyAt(patient, 0, fixedCategory(model) || !model.points?.length ? null : modelVitalsAt(patient, 0));
+    let description = initial?.intro ?? preset?.intro ?? model.intro ?? '';
     if (model.station_kind === 'truck' && model.car_entrapment === 'door') {
       description = description.replace(/Tür und B-Säule eingeklemmt\.$/, 'Tür und Kabinenrahmen eingeklemmt.');
     }
@@ -825,9 +853,10 @@
     const condition = initial?.condition;
     return {
       description: [description, condition].filter(Boolean).join(' '),
+      condition,
       story,
       additional: patient.station_stories?.additional,
-      questions: model.black === true ? null : (preset?.questions ?? model.questions)
+      questions: model.black === true ? null : initial && 'questions' in initial ? initial.questions : (preset?.questions ?? model.questions)
     };
   }
 

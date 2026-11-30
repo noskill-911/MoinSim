@@ -141,9 +141,7 @@
 
     const description = helpers.printPatientDescription(patient);
     const notes = element('td', null, 'instructor-patient-notes');
-    const elapsed = Number.isFinite(patient.elapsed) ? Math.max(0, patient.elapsed) : 0;
-    const condition = progression && elapsed >= progression.at_seconds
-      ? patient.station_stories?.after?.condition : patient.station_stories?.before?.condition;
+    const condition = description.condition;
     if (condition) notes.append(element('p', shortText(condition, 140), 'instructor-condition'));
     const complaint = initialComplaint(patient, description, helpers.stationKind(patient), access);
     if (complaint && complaint !== condition) notes.append(element('p', 'Zu Beginn · ' + shortText(complaint)));

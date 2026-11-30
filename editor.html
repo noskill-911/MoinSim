@@ -22,7 +22,7 @@
     <label>Sichtungsvorgabe
       <select id="triageMode">
         <option value="" disabled hidden>Sichtungsvorgabe auswählen</option>
-        <option value="automatic">Automatisch</option>
+        <option value="automatic">Automatisch (vereinfachtes Übungsmodell)</option>
         <option value="affected">SK B · Betroffene</option>
         <option value="black">SK Schwarz</option>
       </select>
@@ -33,7 +33,7 @@
     <label>Auf Nachfrage <textarea id="questions" rows="3" maxlength="2000"></textarea></label>
     <label>Information nur für Ausbilder <textarea id="secret" rows="3" maxlength="2000"></textarea></label>
     <h2>Simulierter Vitalverlauf</h2>
-    <p>Gib Werte für sechs Zeitpunkte ein. TraumaSim berechnet die Zwischenwerte.</p>
+    <p>Gib die Werte bis Minute 25 ein. TraumaSim berechnet die Zwischenwerte und hält anschließend die letzten Basiswerte bis Minute 45.</p>
     <div class="curve-table"><table>
       <thead><tr><th scope="col">Minute</th><th scope="col">Sys.</th><th scope="col">Dia.</th><th scope="col">Puls</th><th scope="col">AF</th><th scope="col">SpO₂</th><th scope="col">GCS</th></tr></thead>
       <tbody id="points"></tbody>
@@ -48,7 +48,7 @@
   </section>
 </main>
 <script src="patients.js"></script>
-<script src="scenario-validation.js?v=triage"></script>
+<script src="scenario-validation.js?v=clinical-values"></script>
 <script src="editor.js?v=triage"></script>
 </body>
 </html>
