@@ -88,6 +88,7 @@
     },
     student: (params) => request('/rest/v1/rpc/traumasim_student', params),
     studentAssess: (params) => request('/rest/v1/rpc/traumasim_student_assess', params),
+    studentRecordChoice: (params) => request('/rest/v1/rpc/traumasim_student_record_choice', params),
     studentMarkCare: (params) => request('/rest/v1/rpc/traumasim_student_mark_care', params),
     studentMarkTriage: (params) => request('/rest/v1/rpc/traumasim_student_mark_triage', params),
     bookCar: (params, token) => request('/rest/v1/rpc/traumasim_book_car', params, token),

@@ -23,6 +23,8 @@
   <button class="triage triage-choice affected" type="button" data-category="affected">SK B · Betroffene</button>
   <button class="triage triage-choice black" type="button" data-category="black">SK Schwarz</button>
 </div>
+<button id="retryChoice" type="button" class="action-secondary" hidden>Sichtung erneut speichern</button>
+<p id="choiceStatus" role="status" hidden></p>
 <button id="cancelTriageChange" type="button" hidden>Abbrechen</button>
 </section>
 <section class="panel" id="triagePanel" aria-label="Sichtungskategorie im Übungsmodell" hidden>
@@ -76,4 +78,4 @@
 <div id="clockPanel" class="panel" hidden><div class="muted small">Gemeinsame Patientenzeit: <span id="elapsed">00:00</span></div></div>
 <p class="muted small">Nur für Ausbildung. Simulierte Werte und Kategorien sind keine klinische Prognose und keine validierte Umsetzung des Hamburger mSTaRT-Verfahrens.</p>
 <p id="patientIdentitySource" class="patient-name-source muted small" hidden></p>
-</main><script src="patients.js?v=patient-identity"></script><script src="supabase-config.js"></script><script src="sync.js?v=bus-access"></script><script src="student.js?v=bus-access"></script></body></html>
+</main><script src="patients.js?v=patient-identity"></script><script src="supabase-config.js"></script><script src="sync.js?v=role-actions"></script><script src="student.js?v=role-actions"></script></body></html>

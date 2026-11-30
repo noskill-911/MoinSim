@@ -54,12 +54,15 @@
   let choice = null;
   let choiceKey = null;
   let changingChoice = false;
+  let pendingChoice = null;
+  let recordingChoice = false;
+  let choiceMessage = '';
   const careDialog = el('careConfirmation');
   let careRevision;
+  let confirmedAction;
   let careBusy = false;
-  let careError = "";
+  let careError = '';
   let triagePending = null;
-  let triagePendingSource = null;
   let triageMarking = false;
   let automaticTriageFrame = null;
   let revealTimer;
@@ -76,6 +79,24 @@
   });
   const triageLabels = {
     red: 'SK I · Rot', yellow: 'SK II · Gelb', green: 'SK III · Grün', affected: 'SK B · Betroffene', black: 'SK Schwarz'
+  };
+
+  const roleActions = {
+    medical: {
+      field: 'first_care_at', heading: 'Medizinische Erstversorgung', button: 'Medizinische Erstversorgung eingeleitet',
+      question: 'Haben zwei Einsatzkräfte die medizinische Erstversorgung eingeleitet?',
+      confirm: 'Ja, Erstversorgung erfassen', recorded: 'Erstversorgung erfasst'
+    },
+    support: {
+      field: 'first_support_at', heading: 'Betreuung', button: 'Betreuung übernommen',
+      question: 'Habt ihr die Betreuung der betroffenen Person übernommen?',
+      confirm: 'Ja, Betreuung erfassen', recorded: 'Betreuung übernommen'
+    },
+    finding: {
+      field: 'first_finding_at', heading: 'Feststellung im Übungsmodell', button: 'SK Schwarz dokumentieren',
+      question: 'Habt ihr SK Schwarz bei dieser Übungsperson festgestellt?',
+      confirm: 'Ja, Feststellung dokumentieren', recorded: 'SK Schwarz dokumentiert'
+    }
   };
 
   function restoreChoice() {
@@ -98,8 +119,8 @@
     if (snapshot.triage_mode === 'choose') snapshot.triage = null;
   }
 
-  function saveChoice(selection) {
-    applyChoice({ selection, revealAt: Date.now() + revealDelay });
+  function saveChoice(selection, revealAt) {
+    applyChoice({ selection, revealAt });
     if (preview || !choiceKey) return;
     try {
       const saved = JSON.parse(localStorage.getItem(choiceKey));
@@ -107,6 +128,63 @@
         localStorage.setItem(choiceKey, JSON.stringify({ revision: snapshot.revision, ...choice }));
       }
     } catch {}
+  }
+
+  function clearPendingChoice() {
+    pendingChoice = null;
+    if (choiceKey) {
+      try { sessionStorage.removeItem(choiceKey + ':pending'); } catch {}
+    }
+  }
+
+  function restorePendingChoice() {
+    pendingChoice = null;
+    if (!choiceKey || preview) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(choiceKey + ':pending'));
+      if (saved?.revision === snapshot.revision && Object.hasOwn(triageLabels, saved.selection)
+          && typeof saved.id === 'string' && Number.isFinite(saved.revealAt)) {
+        pendingChoice = saved;
+        changingChoice = Boolean(choice);
+        choiceMessage = 'Speicherung noch nicht bestätigt. Bitte erneut versuchen.';
+      } else {
+        clearPendingChoice();
+      }
+    } catch {}
+  }
+
+  async function recordChoice() {
+    if (!pendingChoice || recordingChoice || preview || !code || connectionInterrupted
+        || snapshot?.triage_mode !== 'choose' || !snapshot.triage_selectable) return;
+    const event = pendingChoice;
+    recordingChoice = true;
+    choiceMessage = 'Sichtung wird gespeichert …';
+    renderTriage();
+    try {
+      const result = await api.studentRecordChoice({
+        p_case: caseId, p_patient: patientId, p_code: code, p_seen_revision: event.revision,
+        p_selection: event.selection, p_event_id: event.id
+      });
+      if (pendingChoice !== event) return;
+      clearPendingChoice();
+      if (snapshot?.revision !== event.revision || snapshot.triage_mode !== 'choose') return;
+      if (result.recorded) {
+        saveChoice(event.selection, event.revealAt);
+        changingChoice = false;
+        choiceMessage = '';
+        render();
+        el('triageOwnChoice').focus({ preventScroll: true });
+        scheduleReveal();
+      } else {
+        choiceMessage = 'Der Übungsstand hat sich geändert. Prüfe die aktuelle Sichtung.';
+        void synchronize();
+      }
+    } catch {
+      if (pendingChoice === event) choiceMessage = 'Speicherung noch nicht bestätigt. Bitte erneut versuchen.';
+    } finally {
+      recordingChoice = false;
+      renderTriage();
+    }
   }
 
   function scheduleReveal() {
@@ -176,18 +254,29 @@
   function receiveSnapshot(data) {
     const previousRevision = snapshot?.revision;
     const nextKey = data.exercise_id ? 'traumasim:triage:' + data.exercise_id + ':' + patientId : null;
+    if (snapshot && nextKey === choiceKey && previousRevision === data.revision) {
+      // A read already in flight can arrive after this device confirmed an action.
+      for (const action of Object.values(roleActions)) data[action.field] ??= snapshot[action.field];
+    }
     snapshot = data;
-    if (data.triage_mode !== 'choose' || !data.triage_selectable) changingChoice = false;
     if (choiceKey !== nextKey || previousRevision !== data.revision) {
       if (careDialog.open) careDialog.close();
-      careError = "";
+      careError = '';
       triagePending = null;
-      triagePendingSource = null;
       choiceKey = nextKey;
       choice = null;
       changingChoice = false;
+      choiceMessage = '';
       restoreChoice();
+      restorePendingChoice();
       scheduleReveal();
+    }
+    if (data.triage_mode !== 'choose' || !data.triage_selectable) {
+      changingChoice = false;
+      if (pendingChoice) {
+        clearPendingChoice();
+        choiceMessage = '';
+      }
     }
     snapshotReceivedAt = performance.now();
     serverClockOffset = Date.parse(data.server_time) - snapshotReceivedAt;
@@ -195,21 +284,16 @@
   }
 
   async function submitTriageMark() {
-    const sourceMode = { student_choice: 'choose', automatic: 'automatic' }[triagePendingSource];
     if (preview || !code || triageMarking || triagePending !== snapshot?.revision
-      || snapshot.first_triage_at || sourceMode !== snapshot.triage_mode) return;
+      || snapshot.first_triage_at || snapshot.triage_mode !== 'automatic') return;
     const revision = triagePending;
-    const source = triagePendingSource;
     triageMarking = true;
     try {
       await api.studentMarkTriage({
         p_case: caseId, p_patient: patientId, p_code: code,
-        p_seen_revision: revision, p_source: source
+        p_seen_revision: revision, p_source: 'automatic'
       });
-      if (triagePending === revision && triagePendingSource === source) {
-        triagePending = null;
-        triagePendingSource = null;
-      }
+      if (triagePending === revision) triagePending = null;
     } catch {} finally {
       triageMarking = false;
     }
@@ -225,7 +309,6 @@
         if (document.hidden || connectionInterrupted || snapshot?.triage_mode !== 'automatic' || !snapshot.triage
           || snapshot.first_triage_at || el('triagePanel').hidden) return;
         triagePending = snapshot.revision;
-        triagePendingSource = 'automatic';
         void submitTriageMark();
       });
     });
@@ -240,7 +323,14 @@
     const reason = result?.reason ?? '';
     const condition = result?.condition ?? (comparing ? snapshot.observation : '') ?? '';
     el('triageChoicePanel').hidden = !showButtons;
-    el('cancelTriageChange').hidden = !changingChoice;
+    el('cancelTriageChange').hidden = !changingChoice || Boolean(pendingChoice);
+    for (const button of el('triageChoiceButtons').children) {
+      button.disabled = connectionInterrupted || Boolean(pendingChoice) || recordingChoice;
+    }
+    el('retryChoice').hidden = !pendingChoice || recordingChoice;
+    el('retryChoice').disabled = connectionInterrupted;
+    el('choiceStatus').hidden = !choiceMessage;
+    if (el('choiceStatus').textContent !== choiceMessage) el('choiceStatus').textContent = choiceMessage;
     el('triageObservation').hidden = !showButtons || !snapshot.observation;
     el('triageObservation').textContent = showButtons ? snapshot.observation ?? '' : '';
     el('triagePanel').hidden = !comparing && !result;
@@ -263,6 +353,38 @@
     el('triageReason').textContent = reason;
     el('patientCondition').hidden = !condition;
     el('patientCondition').textContent = condition;
+  }
+
+  function revealedCareAction() {
+    if (preview || !snapshot?.primary_survey || !snapshot.triage || changingChoice) return null;
+    if (snapshot.triage_mode === 'choose' && (!choice || Date.now() < choice.revealAt)) return null;
+    const category = snapshot.triage.category ?? (snapshot.triage.red ? 'red' : 'yellow');
+    if (category === 'affected') return 'support';
+    if (category === 'black') return 'finding';
+    return ['red', 'yellow', 'green'].includes(category) ? 'medical' : null;
+  }
+
+  function renderCare() {
+    const key = revealedCareAction();
+    const action = roleActions[key];
+    const recorded = Object.values(roleActions).filter(item => !preview && snapshot?.[item.field])
+      .sort((a, b) => Date.parse(snapshot[a.field]) - Date.parse(snapshot[b.field]));
+    const canMark = action && !snapshot[action.field];
+    if (careDialog.open && (!canMark || confirmedAction !== key || connectionInterrupted)) careDialog.close();
+    el('carePanel').hidden = !action && !recorded.length;
+    el('careHeading').textContent = action?.heading ?? 'Dokumentierte Maßnahmen';
+    el('markCare').hidden = !canMark;
+    el('markCare').disabled = careBusy || connectionInterrupted;
+    if (action) {
+      el('markCare').textContent = action.button;
+      el('careQuestion').textContent = action.question;
+      el('confirmCare').textContent = action.confirm;
+    }
+    const entries = recorded.map(item => item.recorded + ' um ' + berlinClock.format(Date.parse(snapshot[item.field])) + ' Uhr.');
+    if (careError) entries.push(careError);
+    const text = entries.join(' ');
+    if (el('careStatus').textContent !== text) el('careStatus').textContent = text;
+    el('careStatus').hidden = !text;
   }
 
   function render() {
@@ -291,14 +413,7 @@
     el('startPatient').hidden = preview || snapshot?.status !== 'ready';
     renderTriage();
     scheduleAutomaticTriageMark();
-    const careVisible = !preview && Boolean(snapshot?.first_care_at || (snapshot?.primary_survey && snapshot?.triage && !changingChoice && (snapshot.triage_mode !== 'choose' || (choice && Date.now() >= choice.revealAt))));
-    if (careDialog.open && (!careVisible || snapshot.first_care_at || connectionInterrupted)) careDialog.close();
-    el('carePanel').hidden = !careVisible;
-    el('markCare').hidden = Boolean(snapshot?.first_care_at);
-    el('markCare').disabled = careBusy || connectionInterrupted;
-    const careText = snapshot?.first_care_at ? 'Erstversorgung erfasst um ' + berlinClock.format(Date.parse(snapshot.first_care_at)) + ' Uhr.' : careError;
-    el('careStatus').textContent = careText;
-    el('careStatus').hidden = !careText;
+    renderCare();
     monitor = snapshot?.monitor ?? (snapshot?.vitals && { ...snapshot.vitals, ecg: true });
     el('vitalsPanel').hidden = !monitor;
     el('clockPanel').hidden = !snapshot || Boolean(monitor && el('monitorElapsed'));
@@ -368,7 +483,6 @@
         pendingStartRevision = undefined;
       }
       if (!useAssessment && canAssess() && !snapshot.triage) receiveSnapshot(await assess());
-      if (triagePendingSource === 'student_choice') void submitTriageMark();
       if (!preview && !exerciseCode && !stationKind) {
         try { sessionStorage.setItem(storageKey, code); } catch {}
       }
@@ -419,7 +533,9 @@
   }
 
   el('markCare').addEventListener('click', () => {
-    if (!snapshot || preview || careBusy || connectionInterrupted || el('carePanel').hidden || snapshot.first_care_at || careDialog.open) return;
+    const key = revealedCareAction();
+    if (!key || careBusy || connectionInterrupted || snapshot[roleActions[key].field] || careDialog.open) return;
+    confirmedAction = key;
     careRevision = snapshot.revision;
     careDialog.showModal();
   });
@@ -427,17 +543,21 @@
   el('confirmCare').addEventListener('click', async () => {
     if (!careDialog.open) return;
     careDialog.close();
-    if (!snapshot || snapshot.revision !== careRevision || snapshot.first_care_at || careBusy
-        || connectionInterrupted || el('carePanel').hidden) return;
+    const action = confirmedAction;
+    if (!snapshot || snapshot.revision !== careRevision || action !== revealedCareAction()
+        || !action || snapshot[roleActions[action].field] || careBusy || connectionInterrupted) return;
     const revision = careRevision;
     careBusy = true;
     careError = '';
     render();
     try {
-      const result = await api.studentMarkCare({ p_case: caseId, p_patient: patientId, p_code: code, p_seen_revision: revision });
+      const result = await api.studentMarkCare({ p_case: caseId, p_patient: patientId, p_code: code, p_seen_revision: revision, p_action: action });
       if (snapshot?.revision === revision) {
-        if (result.recorded) snapshot.first_care_at = result.first_care_at;
-        else careError = 'Zeitpunkt nicht gespeichert. Bitte erneut versuchen.';
+        if (result.recorded) {
+          for (const { field } of Object.values(roleActions)) {
+            if (result[field]) snapshot[field] = result[field];
+          }
+        } else careError = 'Zeitpunkt nicht gespeichert. Bitte erneut versuchen.';
       }
     } catch {
       if (snapshot?.revision === revision) careError = 'Zeitpunkt nicht gespeichert. Bitte erneut versuchen.';
@@ -462,23 +582,26 @@
   });
   el('triageChoiceButtons').addEventListener('click', (event) => {
     const selection = event.target.closest('button[data-category]')?.dataset.category;
-    if (snapshot?.triage_mode !== 'choose' || !snapshot.triage_selectable
-      || (choice && !changingChoice) || !Object.hasOwn(triageLabels, selection)) return;
+    if (snapshot?.triage_mode !== 'choose' || !snapshot.triage_selectable || connectionInterrupted
+      || pendingChoice || recordingChoice || !Object.hasOwn(triageLabels, selection)) return;
     restoreChoice();
-    if (!choice || changingChoice) {
-      if (!preview && code) {
-        // Mark the learner's click independently of the delayed comparison.
-        triagePending = snapshot.revision;
-        triagePendingSource = 'student_choice';
-        void submitTriageMark();
-      }
-      saveChoice(selection);
+    if (choice && !changingChoice) return;
+    const revealAt = Date.now() + revealDelay;
+    if (preview) {
+      saveChoice(selection, revealAt);
+      changingChoice = false;
+      render();
+      el('triageOwnChoice').focus({ preventScroll: true });
+      scheduleReveal();
+      return;
     }
-    changingChoice = false;
-    render();
-    el('triageOwnChoice').focus({ preventScroll: true });
-    scheduleReveal();
+    pendingChoice = { selection, revealAt, revision: snapshot.revision, id: crypto.randomUUID() };
+    if (choiceKey) {
+      try { sessionStorage.setItem(choiceKey + ':pending', JSON.stringify(pendingChoice)); } catch {}
+    }
+    void recordChoice();
   });
+  el('retryChoice').addEventListener('click', recordChoice);
   window.addEventListener('storage', (event) => {
     if (event.key !== choiceKey || !snapshot) return;
     const previousChoice = choice;

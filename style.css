@@ -375,11 +375,11 @@ button:disabled { opacity: .55; cursor: default; }
 .archive-report-meta dt { color: var(--muted); font-size: .82rem; }
 .archive-report-meta dd { margin: 0; font-weight: 650; }
 .archive-report-table { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: .4rem; }
-.archive-report-table table { width: 100%; border-collapse: collapse; font-size: .9rem; text-align: left; }
+.archive-report-table > table { width: 100%; border-collapse: collapse; font-size: .9rem; text-align: left; }
 .archive-report-table th, .archive-report-table td { padding: .5rem .6rem; border-bottom: 1px solid var(--line); }
 .archive-report-table thead { background: var(--surface-soft); }
-.archive-report-table tbody tr:last-child > * { border-bottom: 0; }
-.archive-report-table tbody th { min-width: 8rem; overflow-wrap: anywhere; }
+.archive-report-table > table > tbody > tr:last-child > * { border-bottom: 0; }
+.archive-report-table > table > tbody > tr > th { min-width: 8rem; overflow-wrap: anywhere; }
 .archive-report-table td { font-variant-numeric: tabular-nums; }
 .archive-report-table .triage, .archive-patient-card .triage { display: inline-block; padding: .12rem .35rem; border-width: 1px; border-radius: .35rem; }
 .archive-report-table .triage { white-space: nowrap; }
@@ -498,6 +498,15 @@ html:has(.patient-detail[open]) { overflow: hidden; }
 .patient-first-triage { font-weight: 650; }
 .patient-triage-timing { margin: .7rem 0; }
 .patient-triage-timing p { margin: 0 0 .4rem; }
+.decision-history { margin: .55rem 0; }
+.decision-history summary { cursor: pointer; font-weight: 650; }
+.decision-history[open] > summary { margin-bottom: .45rem; }
+.decision-table { width: 100%; max-width: 42rem; border-collapse: collapse; table-layout: fixed; font-size: .9rem; }
+.decision-table :is(th,td) { text-align: left; vertical-align: top; padding: .35rem; border-bottom: 1px solid var(--line); }
+.decision-table th:first-child { width: 24%; }
+.decision-table time { font-variant-numeric: tabular-nums; }
+.decision-table .triage, .archive-report-table .decision-table .triage { display: inline-block; white-space: normal; font-size: inherit; border-width: 1px; border-radius: .35rem; padding: .12rem .32rem; }
+.archive-report-table > table > tbody > tr > td:last-child, .archive-patient-card dd { white-space: pre-line; }
 .patient-triage-timing button { margin: 0; }
 @media (max-width: 620px) {
   .patient-overview button { grid-template-columns: repeat(2, minmax(0, 1fr)); }

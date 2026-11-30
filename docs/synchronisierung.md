@@ -52,11 +52,9 @@
    zeigen „Wartet auf Start“. Ein erneuter Aufruf oder „Patient starten“ startet
    die neue Runde. Einzelreset und Übungsreset ändern den zentralen Zustand.
 5. Unter **Übung** stehen die Besetzungszahlen direkt in der Patientenübersicht.
-   Die drei Tabellenzeilen zeigen Personen ohne Erstkontakt, mit Erstkontakt und noch
-   offener Erstversorgung sowie mit eingeleiteter Erstversorgung. Daneben steht die
-   Anzahl je aktueller Soll-SK.
-   Jede Person zählt in genau einer Stufe. Die Gesamtanzeige für Erstkontakt umfasst
-   auch die Personen mit eingeleiteter Erstversorgung. Die Patientenliste ist immer
+   Die Tabelle zählt jede Person einmal nach ihrer aktuellen Soll-SK und dem
+   jüngsten dokumentierten Schritt. Erstversorgung, Betreuung und die
+   Feststellung von SK Schwarz sind getrennt erkennbar. Die Patientenliste ist immer
    nach Station gruppiert. Bei einem Pkw
    zeigt der Name den Sitzplatz, zum Beispiel **Pkw 1 – Fahrer**.
    Unter den Gruppen stehen die Fahrzeugbezeichnung oder der Gegenstand
@@ -90,8 +88,11 @@
    Sichtung auch im Patientendetail erfassen. **Zeitmessung zurücksetzen**
    entfernt die Eintreffzeit als Referenz. Bereits erfasste Zeitpunkte
    bleiben erhalten und die Patientenverläufe laufen weiter.
-   In der Patientenansicht wird der Zeitpunkt der medizinischen Erstversorgung
-   erfasst, sobald die Teilnehmenden bestätigen, dass zwei Einsatzkräfte sie eingeleitet haben.
+   Nach Freigabe der Befunde dokumentieren Teilnehmende die zur Übungsrolle passende
+   Maßnahme. Bei SK I, II und III bestätigen sie die medizinische Erstversorgung
+   durch zwei Einsatzkräfte. Bei SK B erfassen sie die Übernahme der Betreuung,
+   bei SK Schwarz die Feststellung im Übungsmodell. Wechselt eine bereits
+   versorgte Person von Rot auf Schwarz, sind beide Zeitpunkte im Bericht sichtbar.
    Die **QR-Druckliste (A4)** kann alle Karten, ein Fahrzeug oder eine
    einzelne Station ausgeben. Auf jeder Karte stehen Übungsname und Station.
    Der Gesamtsatz beginnt mit der Ausbilderübersicht. Ihre Tabelle zeigt die
@@ -111,7 +112,12 @@ dann am Patienten per Schaltfläche **SK I**, **SK II**, **SK III**,
 Nach vier Sekunden erscheint daneben die **Soll-SK** aus dem Übungsmodell.
 Über **Eigene SK ändern** lässt sich der Patient erneut sichten. Nach der
 neuen Auswahl erscheint die Soll-SK erneut nach vier Sekunden.
-Standardmäßig erscheint die hinterlegte Kategorie weiterhin automatisch.
+Im Patientendetail und im Übungsbericht können Ausbilder die abgegebenen
+Entscheidungen nachlesen. Jeder Eintrag enthält die Patientenzeit, die gewählte
+SK und die zum Zeitpunkt der serverseitigen Erfassung geltende Soll-SK.
+Ein erneuter Abruf einer Patientenkarte erzeugt keinen Sichtungseintrag.
+Der automatische Sichtungsmodus bleibt die Voreinstellung. Für frühere Durchläufe
+stehen nur die damals tatsächlich erfassten Daten zur Verfügung.
 
 ## Eigene Szenarien
 

@@ -39,6 +39,22 @@ alter table public.traumasim_patients
  add column if not exists first_triage_source text check (first_triage_source in ('student_choice', 'automatic', 'instructor')),
  add column if not exists first_care_at timestamptz,
  add column if not exists identity_profile jsonb;
+alter table public.traumasim_patients
+ add column if not exists first_support_at timestamptz,
+ add column if not exists first_finding_at timestamptz;
+
+create table if not exists traumasim_private.triage_decisions (
+ patient_id uuid not null references public.traumasim_patients(id) on delete cascade,
+ event_id uuid not null,
+ recorded_at timestamptz not null,
+ elapsed integer not null check (elapsed >= 0),
+ selection text not null check (selection in ('green', 'yellow', 'red', 'affected', 'black')),
+ target text not null check (target in ('green', 'yellow', 'red', 'affected', 'black')),
+ primary key (patient_id, event_id)
+);
+alter table traumasim_private.triage_decisions enable row level security;
+revoke all on traumasim_private.triage_decisions from public, anon, authenticated;
+
 create index if not exists traumasim_sessions_trainer on public.traumasim_sessions (trainer_id, created_at desc);
 
 alter table public.traumasim_sessions enable row level security;
@@ -803,6 +819,8 @@ begin
    'revision', patient.revision,
    'first_triage_at', patient.first_triage_at,
    'first_care_at', patient.first_care_at,
+   'first_support_at', patient.first_support_at,
+   'first_finding_at', patient.first_finding_at,
    'status', case when patient.started_at is null then 'ready'
      when seconds >= duration then 'finished' when patient.paused_at is not null then 'paused' else 'running' end,
    'elapsed', floor(seconds),
@@ -925,34 +943,103 @@ create or replace function traumasim_private.student_mark_triage(
  select traumasim_private.student_mark_triage(p_case, p_patient, p_code, p_seen_revision, null);
 $$;
 
-create or replace function traumasim_private.student_mark_care(
- p_case text, p_patient text, p_code text, p_seen_revision integer
+-- Verify the signed access before acquiring the session lock, then read the current
+-- revision and model under the same lock used by resets, mode changes and edits.
+create or replace function traumasim_private.action_snapshot(
+ p_case text, p_patient text, p_code text, p_seen_revision integer, p_selection text
+) returns jsonb language plpgsql set search_path = '' as $$
+declare
+ snapshot jsonb;
+begin
+ snapshot := traumasim_private.student_snapshot(p_case, p_patient, p_code, null, null, null);
+ if split_part(p_code, '.', 2) like 'p%' or (snapshot->>'revision')::integer is distinct from p_seen_revision then
+   return null;
+ end if;
+ perform 1 from public.traumasim_sessions s where s.id = (snapshot->>'exercise_id')::uuid for update;
+ snapshot := traumasim_private.student_snapshot(p_case, p_patient, p_code, null, p_selection, p_seen_revision);
+ if (snapshot->>'revision')::integer is distinct from p_seen_revision or snapshot->>'status' = 'ready' then
+   return null;
+ end if;
+ return snapshot;
+end;
+$$;
+
+create or replace function traumasim_private.student_record_choice(
+ p_case text, p_patient text, p_code text, p_seen_revision integer, p_selection text, p_event_id uuid
 ) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
  snapshot jsonb;
- exercise public.traumasim_sessions%rowtype;
- recorded_at timestamptz;
+ patient_id_value uuid;
+ recorded_time timestamptz;
 begin
- snapshot := traumasim_private.student_snapshot(p_case, p_patient, p_code, null, null, null);
- if split_part(p_code, '.', 2) like 'p%' then
+ if p_event_id is null or p_selection is null or p_selection not in ('green','yellow','red','affected','black') then
+   raise exception using errcode = '22023', message = 'Ungültige Sichtungsentscheidung.';
+ end if;
+ snapshot := traumasim_private.action_snapshot(p_case, p_patient, p_code, p_seen_revision, p_selection);
+ if snapshot is null or snapshot->>'triage_selectable' is distinct from 'true'
+    or snapshot#>>'{triage,category}' is null then
    return jsonb_build_object('recorded', false);
  end if;
- select s.* into exercise from public.traumasim_sessions s
- where s.id = (snapshot->>'exercise_id')::uuid and s.inactive_at is null and s.expires_at > clock_timestamp() for update;
- if not found or exercise.expires_at <= clock_timestamp() then
+ select p.id into strict patient_id_value from public.traumasim_patients p
+ where p.session_id = (snapshot->>'exercise_id')::uuid and p.patient_key = p_patient;
+ recorded_time := (snapshot->>'server_time')::timestamptz;
+ insert into traumasim_private.triage_decisions (patient_id,event_id,recorded_at,elapsed,selection,target)
+ values (patient_id_value,p_event_id,recorded_time,(snapshot->>'elapsed')::integer,p_selection,snapshot#>>'{triage,category}')
+ on conflict (patient_id,event_id) do nothing;
+ if found then
+   update public.traumasim_patients set first_triage_at = recorded_time, first_triage_source = 'student_choice'
+   where id = patient_id_value and (first_triage_at is null or first_triage_at > recorded_time);
+ else
+   return jsonb_build_object('recorded', exists (
+     select 1 from traumasim_private.triage_decisions d
+     where d.patient_id = patient_id_value and d.event_id = p_event_id and d.selection = p_selection));
+ end if;
+ -- The comparison remains available only through the normal delayed UI.
+ return jsonb_build_object('recorded', true);
+end;
+$$;
+
+create or replace function traumasim_private.student_mark_care(
+ p_case text, p_patient text, p_code text, p_seen_revision integer, p_action text
+) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+ snapshot jsonb;
+ expected_action text;
+ result jsonb;
+begin
+ -- The internal selection only resolves the model category. No comparison leaves this RPC.
+ snapshot := traumasim_private.action_snapshot(p_case, p_patient, p_code, p_seen_revision, 'green');
+ if snapshot is null or snapshot->>'primary_survey' is null or snapshot#>>'{triage,category}' is null then
    return jsonb_build_object('recorded', false);
  end if;
- snapshot := traumasim_private.student_snapshot(p_case, p_patient, p_code, null, null, null);
- if (snapshot->>'revision')::integer is distinct from p_seen_revision
-    or snapshot->>'status' = 'ready' or snapshot->>'primary_survey' is null then
+ expected_action := case snapshot#>>'{triage,category}'
+   when 'affected' then 'support' when 'black' then 'finding' else 'medical' end;
+ if p_action is distinct from expected_action then
    return jsonb_build_object('recorded', false);
  end if;
  update public.traumasim_patients p
- set first_care_at = coalesce(p.first_care_at, clock_timestamp())
- where p.session_id = exercise.id and p.patient_key = p_patient and p.revision = p_seen_revision
- returning p.first_care_at into recorded_at;
- return jsonb_build_object('recorded', found, 'first_care_at', recorded_at);
+ set first_care_at = case when p_action = 'medical' then coalesce(p.first_care_at, (snapshot->>'server_time')::timestamptz) else p.first_care_at end,
+     first_support_at = case when p_action = 'support' then coalesce(p.first_support_at, (snapshot->>'server_time')::timestamptz) else p.first_support_at end,
+     first_finding_at = case when p_action = 'finding' then coalesce(p.first_finding_at, (snapshot->>'server_time')::timestamptz) else p.first_finding_at end
+ where p.session_id = (snapshot->>'exercise_id')::uuid and p.patient_key = p_patient
+ returning jsonb_build_object('recorded', true, 'first_care_at', p.first_care_at,
+   'first_support_at', p.first_support_at, 'first_finding_at', p.first_finding_at) into result;
+ return result;
 end;
+$$;
+
+-- Older clients explicitly confirm medical care and may only record that action.
+create or replace function traumasim_private.student_mark_care(
+ p_case text, p_patient text, p_code text, p_seen_revision integer
+) returns jsonb language sql security definer set search_path = '' as $$
+ select traumasim_private.student_mark_care(p_case, p_patient, p_code, p_seen_revision, 'medical');
+$$;
+
+create or replace function traumasim_private.decision_timeline(p_patient uuid)
+returns jsonb language sql stable set search_path = '' as $$
+ select coalesce(jsonb_agg(jsonb_build_object('at', d.recorded_at, 'elapsed', d.elapsed,
+   'selection', d.selection, 'target', d.target) order by d.recorded_at, d.event_id), '[]'::jsonb)
+ from traumasim_private.triage_decisions d where d.patient_id = p_patient;
 $$;
 
 create table if not exists traumasim_private.trainer_access_requests (
@@ -1086,6 +1173,11 @@ returns jsonb language sql stable set search_path = '' as $$
    'first_triage_at', p.first_triage_at,
    'first_triage_source', p.first_triage_source,
    'first_care_at', p.first_care_at,
+   'first_support_at', p.first_support_at,
+   'first_finding_at', p.first_finding_at,
+   'first_support_seconds', floor(extract(epoch from (p.first_support_at - p_exercise.arrived_at))),
+   'first_finding_seconds', floor(extract(epoch from (p.first_finding_at - p_exercise.arrived_at))),
+   'triage_decisions', traumasim_private.decision_timeline(p.id),
    'first_contact_seconds', floor(extract(epoch from (p.started_at - p_exercise.arrived_at))),
    'first_care_seconds', floor(extract(epoch from (p.first_care_at - p_exercise.arrived_at))),
    'first_triage_seconds', floor(extract(epoch from (p.first_triage_at - p_exercise.arrived_at)))
@@ -1323,10 +1415,12 @@ begin
        delete from public.traumasim_sessions s where s.id = exercise.id;
        return jsonb_build_object('id', exercise.id, 'deleted', true);
      when 'reset', 'reset_all' then
+       delete from traumasim_private.triage_decisions d using public.traumasim_patients p
+       where d.patient_id = p.id and p.session_id = exercise.id and (p_action = 'reset_all' or p.patient_key = p_patient);
        update public.traumasim_patients
        set started_at = null, paused_at = null, accumulated_pause_seconds = 0,
            state = '{}'::jsonb, updated_at = snapshot_time, revision = revision + 1,
-           first_triage_at = null, first_triage_source = null, first_care_at = null
+           first_triage_at = null, first_triage_source = null, first_care_at = null, first_support_at = null, first_finding_at = null
        where session_id = exercise.id and (p_action = 'reset_all' or patient_key = p_patient);
        if p_action = 'reset_all' then
          update public.traumasim_sessions s set arrived_at = null where s.id = exercise.id
@@ -1375,6 +1469,11 @@ begin
    'first_triage_at', p.first_triage_at,
    'first_triage_source', p.first_triage_source,
    'first_care_at', p.first_care_at,
+   'first_support_at', p.first_support_at,
+   'first_finding_at', p.first_finding_at,
+   'first_support_seconds', floor(extract(epoch from (p.first_support_at - exercise.arrived_at))),
+   'first_finding_seconds', floor(extract(epoch from (p.first_finding_at - exercise.arrived_at))),
+   'triage_decisions', traumasim_private.decision_timeline(p.id),
    'first_contact_seconds', floor(extract(epoch from (p.started_at - exercise.arrived_at))),
    'first_care_seconds', floor(extract(epoch from (p.first_care_at - exercise.arrived_at))),
    'first_triage_seconds', floor(extract(epoch from (p.first_triage_at - exercise.arrived_at))),
@@ -1884,6 +1983,18 @@ create or replace function public.traumasim_student_mark_triage(
  select traumasim_private.student_mark_triage(p_case, p_patient, p_code, p_seen_revision, p_source);
 $$;
 
+create or replace function public.traumasim_student_record_choice(
+ p_case text, p_patient text, p_code text, p_seen_revision integer, p_selection text, p_event_id uuid
+) returns jsonb language sql security invoker set search_path = '' as $$
+ select traumasim_private.student_record_choice(p_case, p_patient, p_code, p_seen_revision, p_selection, p_event_id);
+$$;
+
+create or replace function public.traumasim_student_mark_care(
+ p_case text, p_patient text, p_code text, p_seen_revision integer, p_action text
+) returns jsonb language sql security invoker set search_path = '' as $$
+ select traumasim_private.student_mark_care(p_case, p_patient, p_code, p_seen_revision, p_action);
+$$;
+
 create or replace function public.traumasim_student_mark_care(
  p_case text, p_patient text, p_code text, p_seen_revision integer
 ) returns jsonb language sql security invoker set search_path = '' as $$
@@ -1922,6 +2033,15 @@ revoke all on function public.traumasim_student_mark_triage(text, text, text, in
 revoke all on function public.traumasim_student_mark_triage(text, text, text, integer, text) from public, anon, authenticated;
 revoke all on function public.traumasim_student_mark_care(text, text, text, integer) from public, anon, authenticated;
 revoke all on function public.traumasim_trainer(text, uuid, text, text) from public, anon, authenticated;
+revoke all on function traumasim_private.action_snapshot(text,text,text,integer,text),
+ traumasim_private.decision_timeline(uuid), traumasim_private.student_mark_care(text,text,text,integer,text),
+ public.traumasim_student_mark_care(text,text,text,integer,text),
+ traumasim_private.student_record_choice(text,text,text,integer,text,uuid),
+ public.traumasim_student_record_choice(text,text,text,integer,text,uuid) from public, anon, authenticated;
+grant execute on function traumasim_private.student_mark_care(text,text,text,integer,text),
+ public.traumasim_student_mark_care(text,text,text,integer,text),
+ traumasim_private.student_record_choice(text,text,text,integer,text,uuid),
+ public.traumasim_student_record_choice(text,text,text,integer,text,uuid) to anon, authenticated;
 grant usage on schema traumasim_private to anon, authenticated;
 grant execute on function traumasim_private.join_exercise(text) to anon, authenticated;
 grant execute on function public.traumasim_join(text) to anon, authenticated;

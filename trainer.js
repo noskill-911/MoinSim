@@ -304,7 +304,9 @@
       el('choose').replaceChildren();
       el('patientOverview').replaceChildren();
       el('liveTitle').textContent = '';
-      for (const id of ['secret', 'vitals', 'triage', 'patientStatus', 'expiry']) el(id).textContent = '';
+      for (const id of ['secret', 'vitals', 'triage', 'patientStatus', 'expiry', 'patientTriageTime', 'patientDecisionCount', 'patientDecisionTimeline']) el(id).textContent = '';
+      delete el('patientDecisionTimeline').dataset.rendered;
+      el('patientDecisionHistory').open = false;
       el('patientLink').value = '';
       el('patientLink').hidden = true;
       el('openPatientLink').removeAttribute('href');
@@ -365,18 +367,42 @@
     return [stamp ? archiveTimestamp(stamp) : '', relative].filter(Boolean).join(' · ');
   }
 
+  const patientActions = [
+    ['first_care', 'Medizinische Erstversorgung eingeleitet'],
+    ['first_support', 'Betreuung übernommen'],
+    ['first_finding', 'SK Schwarz im Übungsmodell festgestellt']
+  ];
+
+  function hasPatientEvent(patient, key) {
+    return patient[key + '_at'] != null || patient[key + '_seconds'] != null;
+  }
+
+  function recordedActions(patient) {
+    return patientActions.filter(([key]) => hasPatientEvent(patient, key))
+      .sort(([a], [b]) => {
+        const first = Date.parse(patient[a + '_at']);
+        const second = Date.parse(patient[b + '_at']);
+        if (Number.isFinite(first) && Number.isFinite(second)) return first - second;
+        return (patient[a + '_seconds'] ?? 0) - (patient[b + '_seconds'] ?? 0);
+      });
+  }
+
+  function actionTimes(patient) {
+    return recordedActions(patient).map(([key, label]) => label + ' · ' + eventTime(patient, key)).join('\n');
+  }
+
   function firstTriageLabel(patient) {
     return [
       'Erstkontakt · ' + eventTime(patient, 'first_contact'),
       'Erste Sichtung · ' + eventTime(patient, 'first_triage'),
       ...(patient.first_triage_at ? ['Erfasst durch · ' + firstTriageSource(patient)] : []),
-      'Erstversorgung · ' + eventTime(patient, 'first_care')
+      actionTimes(patient) || 'Noch keine Maßnahme dokumentiert'
     ].join('\n');
   }
 
   function overviewEventLabel(patient) {
-    return [['first_contact', 'Erstkontakt'], ['first_triage', 'Sichtung'], ['first_care', 'Erstversorgung']]
-      .filter(([key]) => patient[key + '_at'] != null || patient[key + '_seconds'] != null)
+    return [['first_contact', 'Erstkontakt'], ['first_triage', 'Sichtung'], ...recordedActions(patient)]
+      .filter(([key]) => hasPatientEvent(patient, key))
       .map(([key, label]) => {
         const seconds = patient[key + '_seconds'];
         const time = Number.isFinite(seconds) ? (seconds < 0 ? '−' : '') + api.clock(Math.abs(seconds))
@@ -385,8 +411,44 @@
       }).join(' · ');
   }
 
-  function hasPatientEvent(patient, key) {
-    return patient[key + '_at'] != null || patient[key + '_seconds'] != null;
+  function decisionTable(decisions) {
+    const table = document.createElement('table');
+    table.className = 'decision-table';
+    table.setAttribute('aria-label', 'Sichtungsentscheidungen nach Patientenzeit');
+    const header = table.createTHead().insertRow();
+    for (const label of ['Patientenuhr', 'Gewählt', 'Soll bei Auswahl']) {
+      const col = document.createElement('th');
+      col.scope = 'col';
+      col.textContent = label;
+      header.append(col);
+    }
+    const body = table.createTBody();
+    for (const decision of decisions) {
+      const row = body.insertRow();
+      const elapsed = document.createElement('time');
+      elapsed.dateTime = 'PT' + decision.elapsed + 'S';
+      elapsed.textContent = api.clock(decision.elapsed);
+      elapsed.title = archiveTimestamp(decision.at);
+      row.insertCell().append(elapsed);
+      for (const category of [decision.selection, decision.target]) {
+        const badge = document.createElement('span');
+        badge.className = 'triage ' + category;
+        badge.textContent = categoryLabels[category] ?? '–';
+        row.insertCell().append(badge);
+      }
+    }
+    return table;
+  }
+
+  function updateDecisionHistory(patient) {
+    const decisions = patient.triage_decisions ?? [];
+    const panel = el('patientDecisionTimeline');
+    const fingerprint = JSON.stringify([exercise.id, patient.id, decisions]);
+    if (fingerprint === panel.dataset.rendered) return;
+    panel.dataset.rendered = fingerprint;
+    el('patientDecisionCount').textContent = '(' + decisions.length + ')';
+    if (decisions.length) panel.replaceChildren(decisionTable(decisions));
+    else panel.textContent = 'Keine SK-Auswahl von Teilnehmenden dokumentiert.';
   }
 
   function currentModelCategory(patient) {
@@ -398,13 +460,14 @@
     const patients = exercise?.patients ?? [];
     const counts = new Map();
     let contacted = 0;
-    let inCare = 0;
+    let withAction = 0;
     for (const patient of patients) {
       const key = currentModelCategory(patient);
-      const group = counts.get(key) ?? { waiting: 0, contactOnly: 0, care: 0 };
-      if (hasPatientEvent(patient, 'first_care')) {
-        group.care++;
-        inCare++;
+      const group = counts.get(key) ?? { waiting: 0, contactOnly: 0, first_care: 0, first_support: 0, first_finding: 0 };
+      const lastAction = recordedActions(patient).at(-1);
+      if (lastAction) {
+        group[lastAction[0]]++;
+        withAction++;
         contacted++;
       } else if (hasPatientEvent(patient, 'first_contact')) {
         group.contactOnly++;
@@ -415,7 +478,7 @@
       counts.set(key, group);
     }
     el('contactProgress').textContent = contacted + ' von ' + patients.length;
-    el('careProgress').textContent = inCare + ' von ' + patients.length;
+    el('careProgress').textContent = withAction + ' von ' + patients.length;
     const header = el('liveSkHead');
     const rows = el('liveCategories').rows;
     const categories = Object.keys(categoryLabels).filter(key => counts.has(key));
@@ -454,6 +517,9 @@
         cell.lastChild.textContent = value;
         cell.classList.toggle('care-stage-empty', value === 0);
       });
+      const stage = row.dataset.stage;
+      if (stage === 'first_support') row.hidden = !total && !counts.has('affected');
+      if (stage === 'first_finding') row.hidden = !total && !counts.has('black');
       row.cells[0].querySelector('small').textContent = total === 1 ? '1 Person' : total + ' Personen';
     }
     el('liveSkSummary').hidden = !patients.length;
@@ -974,6 +1040,7 @@
     if (detailPanel.dataset.patientId !== patient.id) {
       clearPatientFeedback();
       detailPanel.dataset.patientId = patient.id;
+      el('patientDecisionHistory').open = false;
     }
     const title = el('patientDetailTitle');
     const stationName = patientName(patient.id);
@@ -1013,6 +1080,7 @@
     el('patientStatus').textContent = [categoryLabels[patient.category], api.labels[patient.status],
       api.clock(patient.elapsed), stationKind(patient) === 'bus' ? api.busAccessLabel : ''].filter(Boolean).join(' · ');
     el('patientTriageTime').textContent = firstTriageLabel(patient);
+    updateDecisionHistory(patient);
   }
 
   let patientListPosition = null;
@@ -1294,6 +1362,16 @@
     return Number.isFinite(time) ? archiveDate.format(time) : '';
   }
 
+  function archiveDecisionHistory(patient) {
+    const decisions = patient.triage_decisions ?? [];
+    const details = document.createElement('details');
+    details.className = 'decision-history';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Sichtungsentscheidungen (' + decisions.length + ')';
+    details.append(summary, decisionTable(decisions));
+    return details;
+  }
+
   function archivePatientCard(patient, badge, fields) {
     const card = document.createElement('li');
     card.className = 'archive-patient-card';
@@ -1317,6 +1395,7 @@
       details.append(field);
     }
     card.append(header, details);
+    if (patient.triage_decisions?.length) card.append(archiveDecisionHistory(patient));
     return card;
   }
 
@@ -1357,7 +1436,7 @@
         ['Erstkontakt', eventTime(patient, 'first_contact')],
         ['Erste Sichtung', eventTime(patient, 'first_triage')],
         ['Sichtung erfasst durch', firstTriageSource(patient)],
-        ['Erstversorgung', eventTime(patient, 'first_care')]
+        ['Dokumentierte Maßnahmen', actionTimes(patient) || '–']
       ];
       for (const [, text] of fields) {
         const cell = document.createElement('td');
@@ -1365,6 +1444,13 @@
         row.append(cell);
       }
       rows.push(row);
+      if (patient.triage_decisions?.length) {
+        const detailRow = document.createElement('tr');
+        const detailCell = detailRow.insertCell();
+        detailCell.colSpan = row.cells.length;
+        detailCell.append(archiveDecisionHistory(patient));
+        rows.push(detailRow);
+      }
       cards.push(archivePatientCard(patient, badge, fields));
     }
     el('archiveReportPatients').replaceChildren(...rows);
@@ -1443,13 +1529,20 @@
     const report = archiveReportView?.report;
     if (!report) return;
     const headings = ['Übung', 'Übungsstatus', 'Angelegt', 'Beendet', 'Eintreffen', 'Patient', 'Sichtungskategorie',
-      'Verlaufsstatus', 'Patientenuhr (s)', 'Erste Sichtung nach Eintreffen (s)', 'Erstkontakt', 'Erste Sichtung', 'Sichtung erfasst durch', 'Erstversorgung', 'Erstkontakt nach Eintreffen (s)', 'Erstversorgung nach Eintreffen (s)'];
+      'Verlaufsstatus', 'Patientenuhr (s)', 'Erste Sichtung nach Eintreffen (s)', 'Erstkontakt', 'Erste Sichtung', 'Sichtung erfasst durch', 'Erstversorgung', 'Erstkontakt nach Eintreffen (s)', 'Erstversorgung nach Eintreffen (s)',
+      'Betreuung übernommen', 'Betreuung nach Eintreffen (s)', 'SK Schwarz im Übungsmodell festgestellt',
+      'Feststellung nach Eintreffen (s)', 'Sichtungsentscheidungen'];
     const exerciseInfo = [report.title, report.active ? 'Aktiv' : 'Inaktiv', archiveTimestamp(report.created_at),
       archiveTimestamp(report.ended_at), archiveTimestamp(report.arrived_at)];
     const rows = report.patients.map((patient) => [...exerciseInfo, patient.name, categoryLabels[patient.category],
       api.labels[patient.status], patient.elapsed, patient.first_triage_seconds, archiveTimestamp(patient.first_contact_at),
       archiveTimestamp(patient.first_triage_at), firstTriageSource(patient), archiveTimestamp(patient.first_care_at),
-      patient.first_contact_seconds, patient.first_care_seconds]);
+      patient.first_contact_seconds, patient.first_care_seconds, archiveTimestamp(patient.first_support_at),
+      patient.first_support_seconds, archiveTimestamp(patient.first_finding_at), patient.first_finding_seconds,
+      (patient.triage_decisions ?? []).map((entry) => [
+        archiveTimestamp(entry.at), 'Patientenuhr ' + api.clock(entry.elapsed),
+        'Gewählt ' + categoryLabels[entry.selection], 'Soll bei Auswahl ' + categoryLabels[entry.target]
+      ].join(' · ')).join('\n')]);
     if (!rows.length) rows.push([...exerciseInfo, ...Array(headings.length - exerciseInfo.length).fill('')]);
     const csv = [headings, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n') + '\r\n';
     const filename = report.title.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/gi, '-')

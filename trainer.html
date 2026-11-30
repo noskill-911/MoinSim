@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>TraumaSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=complete-print-end">
+  <link rel="stylesheet" href="style.css?v=patient-actions">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -379,14 +379,16 @@
           <h2 id="liveTitle"></h2>
           <div id="exerciseProgress" class="exercise-progress" role="group" aria-label="Übungsfortschritt und Soll-Sichtungskategorien">
             <span>Erstkontakt erfolgt <strong id="contactProgress">0 von 0</strong></span>
-            <span>Erstversorgung eingeleitet <strong id="careProgress">0 von 0</strong></span>
+            <span>Maßnahme dokumentiert <strong id="careProgress">0 von 0</strong></span>
             <table id="liveSkSummary" class="live-sk-summary" role="table" hidden>
-              <caption>Patienten nach Versorgungsstand<small>Anzahl je aktueller Soll-SK. Jede Person zählt in genau einer Zeile.</small></caption>
+              <caption>Patienten nach Versorgungsstand<small>Jede Person zählt einmal, nach ihrer zuletzt dokumentierten Maßnahme und ihrer aktuellen Soll-SK.</small></caption>
               <thead role="rowgroup"><tr id="liveSkHead" role="row"><th scope="col" role="columnheader">Versorgungsstand</th></tr></thead>
               <tbody id="liveCategories" role="rowgroup">
                 <tr role="row" data-stage="waiting"><th scope="row" role="rowheader">Ohne Erstkontakt<small></small></th></tr>
-                <tr role="row" data-stage="contactOnly"><th scope="row" role="rowheader">Mit Erstkontakt · Erstversorgung offen<small></small></th></tr>
-                <tr role="row" data-stage="care"><th scope="row" role="rowheader">Medizinische Erstversorgung eingeleitet<small></small></th></tr>
+                <tr role="row" data-stage="contactOnly"><th scope="row" role="rowheader">Mit Erstkontakt · noch keine Maßnahme<small></small></th></tr>
+                <tr role="row" data-stage="first_care"><th scope="row" role="rowheader">Medizinische Erstversorgung eingeleitet<small></small></th></tr>
+                <tr role="row" data-stage="first_support" hidden><th scope="row" role="rowheader">Betreuung übernommen<small></small></th></tr>
+                <tr role="row" data-stage="first_finding" hidden><th scope="row" role="rowheader">SK Schwarz im Übungsmodell festgestellt<small></small></th></tr>
               </tbody>
             </table>
           </div>
@@ -414,6 +416,10 @@
               <p id="patientTriageTime" class="muted small"></p>
               <button id="markTriage" type="button" data-action="mark_triage" disabled>Sichtung erfassen</button>
             </div>
+            <details id="patientDecisionHistory" class="decision-history">
+              <summary>Sichtungsentscheidungen <span id="patientDecisionCount"></span></summary>
+              <div id="patientDecisionTimeline"></div>
+            </details>
             <div class="patient-action-buttons">
               <button id="pausePatient" class="action-secondary" type="button" data-action="pause">Patient pausieren</button>
               <button id="resumePatient" class="action-secondary" type="button" data-action="resume">Patient fortsetzen</button>
@@ -540,13 +546,13 @@
         <thead>
           <tr>
             <th scope="col">Patient</th>
-            <th scope="col">Sichtungskategorie</th>
+            <th scope="col">Soll-SK</th>
             <th scope="col">Verlaufsstatus</th>
             <th scope="col">Patientenuhr</th>
             <th scope="col">Erstkontakt</th>
             <th scope="col">Erste Sichtung</th>
             <th scope="col">Sichtung erfasst durch</th>
-            <th scope="col">Erstversorgung</th>
+            <th scope="col">Dokumentierte Maßnahmen</th>
           </tr>
         </thead>
         <tbody id="archiveReportPatients"></tbody>
@@ -574,11 +580,11 @@
 <div id="exercisePrint" class="exercise-print"></div>
 <script src="patients.js?v=verkehrsunfall"></script>
 <script src="supabase-config.js"></script>
-<script src="sync.js?v=bus-access"></script>
+<script src="sync.js?v=patient-actions"></script>
 <script src="vendor/qrcode-generator-2.0.4.js?v=2.0.4"></script>
 <script src="scenario-validation.js?v=triage"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=compact-instructor-print"></script>
-<script src="trainer.js?v=bus-access"></script>
+<script src="trainer.js?v=patient-actions"></script>
 </body>
 </html>
