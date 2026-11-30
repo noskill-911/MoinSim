@@ -16,7 +16,7 @@
     return;
   }
 
-  const defaultTitle = preset ? scenario.title : 'TraumaSim';
+  const defaultTitle = preset ? scenario.title : 'MoinSim';
   el('caseTitle').textContent = defaultTitle;
   el('patientTitle').textContent = preset?.name ?? 'Übungspatient';
   const storageKey = 'traumasim-access:' + caseId + ':' + patientId;

@@ -1,7 +1,7 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
-<title>TraumaSim · Patientenansicht</title><script src="theme.js"></script><link rel="stylesheet" href="style.css?v=exercise-workflow-2"></head><body><main id="content">
+<title>MoinSim · Patientenansicht</title><script src="theme.js"></script><link rel="stylesheet" href="style.css?v=exercise-workflow-2"></head><body><main id="content">
 <div class="panel page-banner"><div class="banner-topline">
-  <span class="banner-label muted">TRAUMASIM · PATIENTENSIMULATION</span>
+  <span class="banner-label muted">MOINSIM · PATIENTENSIMULATION</span>
   <button type="button" class="theme-toggle" data-theme-toggle hidden></button>
 </div><h1 id="caseTitle">Übungslage</h1><h2 id="patientTitle" class="patient-station-title"></h2><p id="patientIdentityDetails" class="patient-identity-details muted small" hidden></p><p id="patientPlace" class="muted small" hidden></p><p id="intro"></p>
 <div id="storyPanel" hidden><details open><summary>Patientenaussage</summary><blockquote id="story" class="story-text"></blockquote><p id="patientQuestions" hidden><strong>Auf Nachfrage:</strong> <span id="questions"></span></p></details></div>
@@ -58,7 +58,7 @@
   <button id="cancelCare" type="button" class="action-secondary" autofocus>Abbrechen</button>
   <button id="confirmCare" type="button">Ja, Erstversorgung erfassen</button>
 </dialog>
-<div class="panel" id="vitalsPanel" hidden><div class="monitor" role="group" aria-label="Simulierter Patientenmonitor"><div class="monitor-head"><span>TraumaSim · Monitoransicht</span><span class="monitor-timer">Seit Patientenkontakt <strong id="monitorElapsed">00:00</strong></span><span>SIMULATION · KEIN MEDIZINGERÄT</span></div>
+<div class="panel" id="vitalsPanel" hidden><div class="monitor" role="group" aria-label="Simulierter Patientenmonitor"><div class="monitor-head"><span>MoinSim · Monitoransicht</span><span class="monitor-timer">Seit Patientenkontakt <strong id="monitorElapsed">00:00</strong></span><span>SIMULATION · KEIN MEDIZINGERÄT</span></div>
 <div class="monitor-layout"><div class="monitor-traces">
 <div class="trace"><span class="trace-label ecg">II · EKG</span><time id="ecgClock" class="trace-clock" title="Aktuelle Uhrzeit in Berlin" hidden></time><svg class="trace-svg" viewBox="0 0 600 90" preserveAspectRatio="none" aria-hidden="true"><path class="gridline" d="M0 45H600 M0 15H600 M0 75H600"/><path id="ecgTrace" class="wave ecg-stroke" d="M0 45H600"/></svg></div>
 <div class="trace"><span class="trace-label spo">SpO₂ · Pleth</span><svg class="trace-svg" viewBox="0 0 600 90" preserveAspectRatio="none" aria-hidden="true"><path class="gridline" d="M0 45H600"/><path id="plethTrace" class="wave spo-stroke" d="M0 60H600"/></svg></div>
@@ -78,4 +78,4 @@
 <div id="clockPanel" class="panel" hidden><div class="muted small">Gemeinsame Patientenzeit: <span id="elapsed">00:00</span></div></div>
 <p class="muted small">Nur für Ausbildung. Simulierte Werte und Kategorien sind keine klinische Prognose und keine validierte Umsetzung des Hamburger mSTaRT-Verfahrens.</p>
 <p id="patientIdentitySource" class="patient-name-source muted small" hidden></p>
-</main><script src="patients.js?v=patient-identity"></script><script src="supabase-config.js"></script><script src="sync.js?v=role-actions"></script><script src="student.js?v=clinical-values"></script></body></html>
+</main><script src="patients.js?v=patient-identity"></script><script src="supabase-config.js"></script><script src="sync.js?v=role-actions"></script><script src="student.js?v=moinsim-1"></script></body></html>

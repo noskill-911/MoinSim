@@ -1,10 +1,10 @@
-# TraumaSim
+# MoinSim
 
-Patientensimulator für die Feuerwehr- und Rettungsdienstausbildung.
+Modulare Onlineplattform für interaktive Notfallübungen. Mit der Patientensimulation trainieren Feuerwehr und Rettungsdienst die Erkundung, Sichtung und Erstversorgung.
 
 ## Nutzung
 
-- [TraumaSim-Startseite](https://noskill-911.github.io/Traumasim/)
+- [MoinSim-Startseite](https://noskill-911.github.io/Traumasim/)
 - [Ausbilderansicht](https://noskill-911.github.io/Traumasim/trainer.html)
 
 Ausbilder legen eine Übung an und zeigen beim Briefing den Übungs-QR. Die

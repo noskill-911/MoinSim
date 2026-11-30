@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>TraumaSim · Szenarioeditor</title>
+  <title>MoinSim · Szenarioeditor</title>
   <link rel="stylesheet" href="style.css?v=hamburg">
 </head>
 <body><main>
@@ -33,7 +33,7 @@
     <label>Auf Nachfrage <textarea id="questions" rows="3" maxlength="2000"></textarea></label>
     <label>Information nur für Ausbilder <textarea id="secret" rows="3" maxlength="2000"></textarea></label>
     <h2>Simulierter Vitalverlauf</h2>
-    <p>Gib die Werte bis Minute 25 ein. TraumaSim berechnet die Zwischenwerte und hält anschließend die letzten Basiswerte bis Minute 45.</p>
+    <p>Gib die Werte bis Minute 25 ein. MoinSim berechnet die Zwischenwerte und hält anschließend die letzten Basiswerte bis Minute 45.</p>
     <div class="curve-table"><table>
       <thead><tr><th scope="col">Minute</th><th scope="col">Sys.</th><th scope="col">Dia.</th><th scope="col">Puls</th><th scope="col">AF</th><th scope="col">SpO₂</th><th scope="col">GCS</th></tr></thead>
       <tbody id="points"></tbody>
@@ -49,6 +49,6 @@
 </main>
 <script src="patients.js"></script>
 <script src="scenario-validation.js?v=clinical-values"></script>
-<script src="editor.js?v=triage"></script>
+<script src="editor.js?v=moinsim-1"></script>
 </body>
 </html>

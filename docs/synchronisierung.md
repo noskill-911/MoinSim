@@ -229,7 +229,7 @@ Personen können hinzugefügt, entfernt oder auf einen anderen Sitzplatz
 gesetzt werden. Verbleibende Personen behalten Nummer und Stations-QR.
 Bereits
 gestartete Patienten dieses Pkw müssen vor dem Speichern zurückgesetzt werden.
-Beim Wechsel des Pkw oder der Übung fragt TraumaSim nach, wenn Änderungen
+Beim Wechsel des Pkw oder der Übung fragt MoinSim nach, wenn Änderungen
 noch gespeichert, verworfen oder weiter bearbeitet werden können.
 
 ## Lkw mit Insassen und Einklemmungsstellen

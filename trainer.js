@@ -1585,7 +1585,7 @@
       .replace(/^-/, '').slice(0, 75).replace(/-$/, '') || 'uebung';
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
-    link.download = 'traumasim-bericht-' + filename + '.csv';
+    link.download = 'moinsim-bericht-' + filename + '.csv';
     document.body.append(link);
     link.click();
     link.remove();
@@ -1816,7 +1816,7 @@
       currentShareEmail = share.email;
       el('exerciseShareLink').value = url.href;
       const whatsapp = new URL('https://wa.me/');
-      whatsapp.searchParams.set('text', 'TraumaSim – Freigegebene Übung\n' + url.href);
+      whatsapp.searchParams.set('text', 'MoinSim – Freigegebene Übung\n' + url.href);
       el('shareViaWhatsApp').href = whatsapp.href;
       el('nativeExerciseShare').hidden = typeof navigator.share !== 'function';
       el('shareLinkActions').hidden = false;
@@ -1829,7 +1829,7 @@
     const url = el('exerciseShareLink').value;
     if (!url || typeof navigator.share !== 'function') return;
     try {
-      await navigator.share({ title: 'TraumaSim', text: 'Freigegebene Übung', url });
+      await navigator.share({ title: 'MoinSim', text: 'Freigegebene Übung', url });
     } catch (error) {
       if (error.name !== 'AbortError') el('shareStatus').textContent = 'Teile den Link über WhatsApp oder kopiere ihn.';
     }
@@ -2008,8 +2008,8 @@
         invite.hash = new URLSearchParams({ einladung: code }).toString();
         const mail = new URL('https://mail.google.com/mail/');
         mail.search = new URLSearchParams({ authuser: accessOwnerEmail, view: 'cm', fs: '1', to: request.email,
-          su: 'Dein Ausbilderkonto für TraumaSim',
-          body: 'Hallo,\n\ndein Ausbilderzugang für TraumaSim ist freigegeben. Mit diesem Link kannst du dein Passwort setzen und dich anmelden:\n\n'
+          su: 'Dein Ausbilderkonto für MoinSim',
+          body: 'Hallo,\n\ndein Ausbilderzugang für MoinSim ist freigegeben. Mit diesem Link kannst du dein Passwort setzen und dich anmelden:\n\n'
             + invite.href + '\n\nDer Link ist einmalig verwendbar und 72 Stunden gültig.\n\nViele Grüße\nPhilipp' }).toString();
         el('sendTrainerInvite').href = mail.href;
         el('sendTrainerInvite').hidden = false;
@@ -2043,7 +2043,7 @@
     const email = el('requestTrainerEmail').value.trim();
     void run(async () => {
       await api.requestTrainerAccess(email);
-      el('notifyTrainerOwner').href = 'mailto:' + accessOwnerEmail + '?subject=' + encodeURIComponent('TraumaSim · Ausbilderkonto')
+      el('notifyTrainerOwner').href = 'mailto:' + accessOwnerEmail + '?subject=' + encodeURIComponent('MoinSim · Ausbilderkonto')
         + '&body=' + encodeURIComponent('Hallo Philipp,\n\nich habe ein Ausbilderkonto für ' + email + ' beantragt.');
       el('notifyTrainerOwner').hidden = false;
       message('Die Anfrage wurde entgegengenommen. Nach der Freigabe erhältst du einen Einladungslink.', 'requestTrainerFeedback');
