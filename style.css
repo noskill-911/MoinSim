@@ -655,9 +655,11 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
       font: 9pt sans-serif;
     }
   }
-  .exercise-print.complete-set { page: complete-exercise; }
+  /* Keep the same page type through the end of the document. */
+  html:has(body.printing-exercise > .exercise-print.complete-set) { page: complete-exercise; }
   body.printing-exercise { color-scheme: light; margin: 0; padding: 0; background: white; color: #161616; }
-  body.printing-exercise > :is(main, dialog) { display: none; }
+  body.printing-exercise > :not(.exercise-print),
+  body.printing-exercise dialog::backdrop { display: none !important; }
   body.printing-exercise .exercise-print { display: block; }
   /* In print, viewport units follow the available page area, including custom margins. */
   .briefing-sheet {
