@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>TraumaSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=patient-print-text">
+  <link rel="stylesheet" href="style.css?v=care-timing">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -494,7 +494,9 @@
             <th scope="col">Sichtungskategorie</th>
             <th scope="col">Verlaufsstatus</th>
             <th scope="col">Patientenuhr</th>
-            <th scope="col">Erste Sichtung nach Eintreffen</th>
+            <th scope="col">Erstkontakt</th>
+            <th scope="col">Erste Sichtung</th>
+            <th scope="col">Erstversorgung</th>
           </tr>
         </thead>
         <tbody id="archiveReportPatients"></tbody>
@@ -512,9 +514,9 @@
 <div id="exercisePrint" class="exercise-print"></div>
 <script src="patients.js?v=verkehrsunfall"></script>
 <script src="supabase-config.js"></script>
-<script src="sync.js?v=trainer-enrollment"></script>
+<script src="sync.js?v=care-timing"></script>
 <script src="vendor/qrcode-generator-2.0.4.js?v=2.0.4"></script>
 <script src="scenario-validation.js?v=triage"></script>
-<script src="trainer.js?v=patient-print-text"></script>
+<script src="trainer.js?v=care-timing"></script>
 </body>
 </html>

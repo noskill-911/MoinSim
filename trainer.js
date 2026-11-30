@@ -327,9 +327,20 @@
     if (field.textContent !== text) field.textContent = text;
   }
 
+  function eventTime(patient, key) {
+    const stamp = patient[key + '_at'];
+    const seconds = patient[key + '_seconds'];
+    if (!stamp && seconds == null) return '–';
+    const relative = Number.isFinite(seconds) ? api.clock(Math.abs(seconds)) + (seconds < 0 ? ' vor Eintreffen' : ' nach Eintreffen') : '';
+    return [stamp ? archiveTimestamp(stamp) : '', relative].filter(Boolean).join(' · ');
+  }
+
   function firstTriageLabel(patient) {
-    return patient.first_triage_seconds == null
-      ? '' : 'Erste Sichtung · ' + api.clock(patient.first_triage_seconds) + ' nach Eintreffen';
+    return [
+      'Erstkontakt · ' + eventTime(patient, 'first_contact'),
+      'Erste Sichtung · ' + eventTime(patient, 'first_triage'),
+      'Erstversorgung · ' + eventTime(patient, 'first_care')
+    ].join('\n');
   }
 
   function renderOverviewSync(problem = '') {
@@ -854,8 +865,7 @@
     }
     el('patientStatus').textContent = [categoryLabels[patient.category], api.labels[patient.status],
       api.clock(patient.elapsed)].filter(Boolean).join(' · ');
-    el('patientTriageTime').textContent = firstTriageLabel(patient) || (exercise.arrived_at
-      ? 'Erste Sichtung noch offen.' : 'Erfasse zuerst das Eintreffen in der Übungssteuerung.');
+    el('patientTriageTime').textContent = firstTriageLabel(patient);
   }
 
   const desktopPatientView = window.matchMedia('(min-width: 900px)');
@@ -895,7 +905,7 @@
         || (action === 'resume' && patient?.status !== 'paused')
         || (action === 'start_arrival' && Boolean(exercise.arrived_at))
         || (action === 'clear_arrival' && !exercise.arrived_at)
-        || (action === 'mark_triage' && (!exercise.arrived_at || patient?.first_triage_seconds != null));
+        || (action === 'mark_triage' && (patient?.first_triage_at != null));
     }
   }
 
@@ -1183,7 +1193,9 @@
       const fields = [
         ['Verlaufsstatus', api.labels[patient.status] ?? '–'],
         ['Patientenuhr', Number.isFinite(patient.elapsed) ? api.clock(patient.elapsed) : '–'],
-        ['Erste Sichtung nach Eintreffen', Number.isFinite(patient.first_triage_seconds) ? api.clock(patient.first_triage_seconds) : '–']
+        ['Erstkontakt', eventTime(patient, 'first_contact')],
+        ['Erste Sichtung', eventTime(patient, 'first_triage')],
+        ['Erstversorgung', eventTime(patient, 'first_care')]
       ];
       for (const [, text] of fields) {
         const cell = document.createElement('td');
@@ -1269,12 +1281,12 @@
     const report = archiveReportView?.report;
     if (!report) return;
     const headings = ['Übung', 'Übungsstatus', 'Angelegt', 'Beendet', 'Eintreffen', 'Patient', 'Sichtungskategorie',
-      'Verlaufsstatus', 'Patientenuhr (s)', 'Erste Sichtung nach Eintreffen (s)'];
+      'Verlaufsstatus', 'Patientenuhr (s)', 'Erste Sichtung nach Eintreffen (s)', 'Erstkontakt', 'Erste Sichtung', 'Erstversorgung', 'Erstkontakt nach Eintreffen (s)', 'Erstversorgung nach Eintreffen (s)'];
     const exerciseInfo = [report.title, report.active ? 'Aktiv' : 'Inaktiv', archiveTimestamp(report.created_at),
       archiveTimestamp(report.ended_at), archiveTimestamp(report.arrived_at)];
     const rows = report.patients.map((patient) => [...exerciseInfo, patient.name, categoryLabels[patient.category],
-      api.labels[patient.status], patient.elapsed, patient.first_triage_seconds]);
-    if (!rows.length) rows.push([...exerciseInfo, '', '', '', '', '']);
+      api.labels[patient.status], patient.elapsed, patient.first_triage_seconds, archiveTimestamp(patient.first_contact_at), archiveTimestamp(patient.first_triage_at), archiveTimestamp(patient.first_care_at), patient.first_contact_seconds, patient.first_care_seconds]);
+    if (!rows.length) rows.push([...exerciseInfo, ...Array(headings.length - exerciseInfo.length).fill('')]);
     const csv = [headings, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n') + '\r\n';
     const filename = report.title.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/gi, '-')
       .replace(/^-/, '').slice(0, 75).replace(/-$/, '') || 'uebung';
@@ -2474,17 +2486,17 @@
       const region = isExerciseAction(action) ? 'exerciseFeedback' : 'patientFeedback';
       const patient = isExerciseAction(action) ? null : selectedPatient();
       if (action.startsWith('reset') && !confirm(action === 'reset_all'
-        ? 'Übung „' + exercise.title + '“ zurücksetzen? Alle Patientenverläufe, die Eintreffzeit und die erfassten Sichtungszeiten werden zurückgesetzt.'
-        : patientOptionLabel(patient) + ' zurücksetzen? Verlauf und erfasste Sichtungszeit werden zurückgesetzt.')) return;
-      if (action === 'clear_arrival' && !confirm('Zeitmessung und alle erfassten Sichtungszeiten zurücksetzen? Die Patientenverläufe laufen weiter.')) return;
+        ? 'Übung „' + exercise.title + '“ zurücksetzen? Alle Patientenverläufe, die Eintreffzeit und die erfassten Patientenzeitpunkte werden zurückgesetzt.'
+        : patientOptionLabel(patient) + ' zurücksetzen? Verlauf und erfasste Patientenzeitpunkte werden zurückgesetzt.')) return;
+      if (action === 'clear_arrival' && !confirm('Eintreffzeit als Referenz zurücksetzen? Patientenverläufe und erfasste Zeitpunkte bleiben erhalten.')) return;
       void run(async () => {
         const next = await rpc({ p_action: action, p_session: exercise.id, p_patient: patient?.id });
         renderExercise(next);
         const feedback = {
-          reset: 'Patientenverlauf und Sichtungszeit zurückgesetzt.',
-          reset_all: 'Patientenverläufe, Eintreffzeit und Sichtungszeiten zurückgesetzt.',
+          reset: 'Patientenverlauf und Zeitpunkte zurückgesetzt.',
+          reset_all: 'Patientenverläufe, Eintreffzeit und Patientenzeitpunkte zurückgesetzt.',
           start_arrival: 'Eintreffen erfasst.',
-          clear_arrival: 'Eintreffzeit und Sichtungszeiten zurückgesetzt.',
+          clear_arrival: 'Eintreffzeit zurückgesetzt; Patientenzeitpunkte bleiben erhalten.',
           mark_triage: 'Sichtung erfasst.',
           pause: 'Patientenverlauf pausiert.',
           resume: 'Patientenverlauf fortgesetzt.'

@@ -54,6 +54,9 @@
   let choice = null;
   let choiceKey = null;
   let changingChoice = false;
+  let careBusy = false;
+  let careError = "";
+  let triagePending = null;
   let revealTimer;
   const revealDelay = 4000;
   let animation = null;
@@ -171,10 +174,13 @@
     snapshot = data;
     if (data.triage_mode !== 'choose' || !data.triage_selectable) changingChoice = false;
     if (choiceKey !== nextKey || previousRevision !== data.revision) {
+      careError = "";
+      triagePending = null;
       choiceKey = nextKey;
       choice = null;
       changingChoice = false;
       restoreChoice();
+      if (choice && !data.first_triage_at && !preview) triagePending = data.revision;
       scheduleReveal();
     }
     snapshotReceivedAt = performance.now();
@@ -237,6 +243,13 @@
     api.renderPrimarySurvey(el('patientPrimarySurvey'), snapshot?.primary_survey);
     el('startPatient').hidden = preview || snapshot?.status !== 'ready';
     renderTriage();
+    const careVisible = !preview && Boolean(snapshot?.first_care_at || (snapshot?.primary_survey && snapshot?.triage && !changingChoice && (snapshot.triage_mode !== 'choose' || (choice && Date.now() >= choice.revealAt))));
+    el('carePanel').hidden = !careVisible;
+    el('markCare').hidden = Boolean(snapshot?.first_care_at);
+    el('markCare').disabled = careBusy || connectionInterrupted;
+    const careText = snapshot?.first_care_at ? 'Erstversorgung erfasst um ' + berlinClock.format(Date.parse(snapshot.first_care_at)) + ' Uhr.' : careError;
+    el('careStatus').textContent = careText;
+    el('careStatus').hidden = !careText;
     monitor = snapshot?.monitor ?? (snapshot?.vitals && { ...snapshot.vitals, ecg: true });
     el('vitalsPanel').hidden = !monitor;
     el('clockPanel').hidden = !snapshot || Boolean(monitor && el('monitorElapsed'));
@@ -306,6 +319,13 @@
         pendingStartRevision = undefined;
       }
       if (!useAssessment && canAssess() && !snapshot.triage) receiveSnapshot(await assess());
+      if (!preview && snapshot.triage_mode === 'automatic' && snapshot.triage && !snapshot.first_triage_at) triagePending = snapshot.revision;
+      if (!preview && triagePending === snapshot.revision && !snapshot.first_triage_at) {
+        try {
+          const marked = await api.studentMarkTriage({ ...query, p_seen_revision: triagePending });
+          if (marked.recorded) triagePending = null;
+        } catch {}
+      }
       if (!preview && !exerciseCode && !stationKind) {
         try { sessionStorage.setItem(storageKey, code); } catch {}
       }
@@ -355,6 +375,26 @@
     }
   }
 
+  el('markCare').addEventListener('click', async () => {
+    if (!snapshot || preview || careBusy || el('carePanel').hidden || snapshot.first_care_at) return;
+    const revision = snapshot.revision;
+    careBusy = true;
+    careError = '';
+    render();
+    try {
+      const result = await api.studentMarkCare({ p_case: caseId, p_patient: patientId, p_code: code, p_seen_revision: revision });
+      if (snapshot?.revision === revision) {
+        if (result.recorded) snapshot.first_care_at = result.first_care_at;
+        else careError = 'Zeitpunkt nicht gespeichert. Bitte erneut versuchen.';
+      }
+    } catch {
+      if (snapshot?.revision === revision) careError = 'Zeitpunkt nicht gespeichert. Bitte erneut versuchen.';
+    } finally {
+      careBusy = false;
+      render();
+      void synchronize();
+    }
+  });
   el('startPatient').addEventListener('click', () => {
     if (snapshot?.status === 'ready') void synchronize({ revision: snapshot.revision });
   });
@@ -376,6 +416,7 @@
     if (!choice || changingChoice) {
       if (!preview && code) {
         // Mark the learner's click independently of the delayed comparison.
+        triagePending = snapshot.revision;
         void api.studentMarkTriage({
           p_case: caseId, p_patient: patientId, p_code: code, p_seen_revision: snapshot.revision
         }).catch(() => {});
