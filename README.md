@@ -4,8 +4,8 @@ Modulare Onlineplattform für interaktive Notfallübungen. Mit der Patientensimu
 
 ## Nutzung
 
-- [MoinSim-Startseite](https://noskill-911.github.io/Traumasim/)
-- [Ausbilderansicht](https://noskill-911.github.io/Traumasim/trainer.html)
+- [MoinSim-Startseite](https://noskill-911.github.io/MoinSim/)
+- [Ausbilderansicht](https://noskill-911.github.io/MoinSim/trainer.html)
 
 Ausbilder legen eine Übung an und zeigen beim Briefing den Übungs-QR. Die
 Teilnehmenden speichern damit den Zugang im Browser und können die Seite
