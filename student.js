@@ -279,7 +279,7 @@
     const place = snapshot && api.busLocation(patientId);
     const placeField = el('patientPlace');
     placeField.hidden = !place;
-    placeField.textContent = place ? 'Auffindeort · ' + place : '';
+    placeField.textContent = place ? 'Auffindeort · ' + place + ' · ' + api.busAccessLabel : '';
     el('intro').textContent = brief?.intro ?? '';
     const story = brief?.story ?? '';
     const questions = brief?.questions ?? '';

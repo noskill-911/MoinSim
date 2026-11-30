@@ -622,8 +622,8 @@
   function stationKind(patient) {
     const kind = patient.model?.station_kind;
     if (kind === 'truck' || kind === 'object') return kind;
-    if (patient.model?.car_number != null) return 'car';
     if (busStationPattern.test(patient.id)) return 'bus';
+    if (patient.model?.car_number != null) return 'car';
     if (exercise.case === 'vu-baum' && ['fahrer', 'beifahrer'].includes(patient.id)) return 'car';
     return 'other';
   }
@@ -672,12 +672,6 @@
         objectEntrapmentLabels[model.car_entrapment]].filter(Boolean).join(' · ');
       return { label: 'Patient ' + stationNumber(model.car_patient_number), detail, place: model.car_vehicle };
     }
-    if (model?.car_number != null) {
-      const seat = carSeatName(model) ?? name.split(' · ').at(-1);
-      const detail = model.car_vehicle_description ? 'Fahrzeug · ' + model.car_vehicle_description : '';
-      return { label: stationNumber(model.car_patient_number) + ' ' + seat, detail,
-        place: model.car_vehicle, placeLabel: 'Lage' };
-    }
     const bus = busStationPattern.exec(patient.id);
     if (bus) {
       const position = bus[2];
@@ -685,6 +679,12 @@
         label: position + (position === '01' ? ' Busfahrer' : ' Fahrgast'),
         place: api.busLocation(patient.id)
       };
+    }
+    if (model?.car_number != null) {
+      const seat = carSeatName(model) ?? name.split(' · ').at(-1);
+      const detail = model.car_vehicle_description ? 'Fahrzeug · ' + model.car_vehicle_description : '';
+      return { label: stationNumber(model.car_patient_number) + ' ' + seat, detail,
+        place: model.car_vehicle, placeLabel: 'Lage' };
     }
     return { label: name };
   }
@@ -790,10 +790,11 @@
           patient.className = 'station-card-label';
           patient.textContent = station.label;
           identification.append(run, vehicle, patient);
-          if (station.detail) {
+          const cardDetail = kind === 'bus' ? api.busAccessLabel : station.detail;
+          if (cardDetail) {
             const detail = document.createElement('p');
             detail.className = 'station-card-place';
-            detail.textContent = station.detail;
+            detail.textContent = cardDetail;
             identification.append(detail);
           }
           if (station.place && !(kind === 'bus' && locationMap)) {
@@ -953,7 +954,7 @@
       const kind = stationKind(lead);
       const identification = kind === 'object' ? objectTypeLabels[lead.model.object_type]
         : lead.model?.car_vehicle_description;
-      const contextText = ['car', 'truck', 'object'].includes(kind)
+      const contextText = kind === 'bus' ? 'Alle Insassen sind frei zugänglich.' : ['car', 'truck', 'object'].includes(kind)
         ? [identification, lead.model?.car_vehicle].filter(Boolean).join(' · ') : '';
       if (context.textContent !== contextText) context.textContent = contextText;
       context.hidden = !contextText;
@@ -1010,7 +1011,7 @@
       el('openPatientLink').href = link;
     }
     el('patientStatus').textContent = [categoryLabels[patient.category], api.labels[patient.status],
-      api.clock(patient.elapsed)].filter(Boolean).join(' · ');
+      api.clock(patient.elapsed), stationKind(patient) === 'bus' ? api.busAccessLabel : ''].filter(Boolean).join(' · ');
     el('patientTriageTime').textContent = firstTriageLabel(patient);
   }
 
@@ -2267,9 +2268,10 @@
   function printAccess(patient) {
     const model = patient.model ?? {};
     const kind = stationKind(patient);
+    if (kind === 'bus') return { label: api.busAccessLabel };
     if (kind === 'object') return { label: 'Eingeklemmt', detail: objectEntrapmentLabels[model.car_entrapment] };
     let code = model.car_entrapment;
-    if (code == null && ['car', 'truck', 'bus'].includes(kind)) {
+    if (code == null && ['car', 'truck'].includes(kind)) {
       code = legacyVehicleAccess(model.intro);
       if (!code && !patient.custom && patient.id === 'fahrer' && kind === 'car'
           && model.intro?.includes('Die Person am Steuer ist im Fußraum eingeklemmt.')) code = 'footwell';

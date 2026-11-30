@@ -100,6 +100,7 @@
     activateTrainer: (code, password) => request('/functions/v1/trainer-enrollment', { code, password }),
     refresh: (refresh_token) => request('/auth/v1/token?grant_type=refresh_token', { refresh_token }),
     signOut: (token) => request('/auth/v1/logout?scope=local', {}, token),
+    busAccessLabel: 'Frei zugänglich',
     busLocation: (id) => {
       const match = /^bus-(?:5|10)-([0-9]{2})$/.exec(id);
       return match ? busLocations[Number(match[1]) - 1] : undefined;

@@ -144,6 +144,7 @@ aus eigenen Szenarien sind nur in der Ausbilderansicht verfügbar.
 In der Ausbilderansicht unter **Konfiguration → Busunfall** die Variante
 mit 5 oder 10 Personen einschließlich Fahrer auswählen und zur ausgewählten
 Übung hinzufügen. Für eine reine Busübung zuerst eine leere Übung anlegen.
+Alle Businsassen einschließlich Fahrer sind frei zugänglich.
 Jede Busvariante enthält eine unverletzte, betreuungsbedürftige Person.
 Die Rolle erscheint als **SK B · Betroffene** und hat keine simulierte
 Monitoranzeige. Die bestehenden Stationslinks einer laufenden Übung bleiben gültig.
