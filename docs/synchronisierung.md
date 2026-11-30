@@ -52,11 +52,11 @@
    zeigen „Wartet auf Start“. Ein erneuter Aufruf oder „Patient starten“ startet
    die neue Runde. Einzelreset und Übungsreset ändern den zentralen Zustand.
 5. Unter **Übung** stehen die Besetzungszahlen direkt in der Patientenübersicht.
-   Die Tabelle zeigt je aktueller Soll-SK die Gesamtzahl, die Zahl mit Erstkontakt
-   und die Zahl mit eingeleiteter Erstversorgung. Wer bereits erstversorgt wird,
-   zählt auch unter Erstkontakt. Die Patientenliste lässt sich nach Station oder
-   nach Versorgungsstand gruppieren. In der zweiten Ansicht steht jede Person
-   einmal in ihrer aktuellen Gruppe. Bei einem Pkw
+   Für jede aktuelle Soll-SK zeigt die Tabelle die Anzahl der Personen ohne Erstkontakt,
+   mit Erstkontakt und noch offener Versorgung sowie mit eingeleiteter Erstversorgung.
+   Jede Person zählt in genau einer Stufe. Die Gesamtanzeige für Erstkontakt umfasst
+   auch die Personen mit eingeleiteter Erstversorgung. Die Patientenliste ist immer
+   nach Station gruppiert. Bei einem Pkw
    zeigt der Name den Sitzplatz, zum Beispiel **Pkw 1 – Fahrer**.
    Unter den Gruppen stehen die Fahrzeugbezeichnung oder der Gegenstand
    sowie, falls eingetragen, Lage oder Auffindeort.
