@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>TraumaSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=arrival-care-confirm">
+  <link rel="stylesheet" href="style.css?v=patient-care-overview">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -380,12 +380,18 @@
           <div id="exerciseProgress" class="exercise-progress" role="group" aria-label="Übungsfortschritt und Soll-Sichtungskategorien">
             <span>Erstkontakt <strong id="contactProgress">0 / 0</strong></span>
             <span>Erstversorgung <strong id="careProgress">0 / 0</strong></span>
-            <div id="liveSkSummary" class="live-sk-summary" hidden>
-              <span>Soll-SK</span>
-              <ul id="liveCategories" class="management-categories" aria-label="Soll-Sichtungskategorien aller Patienten"></ul>
-            </div>
+            <table id="liveSkSummary" class="live-sk-summary" hidden>
+              <caption>Versorgungsstand nach aktueller Soll-SK</caption>
+              <thead><tr><th scope="col">Soll-SK</th><th scope="col">Gesamt</th><th scope="col">Erstkontakt</th><th scope="col">Erstversorgung</th></tr></thead>
+              <tbody id="liveCategories"></tbody>
+            </table>
           </div>
           <h3 id="patientOverviewTitle" class="live-list-title" tabindex="-1">Patienten</h3>
+          <fieldset id="overviewGrouping" class="overview-grouping" hidden>
+            <legend>Patienten gruppieren</legend>
+            <label><input type="radio" name="patientGrouping" value="station" checked> Nach Station</label>
+            <label><input id="groupByCare" type="radio" name="patientGrouping" value="care"> Nach Versorgungsstand</label>
+          </fieldset>
           <p id="overviewSync" class="overview-sync small" hidden>
             <strong id="overviewSyncStatus" role="status"></strong>
             <span> · Stand <time id="overviewSyncTime"></time></span>
@@ -396,7 +402,7 @@
             <button id="configureEmptyExercise" class="action-secondary" type="button">Zur Konfiguration</button>
           </p>
 
-          <ul id="patientOverview" class="patient-groups" aria-label="Live-Zustand der Patienten nach Fahrzeug oder Station"></ul>
+          <ul id="patientOverview" class="patient-groups" aria-label="Live-Zustand der Patienten"></ul>
         </section>
         <dialog id="patientDetail" class="patient-detail" aria-labelledby="patientDetailTitle">
           <section id="patientControls" class="panel" hidden>
@@ -574,6 +580,6 @@
 <script src="scenario-validation.js?v=triage"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=print-access-sk"></script>
-<script src="trainer.js?v=arrival-care-confirm"></script>
+<script src="trainer.js?v=patient-care-overview"></script>
 </body>
 </html>

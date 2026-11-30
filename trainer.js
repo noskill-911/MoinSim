@@ -290,6 +290,7 @@
     updateExerciseToolbar();
     el('templateManagement').hidden = !hasPatients;
     el('emptyPatientOverview').hidden = !next || hasPatients;
+    el('overviewGrouping').hidden = !hasPatients;
     el('stationPrintOptions').hidden = !hasPatients;
     el('preview').hidden = !next;
     renderJoin(next?.join_code);
@@ -385,21 +386,46 @@
       }).join(' · ');
   }
 
+  function hasPatientEvent(patient, key) {
+    return patient[key + '_at'] != null || patient[key + '_seconds'] != null;
+  }
+
+  function currentModelCategory(patient) {
+    return patient.category ?? fixedCategory(patient.model) ?? patient.model.progression?.from
+      ?? categoryForVitals(patient, modelVitalsAt(patient, 0));
+  }
+
   function renderExerciseProgress() {
     const patients = exercise?.patients ?? [];
-    for (const [field, key] of [['contactProgress', 'first_contact'], ['careProgress', 'first_care']]) {
-      const count = patients.filter((patient) => patient[key + '_at'] != null || patient[key + '_seconds'] != null).length;
-      const text = count + ' / ' + patients.length;
-      if (el(field).textContent !== text) el(field).textContent = text;
-    }
-    const counts = {};
+    const counts = new Map();
+    let contacted = 0;
+    let inCare = 0;
     for (const patient of patients) {
-      // The trainer receives a current category after first contact. Until then use the starting model.
-      const category = patient.category ?? fixedCategory(patient.model) ?? patient.model.progression?.from
-        ?? categoryForVitals(patient, modelVitalsAt(patient, 0));
-      counts[category] = (counts[category] ?? 0) + 1;
+      const key = currentModelCategory(patient);
+      const group = counts.get(key) ?? { total: 0, contact: 0, care: 0 };
+      group.total++;
+      if (hasPatientEvent(patient, 'first_contact')) { group.contact++; contacted++; }
+      if (hasPatientEvent(patient, 'first_care')) { group.care++; inCare++; }
+      counts.set(key, group);
     }
-    renderCategoryCounts(el('liveCategories'), counts);
+    el('contactProgress').textContent = contacted + ' / ' + patients.length;
+    el('careProgress').textContent = inCare + ' / ' + patients.length;
+    const rows = [];
+    for (const [key, label] of Object.entries(categoryLabels)) {
+      const group = counts.get(key);
+      if (!group) continue;
+      const row = document.createElement('tr');
+      const heading = document.createElement('th');
+      heading.scope = 'row';
+      const badge = document.createElement('span');
+      badge.className = 'triage ' + key;
+      badge.textContent = label;
+      heading.append(badge);
+      row.append(heading);
+      for (const value of [group.total, group.contact, group.care]) row.insertCell().textContent = value;
+      rows.push(row);
+    }
+    el('liveCategories').replaceChildren(...rows);
     el('liveSkSummary').hidden = !patients.length;
   }
 
@@ -793,14 +819,14 @@
     el('exercisePrint').replaceChildren();
   });
 
-  function createOverviewGroup(group, patients) {
+  function createOverviewGroup(group, patients, byCare) {
     const section = document.createElement('li');
     section.className = 'patient-group';
     const heading = document.createElement('h3');
     const title = document.createElement('span');
     title.className = 'station-heading';
     const kind = stationKind(patients[0]);
-    if (kind !== 'other') {
+    if (!byCare && kind !== 'other') {
       const svgNamespace = 'http://www.w3.org/2000/svg';
       const icon = document.createElementNS(svgNamespace, 'svg');
       icon.classList.add('station-icon');
@@ -811,7 +837,7 @@
       icon.append(use);
       title.append(icon);
     }
-    title.append(stationGroupName(group));
+    title.append(byCare ? group : stationGroupName(group));
     const count = document.createElement('span');
     count.className = 'muted small';
     heading.append(title, count);
@@ -854,14 +880,43 @@
     return section;
   }
 
+  function groupsByCare() {
+    const waiting = [];
+    const contacted = [];
+    const inCare = [];
+    for (const patient of exercise.patients) {
+      if (hasPatientEvent(patient, 'first_care')) inCare.push(patient);
+      else if (hasPatientEvent(patient, 'first_contact')) contacted.push(patient);
+      else waiting.push(patient);
+    }
+    const stages = [['Ohne Erstkontakt', waiting], ['Erstkontakt · Erstversorgung offen', contacted],
+      ['Erstversorgung eingeleitet', inCare]];
+    const order = Object.keys(categoryLabels);
+    for (const [, patients] of stages) {
+      patients.sort((a, b) => order.indexOf(currentModelCategory(a)) - order.indexOf(currentModelCategory(b)));
+    }
+    return stages.filter(([, patients]) => patients.length);
+  }
+
+  el('overviewGrouping').addEventListener('change', () => {
+    if (exercise) renderOverview();
+  });
+
   function renderOverview(rebuild = false, resetPrint = false) {
     const overview = el('patientOverview');
     const focusedId = document.activeElement?.closest('[data-patient]')?.dataset.patient;
+    const byCare = el('groupByCare').checked;
+    const stations = overviewGroups();
     if (rebuild) {
-      const groups = overviewGroups();
-      renderComposition(groups);
-      updatePrintFilters(groups, resetPrint);
-      overview.replaceChildren(...groups.map(([group, patients]) => createOverviewGroup(group, patients)));
+      renderComposition(stations);
+      updatePrintFilters(stations, resetPrint);
+    }
+    const groups = byCare ? groupsByCare() : stations;
+    const layout = JSON.stringify(groups.map(([group, patients]) => [group, patients.map(patient => patient.id)]));
+    const refreshRows = rebuild || overview.dataset.layout !== layout;
+    if (refreshRows) {
+      overview.replaceChildren(...groups.map(([group, patients]) => createOverviewGroup(group, patients, byCare)));
+      overview.dataset.layout = layout;
     }
     const selected = el('choose').value;
     const patients = new Map(exercise.patients.map((patient) => [patient.id, patient]));
@@ -873,9 +928,10 @@
         if (patient.id === focusedId) focusedRow = row;
         const button = row.firstElementChild;
         const [, category, status, forecast, firstTriage] = button.children;
-        const label = categoryLabels[patient.category];
+        const currentCategory = byCare ? currentModelCategory(patient) : patient.category;
+        const label = categoryLabels[currentCategory];
         button.setAttribute('aria-pressed', String(patient.id === selected));
-        category.className = label ? 'triage patient-category ' + patient.category : 'patient-category muted';
+        category.className = label ? 'triage patient-category ' + currentCategory : 'patient-category muted';
         category.textContent = label ?? '–';
         status.textContent = api.labels[patient.status] + ' · ' + api.clock(patient.elapsed);
         forecast.textContent = forecastLabel(patient);
@@ -891,13 +947,13 @@
       const kind = stationKind(lead);
       const identification = kind === 'object' ? objectTypeLabels[lead.model.object_type]
         : lead.model?.car_vehicle_description;
-      const contextText = ['car', 'truck', 'object'].includes(kind)
+      const contextText = !byCare && ['car', 'truck', 'object'].includes(kind)
         ? [identification, lead.model?.car_vehicle].filter(Boolean).join(' · ') : '';
       if (context.textContent !== contextText) context.textContent = contextText;
       context.hidden = !contextText;
     }
     if (focusedId && !focusedRow) focusPatientRow(selected);
-    else if (rebuild && focusedRow) focusedRow.firstElementChild.focus();
+    else if (refreshRows && focusedRow) focusedRow.firstElementChild.focus({ preventScroll: true });
   }
 
   function renderPatient() {

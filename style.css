@@ -536,8 +536,16 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
 .exercise-control-group button { max-width: 100%; margin: 0; text-align: left; }
 .exercise-progress { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .55rem 0 .25rem; padding: .4rem .65rem; border-radius: .4rem; background: var(--surface-soft); }
 .exercise-progress span { display: flex; gap: .4rem; align-items: baseline; }
-.live-sk-summary { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .6rem; }
-.live-sk-summary .management-categories { margin: 0; }
+.live-sk-summary { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .9rem; }
+.live-sk-summary caption { text-align: left; font-weight: 650; margin: .2rem 0; }
+.live-sk-summary :is(th, td) { text-align: center; padding: .3rem .15rem; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; hyphens: auto; }
+.live-sk-summary th:first-child { width: 30%; text-align: left; }
+.live-sk-summary th:nth-child(2) { width: 17%; }
+.live-sk-summary .triage { display: inline-block; border-width: 1px; border-radius: .35rem; padding: .1rem .35rem; }
+.overview-grouping { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: .25rem 0 .4rem; border: 0; padding: 0; }
+.overview-grouping legend { color: var(--muted); font-size: .85rem; }
+.overview-grouping label { display: inline-flex; align-items: center; gap: .35rem; margin: 0; padding-block: .35rem; cursor: pointer; }
+.overview-grouping input[type="radio"] { width: auto; margin: 0; }
 .exercise-progress strong { font-variant-numeric: tabular-nums; }
 #live .live-list-title { margin: .55rem 0 .1rem; font-size: 1rem; }
 .configuration-name > p:not(.trainer-feedback) { margin: .3rem 0 .6rem; }
