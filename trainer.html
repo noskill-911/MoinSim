@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>TraumaSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=exercise-workflow-2">
+  <link rel="stylesheet" href="style.css?v=paper-stations">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -330,7 +330,7 @@
             <p class="muted small">Die Karten enthalten den Ausgangszustand und die Patientenaussage. Bei langen Texten können zusätzliche Seiten entstehen. Wähle im Druckdialog deinen Drucker oder „Als PDF speichern“.</p>
           </details>
           <h3>Kompletter Übungssatz</h3>
-          <p class="muted small">Ein Briefing-Blatt und alle Patientenkarten mit je einem QR-Code pro Seite. Die Auswahl einzelner Fahrzeuge oder Patienten gilt für die Patientenkarten oben.</p>
+          <p class="muted small">Der nummerierte Satz beginnt mit der Ausbilderübersicht. Danach folgen das Briefing-Blatt und alle Patientenkarten. Behalte die Ausbilderübersicht bei der Übungsleitung.</p>
           <button id="printConfiguredWholeExercise" type="button" disabled>Kompletten Übungssatz drucken (A4)</button>
           <h3>Für Ausbilder freigeben</h3>
           <p class="muted small">Ein bestätigtes Ausbilderkonto erhält über einen persönlichen Freigabelink Lesezugriff auf den Übungsbericht. Die Freigabe kann widerrufen werden.</p>
@@ -460,7 +460,7 @@
     <button id="resizeJoinQr" class="action-secondary" type="button" aria-controls="joinQr">QR vergrößern</button>
     <button id="copyJoin" class="action-secondary" type="button">Übungslink kopieren</button>
     <button id="printJoinQr" class="action-secondary" type="button" disabled>Nur Übungs-QR drucken (A4)</button>
-    <button id="printWholeExercise" type="button" disabled>Gesamte Übung mit Patientenkarten drucken (A4)</button>
+    <button id="printWholeExercise" type="button" disabled>Gesamten Übungssatz mit Ausbilderübersicht drucken (A4)</button>
   </div>
   <input id="joinLink" aria-label="Übungslink zum manuellen Kopieren" readonly hidden>
   <p id="joinFeedback" class="trainer-feedback" role="status"></p>
@@ -548,6 +548,8 @@
 <script src="sync.js?v=exercise-workflow-2"></script>
 <script src="vendor/qrcode-generator-2.0.4.js?v=2.0.4"></script>
 <script src="scenario-validation.js?v=triage"></script>
-<script src="trainer.js?v=exercise-workflow-2"></script>
+<script src="print-person.js?v=paper-stations"></script>
+<script src="print-instructor.js?v=paper-stations"></script>
+<script src="trainer.js?v=paper-stations"></script>
 </body>
 </html>

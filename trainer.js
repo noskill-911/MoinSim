@@ -468,8 +468,18 @@
     const instruction = document.createElement('p');
     instruction.textContent = 'Scanne diesen QR-Code beim Briefing. Öffne die Stations-QRs während der Übung im selben Browser.';
     sheet.append(heading, title, qr, instruction);
-    const pages = includePatients ? [sheet, ...buildStationSheets(exercise.patients, 1)] : [sheet];
-    printExercise(pages);
+    const pages = [sheet];
+    if (includePatients) {
+      pages.unshift(window.TraumaInstructorPrint.buildSheet({
+        exercise, trainerUrl, printedAt: new Date(),
+        helpers: {
+          drawQr, patientName, stationKind, stationGroup, stationGroupName, stationLabel, printPatientDescription,
+          fixedCategory, categoryForVitals, forecastLabel, categoryLabels, clock: api.clock, statusLabels: api.labels
+        }
+      }));
+      pages.push(...buildStationSheets(exercise.patients, 1));
+    }
+    printExercise(pages, { completeSet: includePatients });
   }
 
   el('printJoinQr').addEventListener('click', () => printBriefing(false));
@@ -632,9 +642,10 @@
     return 'Gültig bis ' + date + ' Uhr (Berlin)';
   }
 
-  function printExercise(pages, twoPerPage = false) {
+  function printExercise(pages, { twoPerPage = false, completeSet = false } = {}) {
     const print = el('exercisePrint');
     print.classList.toggle('two-per-page', twoPerPage);
+    print.classList.toggle('complete-set', completeSet);
     print.replaceChildren(...pages);
     document.body.classList.add('printing-exercise');
     window.print();
@@ -691,6 +702,11 @@
         for (const entry of stations.slice(offset, offset + perPage)) {
           const station = stationLabel(entry);
           const card = document.createElement('article');
+          card.append(window.TraumaPrintPerson.createTorso({ halfPage: perPage === 2 }));
+          const kind = stationKind(entry);
+          const locationMap = window.TraumaPrintPerson.createLocation(entry, {
+            kind, seat: kind === 'car' && entry.model ? carSeatName(entry.model) : undefined
+          });
           const header = document.createElement('div');
           header.className = 'station-card-header';
           const identification = document.createElement('div');
@@ -709,7 +725,7 @@
             detail.textContent = station.detail;
             identification.append(detail);
           }
-          if (station.place) {
+          if (station.place && !(kind === 'bus' && locationMap)) {
             const place = document.createElement('p');
             place.className = 'station-card-place';
             place.textContent = (station.placeLabel ?? 'Auffindeort') + ' · ' + station.place;
@@ -722,13 +738,16 @@
           const code = document.createElement('div');
           code.className = 'station-card-qr';
           drawQr(code, patientLink(stationUrl(entry), entry), 'Stations-QR');
-          header.append(identification, code);
+          header.append(identification);
+          if (locationMap && perPage === 2) header.append(locationMap);
+          header.append(code);
           card.append(header);
           const description = printPatientDescription(entry);
           appendPrintText(card, 'Patientenzustand zu Beginn', description.description);
           appendPrintText(card, 'Patientenaussage / Beobachtung', description.story);
           appendPrintText(card, 'Ergänzende Fallinformation', description.additional);
           appendPrintText(card, 'Auf Nachfrage', description.questions);
+          if (locationMap && perPage === 1) card.append(locationMap);
           sheet.append(card);
         }
         pages.push(sheet);
@@ -750,7 +769,7 @@
     const patients = exercise.patients.filter(patient =>
       (!selectedGroup || stationGroup(patient) === selectedGroup) &&
       (!selectedStation || patient.id === selectedStation));
-    if (patients.length) printExercise(buildStationSheets(patients, perPage), perPage === 2);
+    if (patients.length) printExercise(buildStationSheets(patients, perPage), { twoPerPage: perPage === 2 });
   });
 
   el('printSinglePatient').addEventListener('click', () => {
