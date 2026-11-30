@@ -57,6 +57,9 @@
   let careBusy = false;
   let careError = "";
   let triagePending = null;
+  let triagePendingSource = null;
+  let triageMarking = false;
+  let automaticTriageFrame = null;
   let revealTimer;
   const revealDelay = 4000;
   let animation = null;
@@ -176,16 +179,53 @@
     if (choiceKey !== nextKey || previousRevision !== data.revision) {
       careError = "";
       triagePending = null;
+      triagePendingSource = null;
       choiceKey = nextKey;
       choice = null;
       changingChoice = false;
       restoreChoice();
-      if (choice && !data.first_triage_at && !preview) triagePending = data.revision;
       scheduleReveal();
     }
     snapshotReceivedAt = performance.now();
     serverClockOffset = Date.parse(data.server_time) - snapshotReceivedAt;
     lastReceived = new Date();
+  }
+
+  async function submitTriageMark() {
+    const sourceMode = { student_choice: 'choose', automatic: 'automatic' }[triagePendingSource];
+    if (preview || !code || triageMarking || triagePending !== snapshot?.revision
+      || snapshot.first_triage_at || sourceMode !== snapshot.triage_mode) return;
+    const revision = triagePending;
+    const source = triagePendingSource;
+    triageMarking = true;
+    try {
+      await api.studentMarkTriage({
+        p_case: caseId, p_patient: patientId, p_code: code,
+        p_seen_revision: revision, p_source: source
+      });
+      if (triagePending === revision && triagePendingSource === source) {
+        triagePending = null;
+        triagePendingSource = null;
+      }
+    } catch {} finally {
+      triageMarking = false;
+    }
+  }
+
+  function scheduleAutomaticTriageMark() {
+    if (automaticTriageFrame !== null || preview || document.hidden || connectionInterrupted
+      || snapshot?.triage_mode !== 'automatic' || !snapshot.triage || snapshot.first_triage_at) return;
+    // Wait for the rendered category to reach a visible frame before recording its display.
+    automaticTriageFrame = requestAnimationFrame(() => {
+      automaticTriageFrame = requestAnimationFrame(() => {
+        automaticTriageFrame = null;
+        if (document.hidden || connectionInterrupted || snapshot?.triage_mode !== 'automatic' || !snapshot.triage
+          || snapshot.first_triage_at || el('triagePanel').hidden) return;
+        triagePending = snapshot.revision;
+        triagePendingSource = 'automatic';
+        void submitTriageMark();
+      });
+    });
   }
 
   function renderTriage() {
@@ -233,16 +273,21 @@
     const source = el('patientIdentitySource');
     source.textContent = api.identitySource(identity);
     source.hidden = !identity;
+    const place = snapshot && api.busLocation(patientId);
+    const placeField = el('patientPlace');
+    placeField.hidden = !place;
+    placeField.textContent = place ? 'Auffindeort · ' + place : '';
     el('intro').textContent = brief?.intro ?? '';
     const story = brief?.story ?? '';
     const questions = brief?.questions ?? '';
     if (el('story').textContent !== story) el('story').textContent = story;
     if (el('questions').textContent !== questions) el('questions').textContent = questions;
     el('patientQuestions').hidden = !questions.trim();
-    el('storyPanel').hidden = !snapshot;
+    el('storyPanel').hidden = !story.trim() && !questions.trim();
     api.renderPrimarySurvey(el('patientPrimarySurvey'), snapshot?.primary_survey);
     el('startPatient').hidden = preview || snapshot?.status !== 'ready';
     renderTriage();
+    scheduleAutomaticTriageMark();
     const careVisible = !preview && Boolean(snapshot?.first_care_at || (snapshot?.primary_survey && snapshot?.triage && !changingChoice && (snapshot.triage_mode !== 'choose' || (choice && Date.now() >= choice.revealAt))));
     el('carePanel').hidden = !careVisible;
     el('markCare').hidden = Boolean(snapshot?.first_care_at);
@@ -319,13 +364,7 @@
         pendingStartRevision = undefined;
       }
       if (!useAssessment && canAssess() && !snapshot.triage) receiveSnapshot(await assess());
-      if (!preview && snapshot.triage_mode === 'automatic' && snapshot.triage && !snapshot.first_triage_at) triagePending = snapshot.revision;
-      if (!preview && triagePending === snapshot.revision && !snapshot.first_triage_at) {
-        try {
-          const marked = await api.studentMarkTriage({ ...query, p_seen_revision: triagePending });
-          if (marked.recorded) triagePending = null;
-        } catch {}
-      }
+      if (triagePendingSource === 'student_choice') void submitTriageMark();
       if (!preview && !exerciseCode && !stationKind) {
         try { sessionStorage.setItem(storageKey, code); } catch {}
       }
@@ -417,9 +456,8 @@
       if (!preview && code) {
         // Mark the learner's click independently of the delayed comparison.
         triagePending = snapshot.revision;
-        void api.studentMarkTriage({
-          p_case: caseId, p_patient: patientId, p_code: code, p_seen_revision: snapshot.revision
-        }).catch(() => {});
+        triagePendingSource = 'student_choice';
+        void submitTriageMark();
       }
       saveChoice(selection);
     }

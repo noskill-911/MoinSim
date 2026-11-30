@@ -22,13 +22,6 @@
     'rear-center': 'hinten Mitte', 'rear-right': 'hinten rechts'
   };
   const busStationPattern = /^bus-(5|10)-(\d{2})$/;
-  const busLocations = [
-    'Neben der Fahrertür', 'Vorn am Querplatz, am Boden', 'Im Mittelgang',
-    'Seitlich in der hinteren Sitzreihe', 'Neben der mittleren Tür',
-    'Zweite Sitzreihe, neben dem Sitz', 'An der Mitteltür, am Boden',
-    'Im Türbereich, nahe dem Haltegriff', 'Hinten links am Fensterplatz',
-    'An der Hintertür, zwischen Sitzreihe und Tür'
-  ];
   let auth = null;
   let persistentSession = false;
   let exercise = null;
@@ -61,6 +54,8 @@
   }
 
   function showView(view) {
+    if (view !== 'exercise') setPatientDetailOpen(false);
+    document.body.dataset.trainerView = view;
     for (const [name, button] of [['configuration', 'showConfiguration'], ['exercise', 'showExercise'], ['management', 'showManagement']]) {
       el(name + 'View').hidden = view !== name;
       el(button).setAttribute('aria-pressed', String(view === name));
@@ -80,8 +75,26 @@
   });
   el('overviewFromConfiguration').addEventListener('click', () => {
     el('showManagement').click();
+    chooseExerciseStart('empty');
     el('exerciseTitle').focus();
   });
+
+  function chooseExerciseStart(kind) {
+    for (const input of document.querySelectorAll('[name="exerciseStart"]')) input.checked = input.value === kind;
+    el('create').hidden = !['empty', 'example'].includes(kind);
+    el('createCustomPanel').hidden = kind !== 'custom';
+    el('createTemplatePanel').hidden = kind !== 'template';
+    const example = kind === 'example';
+    el('createEmptyExercise').value = example ? 'create' : 'create_empty';
+    el('createEmptyExercise').textContent = example ? 'Beispielübung anlegen' : 'Leere Übung anlegen';
+    el('createDescription').textContent = example
+      ? 'Verkehrsunfall mit Fahrer und Beifahrer. Ergänze bei Bedarf weitere Stationen.'
+      : 'Füge anschließend Fahrzeuge, Klemmstellen und Personen in der Konfiguration hinzu.';
+  }
+
+  for (const input of document.querySelectorAll('[name="exerciseStart"]')) {
+    input.addEventListener('change', () => chooseExerciseStart(input.value));
+  }
 
   function selectedPatient() {
     return exercise?.patients.find((patient) => patient.id === el('choose').value);
@@ -238,6 +251,7 @@
         'busFeedback', 'truckFeedback', 'objectFeedback', 'triageSettingsFeedback']) message('', id);
     }
     syncArrivalClock(next, changed);
+    el('startArrival').hidden = Boolean(next?.arrived_at);
     const hasPatients = Boolean(next?.patients.length);
     el('configurationEditor').hidden = !next;
     el('noConfigurationExercise').hidden = Boolean(next);
@@ -245,6 +259,8 @@
     const activeTitle = el('activeExerciseTitle');
     const title = next?.title ?? 'Keine Übung ausgewählt';
     if (activeTitle.textContent !== title) activeTitle.textContent = title;
+    if (el('configurationExerciseTitle').textContent !== title) el('configurationExerciseTitle').textContent = title;
+    renderExerciseProgress();
     const option = el('exercise').selectedOptions[0];
     if (next && option?.value === next.id && option.textContent !== title) option.textContent = title;
     if (changed) {
@@ -270,7 +286,7 @@
     el('busBriefing').hidden = !briefing;
     el('busBriefing').textContent = briefing ?? '';
     if (!next) {
-      el('patientDetail').hidden = true;
+      setPatientDetailOpen(false);
       el('choose').replaceChildren();
       el('patientOverview').replaceChildren();
       el('liveTitle').textContent = '';
@@ -339,8 +355,38 @@
     return [
       'Erstkontakt · ' + eventTime(patient, 'first_contact'),
       'Erste Sichtung · ' + eventTime(patient, 'first_triage'),
+      ...(patient.first_triage_at ? ['Erfasst durch · ' + firstTriageSource(patient)] : []),
       'Erstversorgung · ' + eventTime(patient, 'first_care')
     ].join('\n');
+  }
+
+  function overviewEventLabel(patient) {
+    return [['first_contact', 'Erstkontakt'], ['first_triage', 'Sichtung'], ['first_care', 'Erstversorgung']]
+      .filter(([key]) => patient[key + '_at'] != null || patient[key + '_seconds'] != null)
+      .map(([key, label]) => {
+        const seconds = patient[key + '_seconds'];
+        const time = Number.isFinite(seconds) ? (seconds < 0 ? '−' : '') + api.clock(Math.abs(seconds))
+          : overviewTime.format(new Date(patient[key + '_at']));
+        return label + ' ' + time;
+      }).join(' · ');
+  }
+
+  function renderExerciseProgress() {
+    const patients = exercise?.patients ?? [];
+    for (const [field, key] of [['contactProgress', 'first_contact'], ['careProgress', 'first_care']]) {
+      const count = patients.filter((patient) => patient[key + '_at'] != null || patient[key + '_seconds'] != null).length;
+      const text = count + ' / ' + patients.length;
+      if (el(field).textContent !== text) el(field).textContent = text;
+    }
+  }
+
+  function firstTriageSource(patient) {
+    if (!patient.first_triage_at) return '–';
+    return {
+      student_choice: 'Eigene SK-Auswahl',
+      automatic: 'Automatische SK-Anzeige',
+      instructor: 'Ausbilder'
+    }[patient.first_triage_source] ?? 'Unbekannt';
   }
 
   function renderOverviewSync(problem = '') {
@@ -362,6 +408,10 @@
     const link = el('joinLink');
     const qr = el('joinQr');
     const print = el('printJoinQr');
+    el('printExerciseTitle').textContent = exercise?.title ?? '';
+    el('showConfiguredExerciseQr').disabled = !code;
+    el('printConfiguredJoinQr').disabled = true;
+    el('printConfiguredWholeExercise').disabled = true;
     if (!code) {
       qr.replaceChildren();
       delete qr.dataset.url;
@@ -380,12 +430,16 @@
     drawQr(qr, url.href, 'QR-Code zum Übungsbeitritt');
     print.disabled = !qr.dataset.url;
     el('printWholeExercise').disabled = !qr.dataset.url;
+    el('printConfiguredJoinQr').disabled = !qr.dataset.url;
+    el('printConfiguredWholeExercise').disabled = !qr.dataset.url || !exercise.patients.length;
   }
 
-  el('showExerciseQr').addEventListener('click', () => {
+  function showParticipantQr() {
     if (!exercise?.join_code) return;
     el('exerciseJoin').showModal();
-  });
+  }
+  el('showExerciseQr').addEventListener('click', showParticipantQr);
+  el('showConfiguredExerciseQr').addEventListener('click', showParticipantQr);
   el('closeExerciseQr').addEventListener('click', () => el('exerciseJoin').close());
   el('exerciseJoin').addEventListener('close', () => {
     el('joinLink').hidden = true;
@@ -413,16 +467,15 @@
     drawQr(qr, url, 'QR-Code zum Übungsbeitritt');
     const instruction = document.createElement('p');
     instruction.textContent = 'Scanne diesen QR-Code beim Briefing. Öffne die Stations-QRs während der Übung im selben Browser.';
-    const validity = document.createElement('p');
-    validity.className = 'print-validity';
-    validity.textContent = printValidity(exercise.expires_at);
-    sheet.append(heading, title, qr, instruction, validity);
+    sheet.append(heading, title, qr, instruction);
     const pages = includePatients ? [sheet, ...buildStationSheets(exercise.patients, 1)] : [sheet];
     printExercise(pages);
   }
 
   el('printJoinQr').addEventListener('click', () => printBriefing(false));
   el('printWholeExercise').addEventListener('click', () => printBriefing(true));
+  el('printConfiguredJoinQr').addEventListener('click', () => printBriefing(false));
+  el('printConfiguredWholeExercise').addEventListener('click', () => printBriefing(true));
 
   function drawQr(container, url, title) {
     if (container.dataset.url === url) return;
@@ -541,7 +594,7 @@
       const position = bus[2];
       return {
         label: position + (position === '01' ? ' Busfahrer' : ' Fahrgast'),
-        place: busLocations[Number(position) - 1]
+        place: api.busLocation(patient.id)
       };
     }
     return { label: name };
@@ -763,7 +816,6 @@
         el('choose').value = patient.id;
         if (changed) el('choose').dispatchEvent(new Event('change'));
         setPatientDetailOpen(true);
-        if (!desktopPatientView.matches) el('patientDetailTitle').focus();
       });
       row.append(button);
       list.append(row);
@@ -798,7 +850,7 @@
         status.textContent = api.labels[patient.status] + ' · ' + api.clock(patient.elapsed);
         forecast.textContent = forecastLabel(patient);
         forecast.hidden = !forecast.textContent;
-        firstTriage.textContent = firstTriageLabel(patient);
+        firstTriage.textContent = overviewEventLabel(patient);
         firstTriage.hidden = !firstTriage.textContent;
       }
       const groupCount = section.firstElementChild.lastElementChild;
@@ -821,9 +873,11 @@
   function renderPatient() {
     const patient = selectedPatient();
     const detailPanel = el('patientDetail');
-    detailPanel.hidden = !patient;
     renderActions(patient);
-    if (!patient) return;
+    if (!patient) {
+      setPatientDetailOpen(false);
+      return;
+    }
     if (detailPanel.dataset.patientId !== patient.id) {
       clearPatientFeedback();
       detailPanel.dataset.patientId = patient.id;
@@ -868,29 +922,37 @@
     el('patientTriageTime').textContent = firstTriageLabel(patient);
   }
 
-  const desktopPatientView = window.matchMedia('(min-width: 900px)');
+  let patientListPosition = null;
 
   function setPatientDetailOpen(open) {
-    el('patientWorkspace').dataset.detailOpen = String(open);
+    const detail = el('patientDetail');
+    if (open && !detail.open) {
+      patientListPosition = { exerciseId: exercise?.id, x: window.scrollX, y: window.scrollY };
+      detail.showModal();
+      detail.scrollTop = 0;
+      el('patientDetailTitle').focus({ preventScroll: true });
+    } else if (!open && detail.open) {
+      detail.close();
+    }
   }
 
   function focusPatientRow(patientId) {
     const row = el('patientOverview').querySelector('[data-patient="' + CSS.escape(patientId) + '"] button');
-    (row ?? el('patientOverviewTitle')).focus();
+    (row ?? el('patientOverviewTitle')).focus({ preventScroll: true });
   }
 
   function clearPatientFeedback() {
     for (const id of ['patientFeedback', 'patientLinkFeedback']) el(id).textContent = '';
   }
 
-  el('backToPatients').addEventListener('click', () => {
-    setPatientDetailOpen(false);
+  el('backToPatients').addEventListener('click', () => setPatientDetailOpen(false));
+  el('patientDetail').addEventListener('close', () => {
+    if (el('patientDetail').open) return;
+    const position = patientListPosition;
+    patientListPosition = null;
+    if (position?.exerciseId !== exercise?.id || el('exerciseView').hidden) return;
     focusPatientRow(el('choose').value);
-  });
-
-  desktopPatientView.addEventListener('change', ({ matches }) => {
-    if (matches) return;
-    setPatientDetailOpen(el('patientDetail').contains(document.activeElement));
+    window.scrollTo(position.x, position.y);
   });
 
   function isExerciseAction(action) {
@@ -1109,9 +1171,9 @@
 
     const controls = document.createElement('div');
     controls.className = 'management-actions';
-    const entries = kind === 'active' ? [['open', 'Öffnen'], ['share', 'Teilen'], ['deactivate', 'Übung deaktivieren']]
-      : kind === 'inactive' ? [['report', 'Bericht ansehen'], ['reactivate', 'Reaktivieren'], ['share', 'Teilen'], ['delete', 'Übung löschen']]
-        : [['template', 'Vorlage auswählen']];
+    const entries = kind === 'active' ? [['open', 'Öffnen'], ['share', 'Freigabe'], ['deactivate', 'Übung deaktivieren']]
+      : kind === 'inactive' ? [['report', 'Bericht ansehen'], ['reactivate', 'Reaktivieren'], ['share', 'Freigabe'], ['delete', 'Übung löschen']]
+        : [['template', 'Durchlauf starten']];
     for (const [action, label] of entries) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -1195,6 +1257,7 @@
         ['Patientenuhr', Number.isFinite(patient.elapsed) ? api.clock(patient.elapsed) : '–'],
         ['Erstkontakt', eventTime(patient, 'first_contact')],
         ['Erste Sichtung', eventTime(patient, 'first_triage')],
+        ['Sichtung erfasst durch', firstTriageSource(patient)],
         ['Erstversorgung', eventTime(patient, 'first_care')]
       ];
       for (const [, text] of fields) {
@@ -1281,11 +1344,13 @@
     const report = archiveReportView?.report;
     if (!report) return;
     const headings = ['Übung', 'Übungsstatus', 'Angelegt', 'Beendet', 'Eintreffen', 'Patient', 'Sichtungskategorie',
-      'Verlaufsstatus', 'Patientenuhr (s)', 'Erste Sichtung nach Eintreffen (s)', 'Erstkontakt', 'Erste Sichtung', 'Erstversorgung', 'Erstkontakt nach Eintreffen (s)', 'Erstversorgung nach Eintreffen (s)'];
+      'Verlaufsstatus', 'Patientenuhr (s)', 'Erste Sichtung nach Eintreffen (s)', 'Erstkontakt', 'Erste Sichtung', 'Sichtung erfasst durch', 'Erstversorgung', 'Erstkontakt nach Eintreffen (s)', 'Erstversorgung nach Eintreffen (s)'];
     const exerciseInfo = [report.title, report.active ? 'Aktiv' : 'Inaktiv', archiveTimestamp(report.created_at),
       archiveTimestamp(report.ended_at), archiveTimestamp(report.arrived_at)];
     const rows = report.patients.map((patient) => [...exerciseInfo, patient.name, categoryLabels[patient.category],
-      api.labels[patient.status], patient.elapsed, patient.first_triage_seconds, archiveTimestamp(patient.first_contact_at), archiveTimestamp(patient.first_triage_at), archiveTimestamp(patient.first_care_at), patient.first_contact_seconds, patient.first_care_seconds]);
+      api.labels[patient.status], patient.elapsed, patient.first_triage_seconds, archiveTimestamp(patient.first_contact_at),
+      archiveTimestamp(patient.first_triage_at), firstTriageSource(patient), archiveTimestamp(patient.first_care_at),
+      patient.first_contact_seconds, patient.first_care_seconds]);
     if (!rows.length) rows.push([...exerciseInfo, ...Array(headings.length - exerciseInfo.length).fill('')]);
     const csv = [headings, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n') + '\r\n';
     const filename = report.title.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/gi, '-')
@@ -1304,7 +1369,7 @@
     const groups = el('managementGroups');
     status.textContent = 'Übersicht wird geladen …';
     status.hidden = false;
-    groups.hidden = true;
+    groups.setAttribute('aria-busy', 'true');
     try {
       const { active, inactive, templates } = await rpc({ p_action: 'list_overview' });
       for (const [id, kind, items] of [['activeExercises', 'active', active], ['inactiveExercises', 'inactive', inactive],
@@ -1325,6 +1390,8 @@
     } catch (error) {
       status.textContent = 'Übersicht konnte nicht geladen werden.';
       throw error;
+    } finally {
+      groups.removeAttribute('aria-busy');
     }
   }
 
@@ -1359,11 +1426,10 @@
       return;
     }
     if (action === 'template') {
-      const select = el('exerciseTemplate');
-      select.value = item.id;
-      select.dispatchEvent(new Event('change'));
-      el('templateSettings').open = true;
-      el('templateRunTitle').focus();
+      void run(async () => {
+        if (!await confirmCarChanges()) return;
+        openCreatedExercise(await rpc({ p_action: 'start_template', p_session: item.id, p_title: item.title }));
+      }, 'managementFeedback');
       return;
     }
     if (action === 'deactivate') {
@@ -1462,7 +1528,7 @@
     el('shareExerciseForm').reset();
     el('exerciseShares').replaceChildren();
     el('noExerciseShares').hidden = true;
-    el('shareExerciseTitle').textContent = 'Übung teilen · ' + item.title;
+    el('shareExerciseTitle').textContent = 'Für Ausbilder freigeben · ' + item.title;
     el('shareStatus').textContent = 'Freigaben werden geladen …';
     el('shareExerciseDialog').showModal();
     shareRequest(async () => {
@@ -1472,6 +1538,7 @@
   }
 
   el('shareCurrentExercise').addEventListener('click', () => showExerciseShare(exercise));
+  el('shareConfiguredExercise').addEventListener('click', () => showExerciseShare(exercise));
   el('closeShareExercise').addEventListener('click', () => el('shareExerciseDialog').close());
   el('shareExerciseDialog').addEventListener('close', () => {
     sharingExercise = null;
@@ -1842,7 +1909,7 @@
   });
   el('create').addEventListener('submit', (event) => {
     event.preventDefault();
-    const action = event.submitter?.value === 'create' ? 'create' : 'create_empty';
+    const action = el('createEmptyExercise').value === 'create' ? 'create' : 'create_empty';
     void run(async () => {
       if (!await confirmCarChanges()) return;
       const created = await rpc({ p_action: action, p_title: el('exerciseTitle').value });

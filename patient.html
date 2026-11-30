@@ -1,9 +1,11 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
-<title>TraumaSim · Patientenansicht</title><script src="theme.js"></script><link rel="stylesheet" href="style.css?v=care-timing"></head><body><main id="content">
+<title>TraumaSim · Patientenansicht</title><script src="theme.js"></script><link rel="stylesheet" href="style.css?v=exercise-workflow-2"></head><body><main id="content">
 <div class="panel page-banner"><div class="banner-topline">
   <span class="banner-label muted">TRAUMASIM · PATIENTENSIMULATION</span>
   <button type="button" class="theme-toggle" data-theme-toggle hidden></button>
-</div><h1 id="caseTitle">Übungslage</h1><h2 id="patientTitle" class="patient-station-title"></h2><p id="patientIdentityDetails" class="patient-identity-details muted small" hidden></p><p id="intro"></p><p id="syncStatus" role="status">Verbindung zur Übung wird geprüft …</p>
+</div><h1 id="caseTitle">Übungslage</h1><h2 id="patientTitle" class="patient-station-title"></h2><p id="patientIdentityDetails" class="patient-identity-details muted small" hidden></p><p id="patientPlace" class="muted small" hidden></p><p id="intro"></p>
+<div id="storyPanel" hidden><details open><summary>Patientenaussage</summary><blockquote id="story" class="story-text"></blockquote><p id="patientQuestions" hidden><strong>Auf Nachfrage:</strong> <span id="questions"></span></p></details></div>
+<p id="syncStatus" role="status">Verbindung zur Übung wird geprüft …</p>
 <p id="previewBanner" class="muted" hidden>Schüler-Vorschau · Der Verlauf wird hier nur angezeigt.</p>
 <p id="connectionNotice" class="warning" role="status" hidden></p>
 <button id="retryConnection" type="button" hidden>Erneut verbinden</button>
@@ -60,7 +62,6 @@
 <div class="monitor-value resp"><span>AF <small>/min</small></span><strong id="rr"></strong></div>
 </div></div>
 <div class="monitor-footer"><div class="monitor-bp"><span>NIBP · mmHg</span><strong id="bp"></strong><div class="muted small" id="bpTime" hidden></div><div class="muted small" id="bpPrevious" hidden></div><div class="muted small" id="bpNext" hidden></div></div><div class="monitor-gcs"><span>GCS</span><strong id="gcs"></strong><small>/15</small></div></div></div><p class="muted small">Die Kurven sind schematisch animiert und nicht aus echten EKG- oder Sensordaten abgeleitet.</p></div>
-<div id="storyPanel" class="panel" hidden><details open><summary>🗣 Patientenstory – Was ist passiert?</summary><blockquote id="story" class="story-text"></blockquote><p id="patientQuestions" hidden><strong>Auf Nachfrage:</strong> <span id="questions"></span></p></details></div>
 <section id="patientPrimarySurvey" class="panel primary-survey" aria-labelledby="patientSurveyTitle" hidden>
   <h2 id="patientSurveyTitle">xABCDE · Übungsbefund</h2>
   <dl data-survey-findings></dl>
@@ -70,4 +71,4 @@
 <div id="clockPanel" class="panel" hidden><div class="muted small">Gemeinsame Patientenzeit: <span id="elapsed">00:00</span></div></div>
 <p class="muted small">Nur für Ausbildung. Simulierte Werte und Kategorien sind keine klinische Prognose und keine validierte Umsetzung des Hamburger mSTaRT-Verfahrens.</p>
 <p id="patientIdentitySource" class="patient-name-source muted small" hidden></p>
-</main><script src="patients.js?v=patient-identity"></script><script src="supabase-config.js"></script><script src="sync.js?v=care-timing"></script><script src="student.js?v=care-timing"></script></body></html>
+</main><script src="patients.js?v=patient-identity"></script><script src="supabase-config.js"></script><script src="sync.js?v=exercise-workflow-2"></script><script src="student.js?v=exercise-workflow-2"></script></body></html>

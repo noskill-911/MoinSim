@@ -2,6 +2,13 @@
   'use strict';
 
   const { url, publishableKey } = window.TRAUMASIM_SUPABASE;
+  const busLocations = [
+    'Neben der Fahrertür', 'Vorn am Querplatz, am Boden', 'Im Mittelgang',
+    'Seitlich in der hinteren Sitzreihe', 'Neben der mittleren Tür',
+    'Zweite Sitzreihe, neben dem Sitz', 'An der Mitteltür, am Boden',
+    'Im Türbereich, nahe dem Haltegriff', 'Hinten links am Fensterplatz',
+    'An der Hintertür, zwischen Sitzreihe und Tür'
+  ];
   const surveyFields = {
     X: 'Kritische äußere Blutung', A: 'Atemweg und HWS', B: 'Atmung',
     C: 'Kreislauf', D: 'Neurologie', E: 'Weitere Befunde und Umgebung'
@@ -93,6 +100,10 @@
     activateTrainer: (code, password) => request('/functions/v1/trainer-enrollment', { code, password }),
     refresh: (refresh_token) => request('/auth/v1/token?grant_type=refresh_token', { refresh_token }),
     signOut: (token) => request('/auth/v1/logout?scope=local', {}, token),
+    busLocation: (id) => {
+      const match = /^bus-(?:5|10)-([0-9]{2})$/.exec(id);
+      return match ? busLocations[Number(match[1]) - 1] : undefined;
+    },
     identityDetails: (identity) => identity ? [identity.name, identity.age + ' Jahre', identity.gender].join(' · ') : '',
     identitySource: (identity) => identity
       ? ['Namensbezug', identity.name_source, identity.name_locality, identity.name_background].filter(Boolean).join(' · ')
