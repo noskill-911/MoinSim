@@ -427,7 +427,7 @@ button:disabled { opacity: .55; cursor: default; }
 @media (min-width: 900px) {
   .patient-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 1rem; }
   .patient-back { display: none; }
-  .patient-workspace .patient-groups { max-block-size: min(65vh, 46rem); overflow: auto; padding: 0 .28rem; }
+  .patient-workspace .patient-groups { padding: 0 .28rem; }
 }
 @media (width < 900px) {
   .patient-workspace[data-detail-open="false"] > .patient-detail,
