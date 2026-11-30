@@ -544,7 +544,7 @@
         exercise, trainerUrl, printedAt: new Date(),
         helpers: {
           drawQr, patientName, stationKind, stationGroup, stationGroupName, stationLabel, printPatientDescription,
-          fixedCategory, categoryForVitals, categoryLabels, printAccess, clock: api.clock, statusLabels: api.labels
+          fixedCategory, categoryForVitals, categoryLabels, printAccess, clock: api.clock
         }
       }));
       pages.push(...buildStationSheets(exercise.patients, 1));

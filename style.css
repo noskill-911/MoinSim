@@ -698,12 +698,14 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
   .instructor-patients caption { text-align: left; font-weight: 700; font-size: 12pt; margin: 2.5mm 0 1.5mm; }
   .instructor-patients thead { display: table-header-group; }
   .instructor-patients tr { break-inside: avoid; }
-  .instructor-patients :is(th,td) { text-align: left; vertical-align: top; border: .22mm solid #888; padding: 1.8mm; overflow-wrap: anywhere; }
+  .instructor-patients :is(th,td) { text-align: left; vertical-align: top; border: .2mm solid #aaa; padding: 1.4mm 1.6mm; overflow-wrap: anywhere; }
   .instructor-patients thead th { color: #111; background: #e7ecef; }
-  .instructor-patients thead th:nth-child(1) { width: 22%; }
-  .instructor-patients thead th:nth-child(2) { width: 19%; }
-  .instructor-patients thead th:nth-child(3) { width: 22%; }
-  .instructor-patients thead th:nth-child(4) { width: 37%; }
+  .instructor-patients thead th:nth-child(1) { width: 19%; }
+  .instructor-patients thead th:nth-child(2) { width: 18%; }
+  .instructor-patients thead th:nth-child(3) { width: 16%; }
+  .instructor-patients thead th:nth-child(4) { width: 47%; }
+  .instructor-patients tbody p { margin: 0 0 .9mm; }
+  .instructor-condition { font-weight: 650; }
   .print-sk { white-space: nowrap; }
   .instructor-patient-name span { display: block; font-weight: 400; }
   .instructor-patients td p:last-child { margin-bottom: 0; }

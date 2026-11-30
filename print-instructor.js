@@ -84,6 +84,39 @@
     return [composition, setting ? shortText(setting, 420) : ''].filter(Boolean).join(' ');
   }
 
+  // Omit the standard vehicle-location sentences only from generated station stories.
+  const vehicleLocationSentences = new Set([
+    'Die Person sitzt auf dem Fahrerplatz.', 'Die Person sitzt auf dem Beifahrerplatz.',
+    'Die Person sitzt hinten links.', 'Die Person sitzt hinten in der Mitte.', 'Die Person sitzt hinten rechts.',
+    'Die Person ist frei zugänglich.', 'Der Ausstieg ist versperrt.', 'Die Person ist eingeschlossen.',
+    'Die Person ist im Bereich von Tür und B-Säule eingeklemmt.',
+    'Die Person ist im Bereich von Tür und Kabinenrahmen eingeklemmt.',
+    'Ein Bein ist im deformierten Fußraum eingeklemmt.',
+    'Die Person ist zwischen Sitz und Armaturenbrett eingeklemmt.',
+    'Die Person ist im Bereich der hinteren Sitzreihe am verformten Vordersitz eingeklemmt.',
+    'Die Person ist im Bereich von Dach und Sitz eingeklemmt.'
+  ]);
+
+  function initialComplaint(patient, description, kind, access) {
+    const story = description.story || description.description;
+    if (!story || !['car', 'truck'].includes(kind) || access.label === 'Nicht angegeben'
+        || patient.station_stories?.before?.story !== story) return story;
+    const sentences = story.split(/(?<=\.)\s+/);
+    while (vehicleLocationSentences.has(sentences[0])) sentences.shift();
+    return sentences.join(' ');
+  }
+
+  function instructorHint(model, description) {
+    const hint = model.secret || description.additional;
+    if (!model.car_profile || !model.story || !hint?.endsWith('. ' + model.story)) return hint;
+    const prefix = hint.slice(0, -model.story.length - 1);
+    const vehicle = /^(?:Pkw|Lkw) \d+ · ([^·]+) · (.+\.)$/.exec(prefix);
+    const object = /^Einklemmung \d+ · (.+\.)$/.exec(prefix);
+    if ((vehicle && model.intro?.endsWith('Sitzplatz ' + vehicle[1] + ', ' + vehicle[2]))
+        || (object && model.intro?.endsWith(object[1]))) return model.story;
+    return hint;
+  }
+
   function appendPatientRow(body, patient, helpers) {
     const model = patient.model ?? {};
     const station = helpers.stationLabel(patient);
@@ -109,15 +142,13 @@
     const description = helpers.printPatientDescription(patient);
     const notes = element('td', null, 'instructor-patient-notes');
     const elapsed = Number.isFinite(patient.elapsed) ? Math.max(0, patient.elapsed) : 0;
-    notes.append(element('p', (helpers.statusLabels[patient.status] ?? patient.status ?? '–')
-      + ' · Patientenuhr ' + helpers.clock(elapsed)));
     const condition = progression && elapsed >= progression.at_seconds
       ? patient.station_stories?.after?.condition : patient.station_stories?.before?.condition;
-    if (condition) notes.append(element('p', shortText(condition, 140)));
-    const complaint = description.story || description.description;
-    if (complaint) notes.append(element('p', 'Zu Beginn · ' + shortText(complaint)));
-    const hint = model.secret || description.additional;
-    if (hint) notes.append(element('p', 'Hinweis · ' + shortText(hint)));
+    if (condition) notes.append(element('p', shortText(condition, 140), 'instructor-condition'));
+    const complaint = initialComplaint(patient, description, helpers.stationKind(patient), access);
+    if (complaint && complaint !== condition) notes.append(element('p', 'Zu Beginn · ' + shortText(complaint)));
+    const hint = instructorHint(model, description);
+    if (hint && hint !== complaint && hint !== condition) notes.append(element('p', 'Hinweis · ' + shortText(hint)));
     row.append(notes);
     body.append(row);
   }
@@ -146,8 +177,7 @@
     const reference = element('p', null, 'instructor-sheet-reference');
     const stamp = new Date(exercise.server_time ?? printedAt);
     const stampText = Number.isFinite(stamp.getTime()) ? dateFormat.format(stamp) + ' Uhr (Berlin)' : 'unbekannt';
-    reference.textContent = 'Stand ' + stampText + '. Zeitangaben und geplante Wechsel beziehen sich auf die jeweilige '
-      + 'Patientenuhr ab Patientenstart. SK I = Rot, SK II = Gelb, SK III = Grün, SK B = Betroffene.';
+    reference.textContent = 'Stand ' + stampText + '. Wechselzeiten gelten ab dem ersten Patientenaufruf. SK I = Rot, SK II = Gelb, SK III = Grün, SK B = Betroffene.';
     sheet.append(header, element('p', buildSituation(exercise, helpers), 'instructor-sheet-situation'), reference);
 
     const table = element('table', null, 'instructor-patients');
