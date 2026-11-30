@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>TraumaSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=live-sk-counts">
+  <link rel="stylesheet" href="style.css?v=arrival-care-confirm">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -69,6 +69,10 @@
               </button>
             </h2>
             <button id="startArrival" type="button" data-action="start_arrival" disabled>Eintreffen erfassen</button>
+            <div id="arrivalTimer" class="arrival-timer" hidden>
+              <span class="muted small">Seit Eintreffen</span>
+              <strong id="arrivalClock" role="timer" aria-label="Zeit seit Eintreffen">00:00</strong>
+            </div>
           </div>
           <div id="activeExerciseBody" hidden>
             <label class="exercise-switch" for="exercise">Übung wechseln
@@ -79,9 +83,6 @@
                 <div class="exercise-control-groups" role="group" aria-label="Übungssteuerung">
                   <section class="exercise-control-group" aria-labelledby="arrivalControlsTitle">
                     <h3 id="arrivalControlsTitle">Zeitmessung</h3>
-                    <div class="arrival-timer">
-                      <p><span class="muted small">Seit Eintreffen</span> <span id="arrivalClock">–</span></p>
-                    </div>
                     <button id="clearArrival" class="action-danger" type="button" data-action="clear_arrival" disabled>Zeitmessung zurücksetzen</button>
                   </section>
                   <section class="exercise-control-group" aria-labelledby="accessControlsTitle">
@@ -573,6 +574,6 @@
 <script src="scenario-validation.js?v=triage"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=print-access-sk"></script>
-<script src="trainer.js?v=live-sk-counts"></script>
+<script src="trainer.js?v=arrival-care-confirm"></script>
 </body>
 </html>

@@ -534,7 +534,6 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
 .exercise-control-group { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; min-width: 0; }
 .exercise-control-group h3 { margin: 0 0 .1rem; font-size: .9rem; }
 .exercise-control-group button { max-width: 100%; margin: 0; text-align: left; }
-.exercise-control-group .arrival-timer { min-height: 2.75rem; }
 .exercise-progress { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .55rem 0 .25rem; padding: .4rem .65rem; border-radius: .4rem; background: var(--surface-soft); }
 .exercise-progress span { display: flex; gap: .4rem; align-items: baseline; }
 .live-sk-summary { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .6rem; }
@@ -542,13 +541,12 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
 .exercise-progress strong { font-variant-numeric: tabular-nums; }
 #live .live-list-title { margin: .55rem 0 .1rem; font-size: 1rem; }
 .configuration-name > p:not(.trainer-feedback) { margin: .3rem 0 .6rem; }
-.arrival-timer { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .65rem; }
+.arrival-timer { display: flex; flex-wrap: wrap; min-height: 2.75rem; align-items: baseline; align-content: center; gap: .25rem .5rem; }
 #exerciseJoin .exercise-qr { width: min(100%, 11rem); margin: .5rem auto .75rem; }
 #exerciseJoin .exercise-qr.is-enlarged { width: min(100%, 23rem); }
 #exerciseJoin .exercise-tool-actions { justify-content: center; }
 .exercise-tool-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .exercise-tool-actions :is(button, a.action) { margin: 0; }
-.arrival-timer p { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .4rem; margin: 0; }
 #arrivalClock { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 #exerciseJoin #joinLink, .exercise-briefing { margin-top: .7rem; }
 .exercise-briefing summary { font-size: .85rem; }
@@ -557,8 +555,7 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
 #confirmExerciseAction::backdrop { background: rgb(13 35 56 / 65%); }
 @media (max-width: 510px) {
   .arrival-timer { gap: .25rem .4rem; }
-  .arrival-timer p { gap: .25rem; }
-  .arrival-timer p .small { font-size: .8rem; }
+  .arrival-timer .small { font-size: .8rem; }
   #startArrival { padding-inline: .48rem; }
 }
 @media (min-width: 620px) {

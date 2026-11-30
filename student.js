@@ -54,6 +54,8 @@
   let choice = null;
   let choiceKey = null;
   let changingChoice = false;
+  const careDialog = el('careConfirmation');
+  let careRevision;
   let careBusy = false;
   let careError = "";
   let triagePending = null;
@@ -177,6 +179,7 @@
     snapshot = data;
     if (data.triage_mode !== 'choose' || !data.triage_selectable) changingChoice = false;
     if (choiceKey !== nextKey || previousRevision !== data.revision) {
+      if (careDialog.open) careDialog.close();
       careError = "";
       triagePending = null;
       triagePendingSource = null;
@@ -289,6 +292,7 @@
     renderTriage();
     scheduleAutomaticTriageMark();
     const careVisible = !preview && Boolean(snapshot?.first_care_at || (snapshot?.primary_survey && snapshot?.triage && !changingChoice && (snapshot.triage_mode !== 'choose' || (choice && Date.now() >= choice.revealAt))));
+    if (careDialog.open && (!careVisible || snapshot.first_care_at || connectionInterrupted)) careDialog.close();
     el('carePanel').hidden = !careVisible;
     el('markCare').hidden = Boolean(snapshot?.first_care_at);
     el('markCare').disabled = careBusy || connectionInterrupted;
@@ -414,9 +418,18 @@
     }
   }
 
-  el('markCare').addEventListener('click', async () => {
-    if (!snapshot || preview || careBusy || el('carePanel').hidden || snapshot.first_care_at) return;
-    const revision = snapshot.revision;
+  el('markCare').addEventListener('click', () => {
+    if (!snapshot || preview || careBusy || connectionInterrupted || el('carePanel').hidden || snapshot.first_care_at || careDialog.open) return;
+    careRevision = snapshot.revision;
+    careDialog.showModal();
+  });
+  el('cancelCare').addEventListener('click', () => careDialog.close());
+  el('confirmCare').addEventListener('click', async () => {
+    if (!careDialog.open) return;
+    careDialog.close();
+    if (!snapshot || snapshot.revision !== careRevision || snapshot.first_care_at || careBusy
+        || connectionInterrupted || el('carePanel').hidden) return;
+    const revision = careRevision;
     careBusy = true;
     careError = '';
     render();

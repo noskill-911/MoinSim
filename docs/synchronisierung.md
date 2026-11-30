@@ -65,7 +65,8 @@
    Am Desktop erscheinen sie neben der Liste. Auf schmalen Geräten führt
    **Zur Patientenliste** zur Auswahl zurück. In allen drei Ausbilderansichten
    ist **Aktive Übung** beim Öffnen eingeklappt. Der Übungsname und **Eintreffen erfassen**
-   sind sofort sichtbar. Ein Klick auf den Namen öffnet Übungsauswahl, Stoppuhr,
+   sind sofort sichtbar. Nach dem Erfassen erscheint anstelle der Schaltfläche die
+   laufende Stoppuhr. Ein Klick auf den Namen öffnet Übungsauswahl,
    Übungs-QR und Ausbilderfreigabe.
    Unter **Übungszustand** schaltet **Übung deaktivieren** nach Bestätigung die Übung
    inaktiv und sperrt ihre QR-Zugänge. In der Übungsübersicht kann sie
@@ -84,6 +85,8 @@
    Sichtung auch im Patientendetail erfassen. **Zeitmessung zurücksetzen**
    entfernt die Eintreffzeit als Referenz. Bereits erfasste Zeitpunkte
    bleiben erhalten und die Patientenverläufe laufen weiter.
+   In der Patientenansicht wird der Zeitpunkt der medizinischen Erstversorgung
+   erfasst, sobald die Teilnehmenden bestätigen, dass zwei Einsatzkräfte sie eingeleitet haben.
    Die **QR-Druckliste (A4)** kann alle Karten, ein Fahrzeug oder eine
    einzelne Station ausgeben. Auf jeder Karte stehen Übungsname und Station.
    Der Gesamtsatz beginnt mit der Ausbilderübersicht. Ihre Tabelle zeigt die

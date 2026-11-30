@@ -264,7 +264,8 @@
         'busFeedback', 'truckFeedback', 'objectFeedback', 'triageSettingsFeedback']) message('', id);
     }
     syncArrivalClock(next, changed);
-    el('startArrival').textContent = next?.arrived_at ? 'Eintreffen erfasst' : 'Eintreffen erfassen';
+    el('startArrival').hidden = Boolean(next?.arrived_at);
+    el('arrivalTimer').hidden = !next?.arrived_at;
     const hasPatients = Boolean(next?.patients.length);
     el('configurationEditor').hidden = !next;
     el('noConfigurationExercise').hidden = Boolean(next);

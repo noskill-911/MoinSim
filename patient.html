@@ -48,9 +48,14 @@
 </section>
 <section class="panel" id="carePanel" aria-labelledby="careHeading" hidden>
 <h2 id="careHeading">Medizinische Erstversorgung</h2>
-<button id="markCare" type="button">Medizinische Erstversorgung eingeleitet</button>
+<button id="markCare" type="button" aria-haspopup="dialog" aria-controls="careConfirmation">Medizinische Erstversorgung eingeleitet</button>
 <p id="careStatus" role="status" hidden></p>
 </section>
+<dialog id="careConfirmation" class="share-dialog" aria-labelledby="careQuestion">
+  <h2 id="careQuestion">Haben zwei Einsatzkräfte die medizinische Erstversorgung eingeleitet?</h2>
+  <button id="cancelCare" type="button" class="action-secondary" autofocus>Abbrechen</button>
+  <button id="confirmCare" type="button">Ja, Erstversorgung erfassen</button>
+</dialog>
 <div class="panel" id="vitalsPanel" hidden><div class="monitor" role="group" aria-label="Simulierter Patientenmonitor"><div class="monitor-head"><span>TraumaSim · Monitoransicht</span><span class="monitor-timer">Seit Patientenkontakt <strong id="monitorElapsed">00:00</strong></span><span>SIMULATION · KEIN MEDIZINGERÄT</span></div>
 <div class="monitor-layout"><div class="monitor-traces">
 <div class="trace"><span class="trace-label ecg">II · EKG</span><time id="ecgClock" class="trace-clock" title="Aktuelle Uhrzeit in Berlin" hidden></time><svg class="trace-svg" viewBox="0 0 600 90" preserveAspectRatio="none" aria-hidden="true"><path class="gridline" d="M0 45H600 M0 15H600 M0 75H600"/><path id="ecgTrace" class="wave ecg-stroke" d="M0 45H600"/></svg></div>
@@ -71,4 +76,4 @@
 <div id="clockPanel" class="panel" hidden><div class="muted small">Gemeinsame Patientenzeit: <span id="elapsed">00:00</span></div></div>
 <p class="muted small">Nur für Ausbildung. Simulierte Werte und Kategorien sind keine klinische Prognose und keine validierte Umsetzung des Hamburger mSTaRT-Verfahrens.</p>
 <p id="patientIdentitySource" class="patient-name-source muted small" hidden></p>
-</main><script src="patients.js?v=patient-identity"></script><script src="supabase-config.js"></script><script src="sync.js?v=exercise-workflow-2"></script><script src="student.js?v=exercise-workflow-2"></script></body></html>
+</main><script src="patients.js?v=patient-identity"></script><script src="supabase-config.js"></script><script src="sync.js?v=exercise-workflow-2"></script><script src="student.js?v=arrival-care-confirm"></script></body></html>
