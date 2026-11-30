@@ -302,14 +302,24 @@ button:disabled { opacity: .55; cursor: default; }
 .workspace-header { display: grid; gap: .55rem; }
 .active-exercise {
   min-width: 0;
-  padding: .9rem 1rem;
+  padding: 0 1rem;
   border: 1px solid var(--active-line);
   border-left: .28rem solid var(--blue);
   border-radius: var(--radius);
   background: var(--active-surface);
 }
-.active-exercise-label { color: var(--navy); font-size: .85rem; font-weight: 750; }
-.active-exercise h2 { margin: .25rem 0; font-size: clamp(1.05rem, 3vw, 1.45rem); }
+.active-exercise > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: .75rem;
+  padding: .65rem 1rem;
+  margin-inline: -1rem;
+  list-style: none;
+}
+.active-exercise[open] { padding-bottom: .9rem; }
+.active-exercise-label { display: block; color: var(--navy); font-size: .85rem; font-weight: 750; }
+.active-exercise h2 { margin: 0; overflow-wrap: anywhere; font-size: clamp(1.05rem, 3vw, 1.45rem); }
 .active-exercise label { margin: 0; color: var(--muted); font-size: .85rem; }
 .active-exercise select { width: 100%; margin: .2rem 0 0; }
 .exercise-switch { display: flex; align-items: center; gap: .4rem; min-width: 0; }
@@ -381,8 +391,6 @@ button:disabled { opacity: .55; cursor: default; }
   .archive-patient-card dt { color: var(--muted); font-size: .82rem; }
   .archive-patient-card dd { margin: 0; overflow-wrap: anywhere; font-weight: 650; font-variant-numeric: tabular-nums; }
 }
-.exercise-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .55rem; margin: .15rem 0 0; }
-.exercise-title-line h2 { margin: 0; }
 #editExerciseTitle { margin: 0; padding: .28rem .5rem; font-size: .85rem; }
 #renameExerciseForm { margin-bottom: .7rem; }
 #renameExerciseTitle { width: 100%; margin: .2rem 0 .4rem; padding: .55rem; font: inherit; }
@@ -544,9 +552,7 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
   #startArrival { padding-inline: .48rem; }
 }
 @media (min-width: 620px) {
-  .active-exercise { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, .6fr); align-items: center; column-gap: .7rem; }
-  .active-exercise-label { grid-column: 1; }
-  .active-exercise .exercise-switch { grid-area: 1 / 2 / 3; }
+  .active-exercise .exercise-switch { max-width: 32rem; }
   #renameExerciseForm, #exerciseNameFeedback { grid-column: 1 / -1; }
 }
 .composition-counts { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0 0 .65rem; }
@@ -568,7 +574,9 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
   padding: .8rem .9rem;
   list-style: none;
 }
+.active-exercise > summary::-webkit-details-marker,
 .booking-card summary::-webkit-details-marker { display: none; }
+.active-exercise > summary::before,
 .booking-card summary::before {
   content: '';
   width: .45rem;
@@ -577,6 +585,7 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
   border-width: 0 2px 2px 0;
   transform: rotate(-45deg);
 }
+.active-exercise[open] > summary::before,
 .booking-card[open] summary::before { transform: rotate(45deg); }
 .station-heading { display: inline-flex; align-items: center; gap: .55rem; vertical-align: middle; max-width: 100%; }
 .station-icon {

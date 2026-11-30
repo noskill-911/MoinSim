@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>TraumaSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=print-access-sk">
+  <link rel="stylesheet" href="style.css?v=fold-active-exercise">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -61,11 +61,10 @@
   <div id="workspace" hidden>
     <section class="panel workspace-panel">
       <div class="workspace-header">
-        <section class="active-exercise" aria-labelledby="activeExerciseLabel activeExerciseTitle">
-          <div id="activeExerciseLabel" class="active-exercise-label">Aktive Übung</div>
-          <div class="exercise-title-line">
-            <h2 id="activeExerciseTitle">Keine Übung ausgewählt</h2>
-          </div>
+        <details class="active-exercise">
+          <summary>
+            <h2><span class="active-exercise-label">Aktive Übung</span> <span id="activeExerciseTitle">Keine Übung ausgewählt</span></h2>
+          </summary>
           <label class="exercise-switch" for="exercise">Übung wechseln
             <select id="exercise"></select>
           </label>
@@ -94,7 +93,7 @@
               <p id="exerciseFeedback" class="trainer-feedback" role="status"></p>
             </div>
           </div>
-        </section>
+        </details>
         <nav class="trainer-views" aria-label="Ausbilderbereiche">
           <button id="showManagement" type="button" aria-controls="managementView" aria-pressed="true">
             <svg class="trainer-view-icon" aria-hidden="true" focusable="false"><use href="station-icons.svg?v=trainer-usability#overview"></use></svg>

@@ -64,7 +64,8 @@
    Ein Klick auf den Patienten öffnet Steuerung, QR-Code und Vorschau.
    Am Desktop erscheinen sie neben der Liste. Auf schmalen Geräten führt
    **Zur Patientenliste** zur Auswahl zurück. In allen drei Ausbilderansichten
-   stehen Eintreffzeit, Übungs-QR und Ausbilderfreigabe oben bei **Aktive Übung**.
+   ist **Aktive Übung** beim Öffnen eingeklappt. Der Übungsname bleibt sichtbar.
+   Ein Klick darauf öffnet Übungsauswahl, Eintreffzeit, Übungs-QR und Ausbilderfreigabe.
    Unter **Übungszustand** schaltet **Übung deaktivieren** nach Bestätigung die Übung
    inaktiv und sperrt ihre QR-Zugänge. In der Übungsübersicht kann sie
    mit denselben QR-Codes wieder aktiviert werden. Laufende Patientenverläufe
