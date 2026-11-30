@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>TraumaSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=arrival-header">
+  <link rel="stylesheet" href="style.css?v=live-sk-counts">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -376,9 +376,13 @@
       <div id="patientWorkspace" class="patient-workspace">
         <section id="live" class="panel" hidden>
           <h2 id="liveTitle"></h2>
-          <div id="exerciseProgress" class="exercise-progress" aria-label="Fortschritt der Übung">
+          <div id="exerciseProgress" class="exercise-progress" role="group" aria-label="Übungsfortschritt und Soll-Sichtungskategorien">
             <span>Erstkontakt <strong id="contactProgress">0 / 0</strong></span>
             <span>Erstversorgung <strong id="careProgress">0 / 0</strong></span>
+            <div id="liveSkSummary" class="live-sk-summary" hidden>
+              <span>Soll-SK</span>
+              <ul id="liveCategories" class="management-categories" aria-label="Soll-Sichtungskategorien aller Patienten"></ul>
+            </div>
           </div>
           <h3 id="patientOverviewTitle" class="live-list-title" tabindex="-1">Patienten</h3>
           <p id="overviewSync" class="overview-sync small" hidden>
@@ -569,6 +573,6 @@
 <script src="scenario-validation.js?v=triage"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=print-access-sk"></script>
-<script src="trainer.js?v=arrival-header"></script>
+<script src="trainer.js?v=live-sk-counts"></script>
 </body>
 </html>

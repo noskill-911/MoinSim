@@ -537,6 +537,8 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
 .exercise-control-group .arrival-timer { min-height: 2.75rem; }
 .exercise-progress { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .55rem 0 .25rem; padding: .4rem .65rem; border-radius: .4rem; background: var(--surface-soft); }
 .exercise-progress span { display: flex; gap: .4rem; align-items: baseline; }
+.live-sk-summary { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .6rem; }
+.live-sk-summary .management-categories { margin: 0; }
 .exercise-progress strong { font-variant-numeric: tabular-nums; }
 #live .live-list-title { margin: .55rem 0 .1rem; font-size: 1rem; }
 .configuration-name > p:not(.trainer-feedback) { margin: .3rem 0 .6rem; }

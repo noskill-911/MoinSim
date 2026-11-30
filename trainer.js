@@ -173,6 +173,29 @@
     return heading + ' · ' + categories.map(shortCategory).join(' → ');
   }
 
+  function modelVitalsAt(patient, seconds) {
+    const progression = patient.model.progression;
+    const at = progression?.at_seconds;
+    // The second curve point marks the chosen transition, as in the live calculation.
+    const curveMinute = progression
+      ? (seconds <= at ? seconds * 5 / at : 5 + (seconds - at) * 20 / (previewDuration - at))
+      : Math.min(seconds / 60, 25);
+    const index = Math.min(4, Math.floor(curveMinute / 5));
+    const [a, b] = patient.model.points.slice(index, index + 2);
+    const v = {};
+    // Match the patient monitor's time-based fluctuations.
+    const phase = patient.model.car_number == null || patient.model.car_patient_number == null ? null : seconds
+      + patient.model.car_number * 13 + patient.model.car_patient_number * 7;
+    const pulseOffset = phase == null ? 0
+      : 1.4 * Math.sin(2 * Math.PI * phase / 31) + 0.6 * Math.sin(2 * Math.PI * phase / 67);
+    const breathsOffset = phase == null ? 0 : 1.15 * Math.sin(2 * Math.PI * phase / 33);
+    for (const key of ['s', 'd', 'h', 'r', 'o', 'g']) {
+      const offset = key === 'h' ? pulseOffset : key === 'r' ? breathsOffset : 0;
+      v[key] = Math.round(a[key] + (b[key] - a[key]) * (curveMinute - a.t) / 5 + offset);
+    }
+    return v;
+  }
+
   function drawPreview() {
     const patient = selectedPatient();
     if (!patient) return;
@@ -203,23 +226,7 @@
       return;
     }
 
-    // The second curve point marks the chosen transition, as in the live calculation.
-    const curveMinute = progression
-      ? (previewTime <= at ? previewTime * 5 / at : 5 + (previewTime - at) * 20 / (previewDuration - at))
-      : Math.min(minute, 25);
-    const index = Math.min(4, Math.floor(curveMinute / 5));
-    const [a, b] = patient.model.points.slice(index, index + 2);
-    const v = {};
-    // Match the patient monitor's time-based fluctuations.
-    const phase = patient.model.car_number == null ? null : previewTime
-      + patient.model.car_number * 13 + patient.model.car_patient_number * 7;
-    const pulseOffset = phase == null ? 0
-      : 1.4 * Math.sin(2 * Math.PI * phase / 31) + 0.6 * Math.sin(2 * Math.PI * phase / 67);
-    const breathsOffset = phase == null ? 0 : 1.15 * Math.sin(2 * Math.PI * phase / 33);
-    for (const key of ['s', 'd', 'h', 'r', 'o', 'g']) {
-      const offset = key === 'h' ? pulseOffset : key === 'r' ? breathsOffset : 0;
-      v[key] = Math.round(a[key] + (b[key] - a[key]) * (curveMinute - a.t) / 5 + offset);
-    }
+    const v = modelVitalsAt(patient, previewTime);
     category ||= categoryForVitals(patient, v);
     el('triage').className = 'triage ' + category;
     el('triage').textContent = categoryLabels[category] + ' (Übungsmodell)';
@@ -384,6 +391,15 @@
       const text = count + ' / ' + patients.length;
       if (el(field).textContent !== text) el(field).textContent = text;
     }
+    const counts = {};
+    for (const patient of patients) {
+      // The trainer receives a current category after first contact. Until then use the starting model.
+      const category = patient.category ?? fixedCategory(patient.model) ?? patient.model.progression?.from
+        ?? categoryForVitals(patient, modelVitalsAt(patient, 0));
+      counts[category] = (counts[category] ?? 0) + 1;
+    }
+    renderCategoryCounts(el('liveCategories'), counts);
+    el('liveSkSummary').hidden = !patients.length;
   }
 
   function firstTriageSource(patient) {
@@ -1136,6 +1152,21 @@
     el('updateTemplateForm').hidden = !templates.length;
   }
 
+  function renderCategoryCounts(categories, counts) {
+    categories.replaceChildren();
+    for (const [key, label] of Object.entries(categoryLabels)) {
+      const total = counts[key] ?? 0;
+      if (total === 0) continue;
+      const category = document.createElement('li');
+      category.className = 'triage ' + key;
+      const value = document.createElement('strong');
+      value.textContent = total;
+      category.append(label + ' ', value);
+      categories.append(category);
+    }
+    categories.hidden = !categories.childElementCount;
+  }
+
   function managementCard(item, kind) {
     const card = document.createElement('li');
     card.className = 'management-card';
@@ -1172,16 +1203,7 @@
     const categories = document.createElement('ul');
     categories.className = 'management-categories';
     categories.setAttribute('aria-label', 'Sichtungskategorien');
-    for (const [key, label] of Object.entries(categoryLabels)) {
-      const total = item.categories[key] ?? 0;
-      if (total === 0) continue;
-      const category = document.createElement('li');
-      category.className = 'triage ' + key;
-      const value = document.createElement('strong');
-      value.textContent = total;
-      category.append(label + ' ', value);
-      categories.append(category);
-    }
+    renderCategoryCounts(categories, item.categories);
 
     const controls = document.createElement('div');
     controls.className = 'management-actions';
@@ -1199,7 +1221,6 @@
       button.addEventListener('click', () => manageExercise(item, action, button));
       controls.append(button);
     }
-    categories.hidden = !categories.childElementCount;
     card.append(counts, categories, controls);
     return card;
   }
