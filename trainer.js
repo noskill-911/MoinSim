@@ -336,7 +336,7 @@
       for (const id of ['secret', 'vitals', 'triage', 'patientStatus', 'expiry', 'patientTriageTime', 'patientDecisionCount', 'patientDecisionTimeline']) el(id).textContent = '';
       delete el('patientTriageTime').dataset.entries;
       delete el('patientDecisionTimeline').dataset.rendered;
-      el('patientDecisionHistory').open = false;
+      el('patientDecisionHistory').hidden = true;
       el('patientLink').value = '';
       el('patientLink').hidden = true;
       el('openPatientLink').removeAttribute('href');
@@ -426,23 +426,26 @@
     const actions = recordedActions(patient);
     const category = currentModelCategory(patient);
     const expected = category === 'affected' ? 'first_support' : category === 'black' ? 'first_finding' : 'first_care';
-    if (!hasPatientEvent(patient, expected)) actions.push(patientActions.find(([key]) => key === expected));
+    const progress = hasPatientEvent(patient, expected) ? patientActions.find(([key]) => key === expected)[1]
+      : !hasPatientEvent(patient, 'first_contact') && patient.status === 'ready' ? 'Erstkontakt ausstehend'
+      : { first_support: 'Betreuung noch offen', first_finding: 'Feststellung noch offen', first_care: 'Erstversorgung noch offen' }[expected];
+    el('patientCareProgress').textContent = progress;
     const entries = [['first_contact', 'Erstkontakt'], ['first_triage', 'Erste Sichtung'], ...actions]
+      .filter(([key]) => hasPatientEvent(patient, key))
       .map(([key, label]) => {
-        if (!hasPatientEvent(patient, key)) return [label, 'Offen'];
         const timing = eventTime(patient, key);
         return [label, key === 'first_triage' ? timing + ' · ' + firstTriageSource(patient) : timing];
       });
     const fingerprint = JSON.stringify(entries);
     if (panel.dataset.entries === fingerprint) return;
     panel.dataset.entries = fingerprint;
+    el('patientNoEvents').hidden = entries.length > 0;
     panel.replaceChildren(...entries.map(([label, value]) => {
       const row = document.createElement('div');
       const term = document.createElement('dt');
       const description = document.createElement('dd');
       term.textContent = label;
       description.textContent = value;
-      if (value === 'Offen') description.className = 'muted';
       row.append(term, description);
       return row;
     }));
@@ -494,9 +497,9 @@
     const fingerprint = JSON.stringify([exercise.id, patient.id, decisions]);
     if (fingerprint === panel.dataset.rendered) return;
     panel.dataset.rendered = fingerprint;
+    el('patientDecisionHistory').hidden = !decisions.length;
     el('patientDecisionCount').textContent = '(' + decisions.length + ')';
-    if (decisions.length) panel.replaceChildren(decisionTable(decisions));
-    else panel.textContent = 'Keine SK-Auswahl von Teilnehmenden dokumentiert.';
+    panel.replaceChildren(...(decisions.length ? [decisionTable(decisions)] : []));
   }
 
   function currentModelCategory(patient) {
@@ -1134,11 +1137,23 @@
       linkField.hidden = true;
       el('openPatientLink').href = link;
     }
-    el('patientStatus').textContent = api.labels[patient.status] + ' · ' + api.clock(patient.elapsed);
+    el('patientStatus').textContent = 'Patientenuhr · ' + api.clock(patient.elapsed) + ' · ' + api.labels[patient.status];
+    el('pausePatient').hidden = patient.status !== 'running';
+    el('resumePatient').hidden = patient.status !== 'paused';
+    el('markTriage').hidden = hasPatientEvent(patient, 'first_triage');
     const category = currentModelCategory(patient);
     const badge = el('patientCurrentCategory');
     badge.className = 'triage ' + category;
     badge.textContent = categoryLabels[category];
+    const lastDecision = patient.triage_decisions?.at(-1);
+    const lastChoice = lastDecision?.selection;
+    const choiceAt = el('patientChoiceAt');
+    choiceAt.hidden = !Number.isFinite(lastDecision?.elapsed);
+    choiceAt.textContent = choiceAt.hidden ? '' : 'bei ' + api.clock(lastDecision.elapsed);
+    const teamCategory = el('patientTeamCategory');
+    el('patientTeamChoice').hidden = !lastChoice && exercise.triage_mode !== 'choose';
+    teamCategory.className = lastChoice ? 'triage ' + lastChoice : 'muted small';
+    teamCategory.textContent = categoryLabels[lastChoice] ?? 'Noch keine Auswahl';
     renderPatientCourse(patient);
     renderPatientEvents(patient);
     updateDecisionHistory(patient);
@@ -1160,7 +1175,7 @@
     }
     selector.disabled = busy || !Number.isInteger(patient.category_version) || !Number.isInteger(patient.revision);
     el('applyPatientCategory').disabled = selector.disabled || selector.value === committed;
-    el('patientCourseMode').textContent = patient.manual_category ? 'Manuell festgelegt' : 'Automatischer Fallverlauf';
+    el('patientCourseMode').textContent = patient.manual_category ? 'manuell' : 'automatisch';
     const values = patient.live_vitals;
     el('patientLiveReadings').hidden = !values;
     if (values) {
@@ -1170,9 +1185,15 @@
       el('patientGcs').textContent = values.g ?? '–';
       el('patientPressure').textContent = values.s != null && values.d != null ? values.s + '/' + values.d : '–';
     }
-    const condition = patient.live_voice?.condition ?? '';
+    const voice = patient.live_voice ?? storyAt(patient, patient.elapsed, values);
+    const condition = voice?.condition ?? '';
     el('patientLiveCondition').textContent = condition;
     el('patientLiveCondition').hidden = !condition;
+    const preset = window.TRAUMA_CASES.find(item => item.id === exercise.case)?.patients.find(item => item.id === patient.id);
+    const statement = voice?.story ?? (currentModelCategory(patient) === 'black' ? 'Die Person gibt keine Antwort.' : patient.model.story ?? preset?.story ?? '');
+    el('patientLiveStatement').textContent = statement;
+    el('patientLiveStatement').hidden = !statement || statement === condition;
+    el('patientFindings').hidden = !statement && !values && !patient.primary_survey;
   }
 
   el('patientTargetCategory').addEventListener('change', () => {
@@ -1199,6 +1220,11 @@
         throw error;
       }
       renderExercise(next);
+      if (selectedPatient()?.id !== patient.id || exercise?.id !== sessionId) return;
+      const editor = el('patientCourseEditor');
+      const returnFocus = editor.contains(document.activeElement);
+      editor.open = false;
+      if (returnFocus && el('patientDetail').open) editor.querySelector('summary').focus({ preventScroll: true });
       message(category === 'automatic' ? 'Automatischer Fallverlauf wieder aktiv.'
         : categoryLabels[category] + ' für die Übung übernommen.', 'patientCourseFeedback');
     }, 'patientCourseFeedback');
@@ -1215,6 +1241,8 @@
         el('patientTargetCategory').value = patient.manual_category ?? 'automatic';
         renderPatientCourse(patient);
       }
+      for (const section of detail.querySelectorAll('details')) section.open = false;
+      clearPatientFeedback();
       detail.showModal();
       detail.scrollTop = 0;
       el('patientDetailTitle').focus({ preventScroll: true });

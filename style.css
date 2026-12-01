@@ -472,13 +472,24 @@ html:has(.patient-detail[open]) { overflow: hidden; }
 .detail-heading .patient-station-title, .detail-heading .patient-identity-details, .detail-heading button { margin: 0; }
 .detail-heading .patient-identity-details { margin-top: .2rem; }
 .detail-section { border-bottom: 1px solid var(--line); }
-.detail-section-heading, .detail-category-line { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; }
-.detail-section-heading { justify-content: space-between; }
-.detail-section-heading h3, .detail-section-heading button { margin: 0; }
-.detail-section-heading h3 { font-size: 1.15rem; }
-.detail-runtime { font-size: .9rem; font-variant-numeric: tabular-nums; }
-.detail-category-line { margin-top: .5rem; }
-.detail-category-line .triage { padding: .18rem .55rem; font-weight: 700; }
+.detail-assessments { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .55rem 1rem; }
+.detail-assessments h3 { margin: 0 0 .35rem; font-size: .9rem; }
+.detail-mode { font-weight: normal; font-size: .85rem; }
+.detail-mode::before { content: "· "; }
+.detail-assessments .triage { display: inline-block; padding: .18rem .55rem; font-weight: 700; }
+.detail-condition, .detail-care { margin: .55rem 0 0; }
+.detail-care { font-weight: 600; }
+.detail-edit { margin-top: .65rem; }
+.detail-edit > summary { width: fit-content; padding: .4rem 0; color: var(--blue); font-weight: 650; cursor: pointer; }
+.detail-clock { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .2rem .75rem; margin-top: .6rem; padding-top: .55rem; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.detail-clock span { font-size: .9rem; color: var(--muted); }
+.detail-clock button { margin: 0; }
+.detail-tool > summary { padding: .65rem 0; font-weight: 600; }
+.detail-tool + .detail-tool { border-top: 1px solid var(--line); }
+#patientTools #resetPatient { margin-top: .65rem; }
+.detail-live #patientFeedback:not(:empty) { margin: .55rem 0 0; }
+#patientFindings h4, #patientRecord h4 { margin: .75rem 0 .35rem; }
+#patientLiveStatement { margin: .2rem 0 .6rem; }
 .detail-course-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: .3rem .5rem; margin-top: .8rem; }
 .detail-course-form label { grid-column: 1 / -1; margin: 0; font-size: .9rem; }
 .detail-course-form select, .detail-course-form button { min-width: 0; min-height: 2.75rem; margin: 0; }
@@ -497,10 +508,8 @@ html:has(.patient-detail[open]) { overflow: hidden; }
 .detail-disclosure { padding-block: 0; }
 .detail-disclosure > summary { padding-block: .8rem; }
 .detail-disclosure[open] { padding-bottom: .95rem; }
-.detail-condition { margin-bottom: 0; }
 .patient-action-buttons { display: flex; flex-wrap: wrap; gap: .35rem; }
 .patient-action-buttons button { margin: 0; }
-.patient-detail > .patient-name-source, #patientFeedback:not(:empty) { margin: .6rem clamp(.8rem, 3vw, 1.5rem); }
 @media (max-width: 440px) {
   .detail-course-form { grid-template-columns: minmax(0, 1fr); }
   .detail-event-list > div { grid-template-columns: minmax(0, 1fr); gap: .1rem; }

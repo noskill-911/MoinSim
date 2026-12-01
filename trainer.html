@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>MoinSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=patient-course">
+  <link rel="stylesheet" href="style.css?v=patient-detail-compact">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -416,28 +416,45 @@
           </header>
           <div id="patientControls" hidden>
             <select id="choose" aria-label="Ausgewählter Patient" hidden></select>
-            <section class="detail-section" aria-labelledby="patientStateTitle">
-              <div class="detail-section-heading">
-                <h3 id="patientStateTitle">Aktueller Zustand</h3>
-                <span id="patientStatus" class="detail-runtime muted"></span>
+            <section class="detail-section detail-live" aria-label="Live-Zustand">
+              <div class="detail-assessments">
+                <div>
+                  <h3>Soll-SK <span id="patientCourseMode" class="detail-mode muted"></span></h3>
+                  <span id="patientCurrentCategory" class="triage"></span>
+                </div>
+                <div id="patientTeamChoice">
+                  <h3>Letzte Trupp-SK <span id="patientChoiceAt" class="detail-mode muted" title="Patientenzeit bei der Auswahl" hidden></span></h3>
+                  <span id="patientTeamCategory"></span>
+                </div>
               </div>
-              <div class="detail-category-line">
-                <span id="patientCurrentCategory" class="triage"></span>
-                <span id="patientCourseMode" class="muted small"></span>
-              </div>
-              <form id="patientCategoryForm" class="detail-course-form">
-                <label for="patientTargetCategory">Soll-SK ändern</label>
-                <select id="patientTargetCategory" name="category">
-                  <option value="automatic">Automatischen Fallverlauf verwenden</option>
-                  <option value="green">SK III · Grün</option>
-                  <option value="yellow">SK II · Gelb</option>
-                  <option value="red">SK I · Rot</option>
-                  <option value="affected">SK B · Betroffene</option>
-                  <option value="black">SK Schwarz</option>
-                </select>
-                <button id="applyPatientCategory" type="submit" disabled>Übernehmen</button>
-              </form>
+              <p id="patientLiveCondition" class="detail-condition" hidden></p>
+              <p id="patientCareProgress" class="detail-care"></p>
+              <details id="patientCourseEditor" class="detail-edit">
+                <summary>Soll-SK ändern</summary>
+                <form id="patientCategoryForm" class="detail-course-form">
+                  <label for="patientTargetCategory">Neue Vorgabe</label>
+                  <select id="patientTargetCategory" name="category">
+                    <option value="automatic">Automatischen Fallverlauf verwenden</option>
+                    <option value="green">SK III · Grün</option>
+                    <option value="yellow">SK II · Gelb</option>
+                    <option value="red">SK I · Rot</option>
+                    <option value="affected">SK B · Betroffene</option>
+                    <option value="black">SK Schwarz</option>
+                  </select>
+                  <button id="applyPatientCategory" type="submit" disabled>Übernehmen</button>
+                </form>
+              </details>
               <p id="patientCourseFeedback" class="trainer-feedback" role="status"></p>
+              <div class="detail-clock">
+                <span id="patientStatus"></span>
+                <button id="pausePatient" class="action-secondary" type="button" data-action="pause" hidden>Pausieren</button>
+                <button id="resumePatient" class="action-secondary" type="button" data-action="resume" hidden>Fortsetzen</button>
+              </div>
+              <p id="patientFeedback" class="trainer-feedback" role="status"></p>
+            </section>
+            <details class="detail-section detail-disclosure" id="patientFindings">
+              <summary>Befunde und Vitalwerte</summary>
+              <blockquote id="patientLiveStatement" class="story-text" hidden></blockquote>
               <div id="patientLiveReadings" hidden>
                 <h4>Aktuelle Modellwerte</h4>
                 <dl class="detail-readings">
@@ -448,73 +465,65 @@
                   <div><dt>GCS</dt><dd><strong id="patientGcs">–</strong> <small>/15</small></dd></div>
                 </dl>
               </div>
-              <p id="patientLiveCondition" class="detail-condition" hidden></p>
-            </section>
-            <section class="detail-section" aria-labelledby="patientDocumentationTitle">
-              <div class="detail-section-heading">
-                <h3 id="patientDocumentationTitle">Kontakt und Maßnahmen</h3>
-                <button id="markTriage" class="action-secondary" type="button" data-action="mark_triage" disabled>Sichtung erfassen</button>
-              </div>
-              <dl id="patientTriageTime" class="detail-event-list"></dl>
-              <details id="patientDecisionHistory" class="decision-history">
-                <summary>Sichtungsentscheidungen <span id="patientDecisionCount"></span></summary>
-                <div id="patientDecisionTimeline"></div>
-              </details>
-            </section>
-            <details class="detail-section detail-disclosure" id="patientRunControls">
-              <summary>Patientenuhr und Zurücksetzen</summary>
-              <div class="patient-action-buttons">
-                <button id="pausePatient" class="action-secondary" type="button" data-action="pause">Patient pausieren</button>
-                <button id="resumePatient" class="action-secondary" type="button" data-action="resume">Patient fortsetzen</button>
-                <button id="resetPatient" class="action-danger" type="button" data-action="reset">Patient zurücksetzen</button>
-              </div>
-              <p class="muted small">Nach dem Zurücksetzen wartet der Patient auf einen neuen Aufruf.</p>
+              <section id="patientPrimarySurvey" class="primary-survey" hidden>
+                <h4>xABCDE · Übungsbefund</h4>
+                <dl data-survey-findings></dl>
+                <div data-survey-risks hidden><h4>Mögliche Verschlechterungen</h4><ul></ul></div>
+                <p class="muted small" data-survey-note hidden></p>
+              </section>
             </details>
-            <p id="patientFeedback" class="trainer-feedback" role="status"></p>
-            <details class="detail-section detail-disclosure" id="patientLinkOptions">
-              <summary>Patientenlink und Stations-QR</summary>
-              <p><a id="previewPatientLink" class="action action-secondary" target="_blank" rel="noopener noreferrer" hidden>Schüler-Vorschau öffnen</a>
-              <a id="openPatientLink" class="action action-secondary" target="_blank" rel="noopener noreferrer">Patientenlink öffnen</a>
-              <button id="copyLink" class="action-secondary" type="button">Patientenlink kopieren</button></p>
-              <p id="patientLinkFeedback" class="trainer-feedback" role="status"></p>
-              <p class="muted small">Der Patientenlink kann beim ersten Öffnen die Patientenuhr starten.</p>
-              <input id="patientLink" aria-label="Patientenlink zum manuellen Kopieren" readonly hidden>
-              <div id="station" hidden>
-                <h3 id="stationTitle">Stations-QR für diesen Patienten</h3>
-                <p id="stationLocation" class="muted small" hidden></p>
-                <div id="stationQr" class="exercise-qr"></div>
-                <button id="printSinglePatient" class="action-secondary" type="button">Patientenkarte drucken (A4)</button>
-                <button id="stationDownload" class="action-secondary" type="button" hidden>QR-Code als SVG speichern</button>
-              </div>
+            <details class="detail-section detail-disclosure" id="patientRecord">
+              <summary>Zeitpunkte und Sichtungsverlauf</summary>
+              <p id="patientNoEvents" class="muted small" hidden>Noch keine Zeitpunkte erfasst.</p>
+              <dl id="patientTriageTime" class="detail-event-list"></dl>
+              <button id="markTriage" class="action-secondary" type="button" data-action="mark_triage" disabled>Sichtung erfassen</button>
+              <section id="patientDecisionHistory" class="decision-history">
+                <h4>SK-Wahl des Trupps <span id="patientDecisionCount"></span></h4>
+                <div id="patientDecisionTimeline"></div>
+              </section>
+            </details>
+            <details class="detail-section detail-disclosure" id="patientTools">
+              <summary>Stations-QR, Vorschau und Zurücksetzen</summary>
+              <details class="detail-tool" id="patientLinkOptions">
+                <summary>Patientenlink und Stations-QR</summary>
+                <p><a id="previewPatientLink" class="action action-secondary" target="_blank" rel="noopener noreferrer" hidden>Schüler-Vorschau öffnen</a>
+                <a id="openPatientLink" class="action action-secondary" target="_blank" rel="noopener noreferrer">Patientenlink öffnen</a>
+                <button id="copyLink" class="action-secondary" type="button">Patientenlink kopieren</button></p>
+                <p id="patientLinkFeedback" class="trainer-feedback" role="status"></p>
+                <p class="muted small">Der Patientenlink kann beim ersten Öffnen die Patientenuhr starten.</p>
+                <input id="patientLink" aria-label="Patientenlink zum manuellen Kopieren" readonly hidden>
+                <div id="station" hidden>
+                  <h3 id="stationTitle">Stations-QR für diesen Patienten</h3>
+                  <p id="stationLocation" class="muted small" hidden></p>
+                  <div id="stationQr" class="exercise-qr"></div>
+                  <button id="printSinglePatient" class="action-secondary" type="button">Patientenkarte drucken (A4)</button>
+                  <button id="stationDownload" class="action-secondary" type="button" hidden>QR-Code als SVG speichern</button>
+                </div>
+              </details>
+              <details id="preview" class="detail-tool" hidden>
+                <summary>Vorschau des automatischen Fallverlaufs</summary>
+                <p id="secret"></p>
+                <label>Übungsverlauf bis 45 Minuten prüfen <input id="seek" type="range" min="0" max="45" value="0" step="1"></label>
+                <div class="clock" id="clock">00:00</div>
+                <button id="play">▶ Vorschau starten</button>
+                <button id="pause" class="action-secondary">⏸ Vorschau pausieren</button>
+                <button id="reset" class="action-secondary">↺ Vorschau zurücksetzen</button>
+                <label>Vorschaugeschwindigkeit <select id="speed">
+                  <option value="1">1×</option><option value="5">5×</option><option value="30">30×</option><option value="60">60×</option>
+                </select></label>
+                <div id="triage" class="triage yellow"></div>
+                <div id="previewStory" hidden>
+                  <h3>Patientenstory</h3>
+                  <p id="previewCondition" hidden></p>
+                  <blockquote id="previewStoryText" class="story-text"></blockquote>
+                  <p id="previewStoryAdditional" class="story-text" hidden></p>
+                </div>
+                <div class="grid" id="vitals"></div>
+              </details>
+              <button id="resetPatient" class="action-danger" type="button" data-action="reset">Patient zurücksetzen</button>
+              <p id="patientIdentitySource" class="patient-name-source muted small" hidden></p>
             </details>
           </div>
-          <details id="patientPrimarySurvey" class="detail-section detail-disclosure primary-survey" hidden>
-            <summary>xABCDE · Übungsbefund</summary>
-            <dl data-survey-findings></dl>
-            <div data-survey-risks hidden><h4>Mögliche Verschlechterungen</h4><ul></ul></div>
-            <p class="muted small" data-survey-note hidden></p>
-          </details>
-          <details id="preview" class="detail-section detail-disclosure" hidden>
-            <summary>Vorschau des automatischen Fallverlaufs</summary>
-            <p id="secret"></p>
-            <label>Übungsverlauf bis 45 Minuten prüfen <input id="seek" type="range" min="0" max="45" value="0" step="1"></label>
-            <div class="clock" id="clock">00:00</div>
-            <button id="play">▶ Vorschau starten</button>
-            <button id="pause" class="action-secondary">⏸ Vorschau pausieren</button>
-            <button id="reset" class="action-secondary">↺ Vorschau zurücksetzen</button>
-            <label>Vorschaugeschwindigkeit <select id="speed">
-              <option value="1">1×</option><option value="5">5×</option><option value="30">30×</option><option value="60">60×</option>
-            </select></label>
-            <div id="triage" class="triage yellow"></div>
-            <div id="previewStory" hidden>
-              <h3>Patientenstory</h3>
-              <p id="previewCondition" hidden></p>
-              <blockquote id="previewStoryText" class="story-text"></blockquote>
-              <p id="previewStoryAdditional" class="story-text" hidden></p>
-            </div>
-            <div class="grid" id="vitals"></div>
-          </details>
-          <p id="patientIdentitySource" class="patient-name-source muted small" hidden></p>
         </dialog>
       </div>
     </div>
@@ -630,6 +639,6 @@
 <script src="scenario-validation.js?v=clinical-values"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=clinical-values"></script>
-<script src="trainer.js?v=patient-course"></script>
+<script src="trainer.js?v=patient-detail-compact"></script>
 </body>
 </html>
