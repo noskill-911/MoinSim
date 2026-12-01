@@ -71,9 +71,16 @@
    Übungsmodell. Über der Liste steht die Uhrzeit des letzten
    erfolgreichen Abrufs. Bei einer Unterbrechung bleiben die zuletzt
    geladenen Daten sichtbar und sind als veraltet gekennzeichnet.
-   Ein Klick auf den Patienten öffnet Steuerung, QR-Code und Vorschau.
-   Am Desktop erscheinen sie neben der Liste. Auf schmalen Geräten führt
-   **Zur Patientenliste** zur Auswahl zurück. In allen drei Ausbilderansichten
+   Ein Klick auf eine Person öffnet ihr Patientendetail. Unter **Aktueller Zustand**
+   stehen die aktuelle Soll-SK und die simulierten Vitalwerte. Über **Soll-SK ändern**
+   wählen Ausbilder eine Kategorie und bestätigen mit **Übernehmen**. Die manuelle
+   Vorgabe gilt für diese Person bis zum nächsten Wechsel oder bis zum Zurücksetzen.
+   **Automatischen Fallverlauf verwenden** übernimmt wieder den für die aktuelle
+   Patientenzeit vorgesehenen Zustand. Die bisherige Sichtungsentscheidung des
+   Trupps bleibt dokumentiert. Die Freigabe von Monitor und xABCDE richtet sich
+   weiterhin nach der bestätigten Erstversorgung. Unter **Kontakt und Maßnahmen**
+   stehen die erfassten Zeitpunkte. Patientenlink, Stations-QR und Verlaufsvorschau
+   lassen sich bei Bedarf aufklappen. In allen drei Ausbilderansichten
    ist **Aktive Übung** beim Öffnen eingeklappt. Der Übungsname und **Eintreffen erfassen**
    sind sofort sichtbar. Nach dem Erfassen erscheint anstelle der Schaltfläche die
    laufende Stoppuhr. Ein Klick auf den Namen öffnet Übungsauswahl,

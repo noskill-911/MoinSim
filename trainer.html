@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>MoinSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=station-layout">
+  <link rel="stylesheet" href="style.css?v=patient-course">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -407,28 +407,71 @@
           <ul id="patientOverview" class="patient-groups" aria-label="Live-Zustand der Patienten"></ul>
         </section>
         <dialog id="patientDetail" class="patient-detail" aria-labelledby="patientDetailTitle">
-          <section id="patientControls" class="panel" hidden>
-            <button id="backToPatients" class="action-secondary patient-back" type="button">Zur Patientenliste</button>
-            <h2 id="patientDetailTitle" class="patient-station-title" tabindex="-1"></h2>
-            <p id="patientIdentityDetails" class="patient-identity-details muted small" hidden></p>
+          <header class="detail-heading">
+            <div>
+              <h2 id="patientDetailTitle" class="patient-station-title" tabindex="-1"></h2>
+              <p id="patientIdentityDetails" class="patient-identity-details muted small" hidden></p>
+            </div>
+            <button id="backToPatients" class="action-secondary" type="button" aria-label="Patientendetail schließen">Schließen</button>
+          </header>
+          <div id="patientControls" hidden>
             <select id="choose" aria-label="Ausgewählter Patient" hidden></select>
-            <p id="patientStatus" aria-live="off"></p>
-            <div class="patient-triage-timing">
-              <p id="patientTriageTime" class="muted small"></p>
-              <button id="markTriage" type="button" data-action="mark_triage" disabled>Sichtung erfassen</button>
-            </div>
-            <details id="patientDecisionHistory" class="decision-history">
-              <summary>Sichtungsentscheidungen <span id="patientDecisionCount"></span></summary>
-              <div id="patientDecisionTimeline"></div>
+            <section class="detail-section" aria-labelledby="patientStateTitle">
+              <div class="detail-section-heading">
+                <h3 id="patientStateTitle">Aktueller Zustand</h3>
+                <span id="patientStatus" class="detail-runtime muted"></span>
+              </div>
+              <div class="detail-category-line">
+                <span id="patientCurrentCategory" class="triage"></span>
+                <span id="patientCourseMode" class="muted small"></span>
+              </div>
+              <form id="patientCategoryForm" class="detail-course-form">
+                <label for="patientTargetCategory">Soll-SK ändern</label>
+                <select id="patientTargetCategory" name="category">
+                  <option value="automatic">Automatischen Fallverlauf verwenden</option>
+                  <option value="green">SK III · Grün</option>
+                  <option value="yellow">SK II · Gelb</option>
+                  <option value="red">SK I · Rot</option>
+                  <option value="affected">SK B · Betroffene</option>
+                  <option value="black">SK Schwarz</option>
+                </select>
+                <button id="applyPatientCategory" type="submit" disabled>Übernehmen</button>
+              </form>
+              <p id="patientCourseFeedback" class="trainer-feedback" role="status"></p>
+              <div id="patientLiveReadings" hidden>
+                <h4>Aktuelle Modellwerte</h4>
+                <dl class="detail-readings">
+                  <div><dt>Puls</dt><dd><strong id="patientPulse">–</strong> <small>/min</small></dd></div>
+                  <div><dt>SpO₂</dt><dd><strong id="patientOxygen">–</strong> <small>%</small></dd></div>
+                  <div><dt>AF</dt><dd><strong id="patientRespiration">–</strong> <small>/min</small></dd></div>
+                  <div><dt>Blutdruck</dt><dd><strong id="patientPressure">–</strong> <small>mmHg</small></dd></div>
+                  <div><dt>GCS</dt><dd><strong id="patientGcs">–</strong> <small>/15</small></dd></div>
+                </dl>
+              </div>
+              <p id="patientLiveCondition" class="detail-condition" hidden></p>
+            </section>
+            <section class="detail-section" aria-labelledby="patientDocumentationTitle">
+              <div class="detail-section-heading">
+                <h3 id="patientDocumentationTitle">Kontakt und Maßnahmen</h3>
+                <button id="markTriage" class="action-secondary" type="button" data-action="mark_triage" disabled>Sichtung erfassen</button>
+              </div>
+              <dl id="patientTriageTime" class="detail-event-list"></dl>
+              <details id="patientDecisionHistory" class="decision-history">
+                <summary>Sichtungsentscheidungen <span id="patientDecisionCount"></span></summary>
+                <div id="patientDecisionTimeline"></div>
+              </details>
+            </section>
+            <details class="detail-section detail-disclosure" id="patientRunControls">
+              <summary>Patientenuhr und Zurücksetzen</summary>
+              <div class="patient-action-buttons">
+                <button id="pausePatient" class="action-secondary" type="button" data-action="pause">Patient pausieren</button>
+                <button id="resumePatient" class="action-secondary" type="button" data-action="resume">Patient fortsetzen</button>
+                <button id="resetPatient" class="action-danger" type="button" data-action="reset">Patient zurücksetzen</button>
+              </div>
+              <p class="muted small">Nach dem Zurücksetzen wartet der Patient auf einen neuen Aufruf.</p>
             </details>
-            <div class="patient-action-buttons">
-              <button id="pausePatient" class="action-secondary" type="button" data-action="pause">Patient pausieren</button>
-              <button id="resumePatient" class="action-secondary" type="button" data-action="resume">Patient fortsetzen</button>
-              <button id="resetPatient" class="action-danger" type="button" data-action="reset">Patient zurücksetzen</button>
-            </div>
             <p id="patientFeedback" class="trainer-feedback" role="status"></p>
-            <p class="muted small">Nach dem Zurücksetzen wartet der Patient auf einen neuen Aufruf oder auf „Patient starten“.</p>
-            <details>
+            <details class="detail-section detail-disclosure" id="patientLinkOptions">
               <summary>Patientenlink und Stations-QR</summary>
               <p><a id="previewPatientLink" class="action action-secondary" target="_blank" rel="noopener noreferrer" hidden>Schüler-Vorschau öffnen</a>
               <a id="openPatientLink" class="action action-secondary" target="_blank" rel="noopener noreferrer">Patientenlink öffnen</a>
@@ -444,9 +487,15 @@
                 <button id="stationDownload" class="action-secondary" type="button" hidden>QR-Code als SVG speichern</button>
               </div>
             </details>
-          </section>
-          <details id="preview" class="panel" hidden>
-            <summary>Verlaufsvorschau</summary>
+          </div>
+          <details id="patientPrimarySurvey" class="detail-section detail-disclosure primary-survey" hidden>
+            <summary>xABCDE · Übungsbefund</summary>
+            <dl data-survey-findings></dl>
+            <div data-survey-risks hidden><h4>Mögliche Verschlechterungen</h4><ul></ul></div>
+            <p class="muted small" data-survey-note hidden></p>
+          </details>
+          <details id="preview" class="detail-section detail-disclosure" hidden>
+            <summary>Vorschau des automatischen Fallverlaufs</summary>
             <p id="secret"></p>
             <label>Übungsverlauf bis 45 Minuten prüfen <input id="seek" type="range" min="0" max="45" value="0" step="1"></label>
             <div class="clock" id="clock">00:00</div>
@@ -464,12 +513,6 @@
               <p id="previewStoryAdditional" class="story-text" hidden></p>
             </div>
             <div class="grid" id="vitals"></div>
-          </details>
-          <details id="patientPrimarySurvey" class="panel primary-survey" hidden>
-            <summary>xABCDE · Übungsbefund</summary>
-            <dl data-survey-findings></dl>
-            <div data-survey-risks hidden><h4>Mögliche Verschlechterungen</h4><ul></ul></div>
-            <p class="muted small" data-survey-note hidden></p>
           </details>
           <p id="patientIdentitySource" class="patient-name-source muted small" hidden></p>
         </dialog>
@@ -587,6 +630,6 @@
 <script src="scenario-validation.js?v=clinical-values"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=clinical-values"></script>
-<script src="trainer.js?v=moinsim-1"></script>
+<script src="trainer.js?v=patient-course"></script>
 </body>
 </html>

@@ -157,6 +157,7 @@
   }
 
   function forecastLabel(patient) {
+    if (patient.manual_category) return 'Manuell festgelegt';
     const shortCategory = (category) => categoryLabels[category].split(' · ')[0];
     const fixed = fixedCategory(patient.model);
     if (fixed) return patient.status === 'ready' ? 'Start · ' + categoryLabels[fixed] : '';
@@ -333,6 +334,7 @@
       el('patientOverview').replaceChildren();
       el('liveTitle').textContent = '';
       for (const id of ['secret', 'vitals', 'triage', 'patientStatus', 'expiry', 'patientTriageTime', 'patientDecisionCount', 'patientDecisionTimeline']) el(id).textContent = '';
+      delete el('patientTriageTime').dataset.entries;
       delete el('patientDecisionTimeline').dataset.rendered;
       el('patientDecisionHistory').open = false;
       el('patientLink').value = '';
@@ -419,13 +421,31 @@
     return recordedActions(patient).map(([key, label]) => label + ' · ' + eventTime(patient, key)).join('\n');
   }
 
-  function firstTriageLabel(patient) {
-    return [
-      'Erstkontakt · ' + eventTime(patient, 'first_contact'),
-      'Erste Sichtung · ' + eventTime(patient, 'first_triage'),
-      ...(patient.first_triage_at ? ['Erfasst durch · ' + firstTriageSource(patient)] : []),
-      actionTimes(patient) || 'Noch keine Maßnahme dokumentiert'
-    ].join('\n');
+  function renderPatientEvents(patient) {
+    const panel = el('patientTriageTime');
+    const actions = recordedActions(patient);
+    const category = currentModelCategory(patient);
+    const expected = category === 'affected' ? 'first_support' : category === 'black' ? 'first_finding' : 'first_care';
+    if (!hasPatientEvent(patient, expected)) actions.push(patientActions.find(([key]) => key === expected));
+    const entries = [['first_contact', 'Erstkontakt'], ['first_triage', 'Erste Sichtung'], ...actions]
+      .map(([key, label]) => {
+        if (!hasPatientEvent(patient, key)) return [label, 'Offen'];
+        const timing = eventTime(patient, key);
+        return [label, key === 'first_triage' ? timing + ' · ' + firstTriageSource(patient) : timing];
+      });
+    const fingerprint = JSON.stringify(entries);
+    if (panel.dataset.entries === fingerprint) return;
+    panel.dataset.entries = fingerprint;
+    panel.replaceChildren(...entries.map(([label, value]) => {
+      const row = document.createElement('div');
+      const term = document.createElement('dt');
+      const description = document.createElement('dd');
+      term.textContent = label;
+      description.textContent = value;
+      if (value === 'Offen') description.className = 'muted';
+      row.append(term, description);
+      return row;
+    }));
   }
 
   function overviewEventLabel(patient) {
@@ -1073,10 +1093,11 @@
       setPatientDetailOpen(false);
       return;
     }
-    if (detailPanel.dataset.patientId !== patient.id) {
+    const patientKey = exercise.id + '/' + patient.id;
+    if (detailPanel.dataset.patientKey !== patientKey) {
       clearPatientFeedback();
-      detailPanel.dataset.patientId = patient.id;
-      el('patientDecisionHistory').open = false;
+      detailPanel.dataset.patientKey = patientKey;
+      for (const section of detailPanel.querySelectorAll('details')) section.open = false;
     }
     const title = el('patientDetailTitle');
     const stationName = patientName(patient.id);
@@ -1113,11 +1134,75 @@
       linkField.hidden = true;
       el('openPatientLink').href = link;
     }
-    el('patientStatus').textContent = [categoryLabels[patient.category], api.labels[patient.status],
-      api.clock(patient.elapsed), stationKind(patient) === 'bus' ? api.busAccessLabel : ''].filter(Boolean).join(' · ');
-    el('patientTriageTime').textContent = firstTriageLabel(patient);
+    el('patientStatus').textContent = api.labels[patient.status] + ' · ' + api.clock(patient.elapsed);
+    const category = currentModelCategory(patient);
+    const badge = el('patientCurrentCategory');
+    badge.className = 'triage ' + category;
+    badge.textContent = categoryLabels[category];
+    renderPatientCourse(patient);
+    renderPatientEvents(patient);
     updateDecisionHistory(patient);
   }
+
+  function renderPatientCourse(patient) {
+    const selector = el('patientTargetCategory');
+    const committed = patient.manual_category ?? 'automatic';
+    const version = [exercise.id, patient.id, patient.revision, patient.category_version].join('/');
+    if (selector.dataset.version !== version) {
+      if (selector.dataset.patientKey === el('patientDetail').dataset.patientKey
+          && selector.value !== selector.dataset.committed && !busy && el('patientDetail').open) {
+        message('Der Verlauf wurde inzwischen geändert. Bitte die neue Auswahl prüfen.', 'patientCourseFeedback');
+      }
+      selector.value = committed;
+      selector.dataset.version = version;
+      selector.dataset.committed = committed;
+      selector.dataset.patientKey = el('patientDetail').dataset.patientKey;
+    }
+    selector.disabled = busy || !Number.isInteger(patient.category_version) || !Number.isInteger(patient.revision);
+    el('applyPatientCategory').disabled = selector.disabled || selector.value === committed;
+    el('patientCourseMode').textContent = patient.manual_category ? 'Manuell festgelegt' : 'Automatischer Fallverlauf';
+    const values = patient.live_vitals;
+    el('patientLiveReadings').hidden = !values;
+    if (values) {
+      el('patientPulse').textContent = values.h ?? '–';
+      el('patientOxygen').textContent = values.o ?? '–';
+      el('patientRespiration').textContent = values.r ?? '–';
+      el('patientGcs').textContent = values.g ?? '–';
+      el('patientPressure').textContent = values.s != null && values.d != null ? values.s + '/' + values.d : '–';
+    }
+    const condition = patient.live_voice?.condition ?? '';
+    el('patientLiveCondition').textContent = condition;
+    el('patientLiveCondition').hidden = !condition;
+  }
+
+  el('patientTargetCategory').addEventListener('change', () => {
+    message('', 'patientCourseFeedback');
+    const patient = selectedPatient();
+    if (patient) renderPatientCourse(patient);
+  });
+
+  el('patientCategoryForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const patient = selectedPatient();
+    if (!patient || busy || el('applyPatientCategory').disabled) return;
+    const sessionId = exercise.id;
+    const category = el('patientTargetCategory').value;
+    const selection = { category, revision: patient.revision, version: patient.category_version };
+    void run(async () => {
+      let next;
+      try {
+        next = await rpc({
+          p_action: 'set_patient_category', p_session: sessionId, p_patient: patient.id, p_title: JSON.stringify(selection)
+        });
+      } catch (error) {
+        if (error.code === '40001') renderExercise(await rpc({ p_action: 'status', p_session: sessionId }));
+        throw error;
+      }
+      renderExercise(next);
+      message(category === 'automatic' ? 'Automatischer Fallverlauf wieder aktiv.'
+        : categoryLabels[category] + ' für die Übung übernommen.', 'patientCourseFeedback');
+    }, 'patientCourseFeedback');
+  });
 
   let patientListPosition = null;
 
@@ -1125,6 +1210,11 @@
     const detail = el('patientDetail');
     if (open && !detail.open) {
       patientListPosition = { exerciseId: exercise?.id, x: window.scrollX, y: window.scrollY };
+      const patient = selectedPatient();
+      if (patient) {
+        el('patientTargetCategory').value = patient.manual_category ?? 'automatic';
+        renderPatientCourse(patient);
+      }
       detail.showModal();
       detail.scrollTop = 0;
       el('patientDetailTitle').focus({ preventScroll: true });
@@ -1139,7 +1229,7 @@
   }
 
   function clearPatientFeedback() {
-    for (const id of ['patientFeedback', 'patientLinkFeedback']) el(id).textContent = '';
+    for (const id of ['patientFeedback', 'patientLinkFeedback', 'patientCourseFeedback']) el(id).textContent = '';
   }
 
   el('backToPatients').addEventListener('click', () => setPatientDetailOpen(false));
