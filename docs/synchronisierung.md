@@ -122,6 +122,16 @@
    Die Ausbildervorschau hat eine eigene Uhr bis Minute 45. Sie verändert
    den Live-Verlauf nicht.
 
+### Beobachtungsbogen Zugführung
+
+In der **Live-Übung** können Ausbilder zwischen den Patienten und dem Beobachtungsbogen wechseln. Der Bogen dokumentiert die Führungsentscheidungen einer Übung für die Nachbesprechung.
+
+- **Erkundung:** Empfänger und Wortlaut des Auftrags zusammen erfassen, zum Beispiel „HLF 1“ und „Anzahl der Insassen und Zugänglichkeit von der Beifahrerseite erkunden“.
+- **Abschnittsbildung:** Einen bis drei Einsatzabschnitte eintragen und nach der beobachteten Gliederung benennen. HLF 1, Drehleiter und HLF 2 lassen sich jeweils einem Abschnitt zuordnen oder wieder freigeben. Bei Bedarf kommt der GW-R2 hinzu. Der ELW dient als Führungsstelle.
+- **Maßnahmen:** Den jeweiligen Abschnitt öffnen und die beobachteten Maßnahmen markieren. Wegrollen und Wegrutschen sind getrennt erfasst. Zur technischen Rettung können Pneumatik und Hydraulik vermerkt werden.
+
+Der Bogen gehört zur einzelnen Übung. Nach dem Deaktivieren lässt sich der gespeicherte Stand im eigenen Übungsbericht nachlesen.
+
 Unter **Konfiguration → Sichtung in der Schüleransicht** können Ausbilder
 pro Übung **Eigene Sichtung vor Auflösung** aktivieren. Teilnehmende wählen
 dann am Patienten per Schaltfläche **SK I**, **SK II**, **SK III**,

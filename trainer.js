@@ -6,6 +6,7 @@
   el('trainerLoginLink').href = trainerUrl;
   drawQr(el('trainerLoginQr'), trainerUrl, 'QR-Code zur Ausbilderanmeldung');
   const api = window.TraumaSync;
+  const commandSheet = window.createCommandSheet(params => rpc(params, api.observation));
   const previewDuration = Number(el('seek').max) * 60;
   const actions = Array.from(document.querySelectorAll('[data-action]'));
   const sessionKey = 'traumasim:trainer-session';
@@ -287,6 +288,7 @@
     const triageMode = next?.triage_mode ?? 'automatic';
     if (changed || (exercise?.triage_mode ?? 'automatic') !== triageMode) el('triageMode').value = triageMode;
     exercise = next;
+    commandSheet.setExercise(next);
     if (changed) {
       if (el('exerciseJoin').open) el('exerciseJoin').close();
       for (const id of ['exerciseFeedback', 'joinFeedback', 'printFeedback', 'exerciseNameFeedback', 'carFeedback',
@@ -1382,6 +1384,7 @@
       try { localStorage.removeItem(sessionKey); } catch {}
     }
     auth = null;
+    commandSheet.clearDrafts();
     if (el('shareExerciseDialog').open) el('shareExerciseDialog').close();
     persistentSession = false;
     actionVersion++;
@@ -1624,6 +1627,7 @@
 
   function openArchiveReport(report, { shared = false, refresh = null, returnFocus = null } = {}) {
     archiveReportView = { report, refresh, returnFocus };
+    commandSheet.setReport(shared ? null : report.id);
     el('archiveReportAccess').textContent = shared ? 'Freigegebene Übung · Lesezugriff' : 'Archivbericht · Lesezugriff';
     el('refreshArchiveReport').hidden = !refresh;
     el('refreshArchiveReport').disabled = false;
@@ -1636,6 +1640,7 @@
   function clearArchiveReport() {
     const returnFocus = archiveReportView?.returnFocus;
     archiveReportView = null;
+    commandSheet.setReport(null);
     archiveReportStatus();
     renderArchiveReport(null);
     returnFocus?.focus();
@@ -3032,6 +3037,7 @@
     if (!exercise || navigator.onLine === false) return;
     polling = true;
     const version = actionVersion;
+    void commandSheet.refresh();
     try {
       const next = await rpc({ p_action: 'status', p_session: exercise.id });
       if (auth && version === actionVersion) renderExercise(next);

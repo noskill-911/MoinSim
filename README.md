@@ -33,7 +33,8 @@ Die Ausbilderansicht erlaubt Pausieren, Fortsetzen und das Zurücksetzen eines
 Patienten oder der ganzen Übung. Die Übersicht zeigt alle Patienten der
 gewählten Übung. **Übung beenden** deaktiviert die QR-Zugänge. In der
 Übungsübersicht lassen sich aktive und inaktive Übungen sowie Vorlagen
-auswählen. Inaktive Übungen können erneut aktiviert oder gelöscht werden.
+auswählen. Im **Beobachtungsbogen Zugführung** halten Ausbilder Erkundungsaufträge, Fahrzeugzuordnungen und Maßnahmen je Einsatzabschnitt fest. Der eigene Übungsbericht zeigt den Bogen auch nach dem Deaktivieren.
+Inaktive Übungen können erneut aktiviert oder gelöscht werden.
 Ein aktiver Zugang gilt 24 Stunden.
 
 Eigene Szenarien im Szenarioeditor bearbeiten und als Entwurf speichern.

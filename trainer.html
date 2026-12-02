@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>MoinSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=patient-detail-compact">
+  <link rel="stylesheet" href="style.css?v=command-sheet">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -374,6 +374,55 @@
         <h2 id="noExercisePatientsTitle" tabindex="-1">Patientenübersicht</h2>
         <p>Öffne die Übersicht, um eine aktive Übung auszuwählen oder eine neue anzulegen.</p>
       </section>
+      <nav id="commandNavigation" class="command-nav" aria-label="Ansicht in der Live-Übung" hidden>
+        <button id="showLivePatients" class="action-secondary" type="button" aria-controls="patientWorkspace" aria-pressed="true">Patienten</button>
+        <button id="showCommandSheet" class="action-secondary" type="button" aria-controls="commandSheet" aria-pressed="false">Beobachtungsbogen Zugführung</button>
+      </nav>
+      <section id="commandSheet" class="panel command-sheet" aria-labelledby="commandTitle" hidden>
+        <header class="command-header"><h2 id="commandTitle">Beobachtungsbogen Zugführung</h2><p id="commandExerciseTitle" class="muted"></p></header>
+        <nav class="command-jumps" aria-label="Im Beobachtungsbogen" id="commandJumps" hidden>
+          <button type="button" class="action-secondary" data-jump="commandOrdersTitle">Erkundung</button>
+          <button type="button" class="action-secondary" data-jump="commandAssignmentTitle">Fahrzeuge</button>
+          <button type="button" class="action-secondary" data-jump="commandMeasuresTitle">Maßnahmen</button>
+        </nav>
+        <p id="commandStatus" role="status" class="trainer-feedback"></p>
+        <button id="commandRetry" class="action-secondary" type="button" hidden>Erneut laden</button>
+        <fieldset id="commandInputs" disabled hidden>
+          <legend class="command-sr">Beobachtungen zur Zugführung</legend>
+          <section class="command-block" aria-labelledby="commandOrdersTitle">
+            <h3 id="commandOrdersTitle" tabindex="-1">Erkundungsaufträge</h3>
+            <ul id="commandOrders" class="command-orders"></ul>
+            <form id="commandOrdersForm" class="command-order-form">
+              <label>Auftrag an<input name="recipient" maxlength="120" required placeholder="z. B. Gruppenführer HLF 1" autocomplete="off"></label>
+              <label>Erkundungsauftrag<textarea name="task" maxlength="600" rows="2" required placeholder="Was soll erkundet werden?"></textarea></label>
+              <div class="command-form-actions"><button type="submit" id="commandOrderSave">Auftrag hinzufügen</button>
+              <button type="button" class="action-secondary" id="commandCancelOrder" hidden>Bearbeitung abbrechen</button></div>
+            </form>
+          </section>
+          <section class="command-block" aria-labelledby="commandAssignmentTitle">
+            <h3 id="commandAssignmentTitle" tabindex="-1">Abschnittsbildung und Fahrzeugzuordnung</h3>
+            <div class="command-settings">
+              <div><span id="commandCountLabel">Anzahl Einsatzabschnitte</span><div class="command-segments" id="commandCount" role="group" aria-labelledby="commandCountLabel"></div></div>
+              <label class="command-choice"><input type="checkbox" id="commandGwr2"> GW-R2 dabei</label>
+            </div>
+            <ul id="commandSectionNames" class="command-section-names" aria-label="Bezeichnungen der aktiven Einsatzabschnitte" hidden></ul>
+            <div id="commandVehicles" class="command-vehicles"></div>
+            <p id="commandRetained" class="muted small" hidden></p>
+          </section>
+          <section class="command-block" aria-labelledby="commandMeasuresTitle">
+            <h3 id="commandMeasuresTitle" tabindex="-1">Maßnahmen je Einsatzabschnitt</h3>
+            <div id="commandSectionTabs" class="command-segments command-tabs" role="group" aria-label="Einsatzabschnitt auswählen"></div>
+            <p id="commandAssignedVehicles" class="command-assigned muted"></p>
+            <form id="commandNameForm" class="command-name-form">
+              <label for="commandSectionName">Bezeichnung</label>
+              <input id="commandSectionName" maxlength="100" placeholder="z. B. Technische Rettung" autocomplete="off">
+              <button class="action-secondary" type="submit">Namen speichern</button>
+            </form>
+            <div id="commandMeasures" class="command-checks" role="group" aria-label="Beobachtete Maßnahmen"></div>
+            <div id="commandMethods" hidden><h4>Rettungsmittel</h4><div class="command-checks" role="group" aria-label="Rettungsmittel"></div></div>
+          </section>
+        </fieldset>
+      </section>
       <div id="patientWorkspace" class="patient-workspace">
         <section id="live" class="panel" hidden>
           <h2 id="liveTitle"></h2>
@@ -593,6 +642,10 @@
       <div><dt>Beendet</dt><dd id="archiveReportEnded"></dd></div>
       <div><dt>Eintreffen</dt><dd id="archiveReportArrival"></dd></div>
     </dl>
+    <details id="archiveCommand" class="panel command-archive" hidden>
+      <summary>Beobachtungsbogen Zugführung</summary>
+      <div id="archiveCommandBody"></div>
+    </details>
     <p id="archiveReportEmpty" class="muted small" hidden>Keine Patienten im Bericht.</p>
     <ul id="archiveReportCards" class="archive-report-cards" role="list" aria-label="Patienten im Übungsbericht" hidden></ul>
     <div id="archiveReportTable" class="archive-report-table" role="region" aria-label="Patienten im Übungsbericht" tabindex="0">
@@ -634,11 +687,12 @@
 <div id="exercisePrint" class="exercise-print"></div>
 <script src="patients.js?v=verkehrsunfall"></script>
 <script src="supabase-config.js"></script>
-<script src="sync.js?v=patient-actions"></script>
+<script src="sync.js?v=command-sheet"></script>
 <script src="vendor/qrcode-generator-2.0.4.js?v=2.0.4"></script>
 <script src="scenario-validation.js?v=clinical-values"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=clinical-values"></script>
-<script src="trainer.js?v=patient-detail-compact"></script>
+<script src="observation.js?v=command-sheet"></script>
+<script src="trainer.js?v=command-sheet"></script>
 </body>
 </html>
