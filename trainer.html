@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>MoinSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=recon-rescue">
+  <link rel="stylesheet" href="style.css?v=recon-table">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -394,23 +394,30 @@
           <legend class="command-sr">Beobachtungen zur Zugführung</legend>
           <section class="command-block" aria-labelledby="commandOrdersTitle">
             <h3 id="commandOrdersTitle" tabindex="-1">Erkundungsaufträge</h3>
-            <ul id="commandOrders" class="command-orders"></ul>
-            <form id="commandOrdersForm" class="command-order-form">
-              <div class="command-recipient">
-                <label>Auftrag an<select id="commandRecipientSelect" required>
-                  <option value="">Bitte auswählen</option>
-                  <option>Melder</option><option>HLF 1</option><option>HLF 2</option><option>Drehleiter</option>
-                  <option value="GWR-2" disabled hidden>GWR-2</option><option value="__other">Andere Person oder Einheit</option>
-                </select></label>
-                <label id="commandOtherRecipient" hidden>Empfänger eintragen<input name="recipient" maxlength="120" autocomplete="off" disabled></label>
-              </div>
-              <div class="command-task">
-                <fieldset><legend>Erkundungsziel</legend><div id="commandTargets" class="command-targets"></div></fieldset>
-                <label>Erkundungsauftrag<textarea name="task" maxlength="600" rows="2" required placeholder="Auftrag auswählen oder selbst formulieren"></textarea></label>
-              </div>
-              <div class="command-form-actions"><button type="submit" id="commandOrderSave">Auftrag hinzufügen</button>
-              <button type="button" class="action-secondary" id="commandCancelOrder" hidden>Bearbeitung abbrechen</button></div>
-            </form>
+            <p id="reconHelp" class="muted recon-help">Ziele antippen oder durch Ziehen wechseln. Mehrfachauswahl ist möglich. „Frei“ hebt die Zielauswahl dieser Zeile auf.</p>
+            <table class="recon-table" aria-labelledby="commandOrdersTitle" aria-describedby="reconHelp">
+              <thead><tr><th scope="col">Auftrag an</th><th scope="col">Erkundungsziele</th></tr></thead>
+              <tbody id="reconRows"></tbody>
+            </table>
+            <details id="reconExtra" class="recon-extra">
+              <summary>Auftragsliste und Freitext</summary>
+              <ul id="commandOrders" class="command-orders"></ul>
+              <form id="commandOrdersForm" class="command-order-form">
+                <div class="command-recipient">
+                  <label>Auftrag an<select id="commandRecipientSelect" required>
+                    <option value="">Bitte auswählen</option>
+                    <option>Melder</option><option>HLF 1</option><option>Drehleiter</option><option>HLF 2</option>
+                    <option value="GWR-2" disabled hidden>GWR-2</option><option value="__other">Andere Person oder Einheit</option>
+                  </select></label>
+                  <label id="commandOtherRecipient" hidden>Empfänger eintragen<input name="recipient" maxlength="120" autocomplete="off" disabled></label>
+                </div>
+                <div class="command-task">
+                  <label>Erkundungsauftrag<textarea name="task" maxlength="600" rows="2" required placeholder="Freien Auftrag formulieren"></textarea></label>
+                </div>
+                <div class="command-form-actions"><button type="submit" id="commandOrderSave">Auftrag hinzufügen</button>
+                <button type="button" class="action-secondary" id="commandCancelOrder" hidden>Bearbeitung abbrechen</button></div>
+              </form>
+            </details>
           </section>
           <section class="command-block" aria-labelledby="commandAssignmentTitle">
             <h3 id="commandAssignmentTitle" tabindex="-1">Abschnittsbildung und Fahrzeugzuordnung</h3>
@@ -706,7 +713,7 @@
 <script src="scenario-validation.js?v=clinical-values"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=clinical-values"></script>
-<script src="observation.js?v=recon-rescue"></script>
+<script src="observation.js?v=recon-table"></script>
 <script src="trainer.js?v=recon-rescue"></script>
 </body>
 </html>

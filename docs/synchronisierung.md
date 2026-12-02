@@ -126,7 +126,7 @@
 
 In der **Live-Übung** können Ausbilder zwischen den Patienten und dem Beobachtungsbogen wechseln. Der Bogen dokumentiert die Führungsentscheidungen einer Übung für die Nachbesprechung.
 
-- **Erkundung:** Melder, HLF 1, HLF 2, Drehleiter oder einen eigenen Empfänger auswählen. **GWR-2 dabei** am Kopf des Bogens ergänzt den GWR-2 in der Empfänger- und Fahrzeugauswahl. „Umfeld“ und die Pkw der Übung lassen sich als Erkundungsziele kombinieren. Der Auftragstext bleibt frei bearbeitbar.
+- **Erkundung:** In der Tabelle stehen Melder, HLF 1, Drehleiter und HLF 2. Über **GWR-2 dabei** kommt dessen Zeile hinzu. Rechts die Pkw der Übung und das Umfeld einzeln antippen. Jede Einheit kann mehrere Ziele übernehmen, auch gemeinsam mit anderen Einheiten. Durch Ziehen lässt sich ein ausgewähltes Ziel wechseln. **Frei** hebt die Zielauswahl der betreffenden Einheit auf. Unter **Auftragsliste und Freitext** lassen sich zusätzliche Aufträge erfassen und bestehende bearbeiten.
 - **Abschnittsbildung:** Einen bis drei Einsatzabschnitte eintragen und nach der beobachteten Gliederung benennen. HLF 1, Drehleiter und HLF 2 lassen sich jeweils einem Abschnitt zuordnen oder wieder freigeben. Bei Bedarf kommt der GWR-2 hinzu. Der ELW dient als Führungsstelle.
 - **Maßnahmen:** Jeder aktive Einsatzabschnitt hat eine eigene Spalte. Binden und Betreuen einzeln markieren. Medizinische Erstversorgungen und technische Rettungen mit **+** und **−** je Abschnitt zählen. Wegrollen und Wegrutschen sind getrennt erfasst. Zur technischen Rettung können Pneumatik und Hydraulik vermerkt werden.
 

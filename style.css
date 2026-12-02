@@ -853,9 +853,23 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
 .command-order-form { grid-template-columns: minmax(10rem, 1fr) minmax(13rem, 2fr); align-items: start; }
 .command-recipient select { width: 100%; margin: .2rem 0 0; }
 .command-recipient label + label, .command-task label { margin-top: .55rem; }
-.command-task legend { font-weight: 550; padding: 0; }
-.command-targets { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .2rem; }
-.command-targets button[aria-pressed="true"] { background: var(--nav-active); color: white; }
+.recon-help { margin: .35rem 0 .65rem; font-size: .9rem; }
+.recon-table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.recon-table th, .recon-table td { border-bottom: 1px solid var(--line); padding: .45rem .25rem; text-align: left; }
+.recon-table thead th { color: var(--muted); font-size: .88rem; font-weight: 650; }
+.recon-table th:first-child { width: clamp(5rem, 24%, 8rem); padding-left: 0; }
+.recon-table tbody th { color: var(--navy); font-size: .95rem; }
+.recon-options { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,4.55rem),1fr)); gap: .22rem; touch-action: pan-y; user-select: none; }
+.recon-options button { min-width: 0; padding: .4rem .2rem; font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: anywhere; }
+.recon-options button[aria-pressed="true"], .recon-options button[aria-pressed="true"]:hover { background: var(--nav-active); color: #fff; border-color: var(--nav-active); }
+.recon-other { display: block; margin-top: .2rem; color: var(--muted); }
+.recon-extra { margin: .8rem 0 0; }
+.recon-extra summary { cursor: pointer; color: var(--blue); font-weight: 600; width: fit-content; padding: .4rem 0; }
+@media (max-width: 480px) {
+  .recon-table th:first-child { width: 4.65rem; }
+  .recon-options { grid-template-columns: repeat(auto-fit,minmax(min(100%,3.45rem),1fr)); }
+  .recon-options button { font-size: .85rem; }
+}
 .command-order-form .command-form-actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
 .command-form-actions { flex-direction: column; align-items: stretch; }
 .command-sheet :is(input:not([type="checkbox"]), textarea) { box-sizing: border-box; width: 100%; margin-top: .2rem; padding: .5rem; font: inherit; }

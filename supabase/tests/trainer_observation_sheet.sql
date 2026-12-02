@@ -269,3 +269,128 @@ begin
 end;
 $verify_technical_counts$;
 rollback;
+
+begin;
+do $verify_recon$
+declare
+ trainer_id uuid := gen_random_uuid();
+ exercise_id uuid := gen_random_uuid();
+ mixed_id text := gen_random_uuid()::text;
+ repeated_id text := gen_random_uuid()::text;
+ another_id text := gen_random_uuid()::text;
+ keep_id text := gen_random_uuid()::text;
+ vehicle2_id text := gen_random_uuid()::text;
+ changed_text text;
+ mixed_text text := E'Fenster prüfen\r\n \tUmfeld erkunden \t\nPKW 014 erkunden\rNähe von PKW 01 erkunden, danach melden\r\nPKW 01 erkunden\n\nPKW 01 erkunden: Auftrag erläutern';
+ original_order jsonb;
+ response jsonb;
+ prior jsonb;
+ ids jsonb;
+ patch jsonb;
+ bad jsonb;
+ unit text;
+ new_id text;
+begin
+ insert into auth.users(id,email,email_confirmed_at)
+ values(trainer_id,'test+'||trainer_id::text||'@example.invalid',clock_timestamp());
+ insert into traumasim_private.trainers(email) values('test+'||trainer_id::text||'@example.invalid');
+ perform set_config('request.jwt.claim.sub',trainer_id::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',trainer_id,'role','authenticated')::text,true);
+ insert into public.traumasim_sessions(id,title,trainer_id) values(exercise_id,'Erkundungszuordnung Test',trainer_id);
+
+ original_order := jsonb_build_object('recipient','HLF 1','task',mixed_text);
+ perform public.traumasim_observation(exercise_id,jsonb_build_object('path',array['orders',mixed_id],'expected',null,'value',original_order));
+ perform public.traumasim_observation(exercise_id,jsonb_build_object('path',array['orders',repeated_id],'expected',null,'value',jsonb_build_object('recipient','HLF 1','task',E'Umfeld erkunden\r\nUmfeld erkunden')));
+ perform public.traumasim_observation(exercise_id,jsonb_build_object('path',array['orders',another_id],'expected',null,'value',jsonb_build_object('recipient','HLF 1','task',E'PKW 01 erkunden\nPKW 01 erkunden')));
+ perform public.traumasim_observation(exercise_id,jsonb_build_object('path',array['orders',vehicle2_id],'expected',null,'value',jsonb_build_object('recipient','HLF 2','task','Umfeld erkunden')));
+
+ -- Free text may be edited on another device without invalidating the set.
+ prior := public.traumasim_observation(exercise_id);
+ perform public.traumasim_observation(exercise_id,jsonb_build_object('path',array['orders',keep_id],'expected',null,'value',jsonb_build_object('recipient','HLF 1','task','Anfahrt prüfen.')));
+ changed_text := mixed_text||E'\r\nRückmeldung an Zugführer.';
+ perform public.traumasim_observation(exercise_id,jsonb_build_object('path',array['orders',mixed_id],'expected',original_order,'value',jsonb_build_object('recipient','HLF 1','task',changed_text)));
+ patch := '{"path":["recon_targets","HLF 1"],"expected":["PKW 01","Umfeld","PKW 014","PKW 01"],"value":["Beispiel-Pkw","PKW 014","PKW 01","Beispiel-Pkw"]}';
+ response := public.traumasim_observation(exercise_id,patch);
+ if response ? 'recon_targets' or response#>>array['orders',mixed_id,'task'] is distinct from
+     E'Fenster prüfen\nPKW 014 erkunden\rNähe von PKW 01 erkunden, danach melden\r\nPKW 01 erkunden\n\nPKW 01 erkunden: Auftrag erläutern\r\nRückmeldung an Zugführer.'
+    or (response->'orders') ? repeated_id
+    or response#>>array['orders',another_id,'task'] is distinct from E'PKW 01 erkunden\nPKW 01 erkunden'
+    or response#>>array['orders',vehicle2_id,'task'] is distinct from 'Umfeld erkunden'
+    or response#>>array['orders',keep_id,'task'] is distinct from 'Anfahrt prüfen.' then raise exception 'mixed/free order preservation'; end if;
+ new_id := response #>> '{order_ids,-1}';
+ if (response->'order_ids') is distinct from jsonb_build_array(mixed_id,another_id,vehicle2_id,keep_id,new_id)
+    or response#>>array['orders',new_id,'task'] is distinct from 'Beispiel-Pkw erkunden'
+    or response#>>array['orders',new_id,'recipient'] is distinct from 'HLF 1' then raise exception 'normal order ID and chronology'; end if;
+
+ -- Stale expected sets, even if the requested result already matches, are conflicts.
+ begin
+   perform public.traumasim_observation(exercise_id,patch);
+   raise exception 'stale same-result set accepted';
+ exception when serialization_failure then null; end;
+ prior := response;
+ response := public.traumasim_observation(exercise_id,'{"path":["recon_targets","HLF 1"],"expected":["PKW 014","PKW 01","Beispiel-Pkw"],"value":["PKW 01","Beispiel-Pkw","PKW 014","PKW 014"]}');
+ if response is distinct from prior then raise exception 'set-order independence'; end if;
+ -- Removing duplicate target lines also removes the old wholly empty order.
+ response := public.traumasim_observation(exercise_id,'{"path":["recon_targets","HLF 1"],"expected":["PKW 014","PKW 01","Beispiel-Pkw"],"value":[]}');
+ if response#>>array['orders',mixed_id,'task'] is distinct from
+    E'Fenster prüfen\rNähe von PKW 01 erkunden, danach melden\n\nPKW 01 erkunden: Auftrag erläutern\r\nRückmeldung an Zugführer.'
+    or response->'order_ids' is distinct from jsonb_build_array(mixed_id,vehicle2_id,keep_id) then raise exception 'clear all exact lines'; end if;
+
+ foreach unit in array array['Melder','HLF 1','Drehleiter'] loop
+   perform public.traumasim_observation(exercise_id,jsonb_build_object('path',array['recon_targets',unit],'expected','[]'::jsonb,
+     'value','["Umfeld","PKW 100","PKW 12345678901234567890123"]'::jsonb));
+ end loop;
+ response := public.traumasim_observation(exercise_id);
+ if (select count(*) from jsonb_each(response->'orders') o where o.value->>'task'='Umfeld erkunden') <> 4 then raise exception 'multi-recipient assignment'; end if;
+ begin
+   perform public.traumasim_observation(exercise_id,'{"path":["recon_targets","GWR-2"],"expected":[],"value":["Umfeld"]}');
+   raise exception 'disabled GWR-2';
+ exception when serialization_failure then null; end;
+ perform public.traumasim_observation(exercise_id,'{"path":["include_gwr2"],"expected":false,"value":true}');
+ response := public.traumasim_observation(exercise_id,'{"path":["recon_targets","GWR-2"],"expected":[],"value":["Umfeld"]}');
+ new_id := response #>> '{order_ids,-1}';
+ perform public.traumasim_observation(exercise_id,'{"path":["include_gwr2"],"expected":true,"value":false}');
+ begin
+   perform public.traumasim_observation(exercise_id,'{"path":["recon_targets","GWR-2"],"expected":["Umfeld"],"value":[]}');
+   raise exception 'disabled GWR-2 clear';
+ exception when serialization_failure then null; end;
+ response := public.traumasim_observation(exercise_id,'{"path":["include_gwr2"],"expected":false,"value":true}');
+ if response#>>array['orders',new_id,'task'] is distinct from 'Umfeld erkunden' then raise exception 'GWR-2 assignment lost'; end if;
+
+ begin
+   perform public.traumasim_observation(exercise_id,jsonb_build_object('path',array['recon_targets','HLF 2'],
+     'expected','["Umfeld"]'::jsonb,'value',jsonb_build_array('Umfeld','PKW '||repeat('1',588))));
+   raise exception 'order over 600 characters';
+ exception when invalid_parameter_value then null; end;
+ response := public.traumasim_observation(exercise_id,jsonb_build_object('path',array['recon_targets','HLF 2'],
+   'expected','["Umfeld"]'::jsonb,'value',jsonb_build_array('Umfeld','PKW '||repeat('1',587))));
+ if length(response #>> array['orders',response #>> '{order_ids,-1}','task']) <> 600 then raise exception '600-character boundary'; end if;
+ perform public.traumasim_observation(exercise_id,jsonb_build_object('path',array['recon_targets','HLF 2'],
+   'expected',jsonb_build_array('Umfeld','PKW '||repeat('1',587)),'value','["Umfeld"]'::jsonb));
+ for bad in select value from jsonb_array_elements('[null,{},["PKW 0"],["PKW 00"],["PKW 2"],["Umfeld erkunden"],[" Umfeld"],["Umfeld "],[1],[null]]') loop
+   begin
+     perform public.traumasim_observation(exercise_id,jsonb_build_object('path',array['recon_targets','HLF 2'],'expected','["Umfeld"]'::jsonb,'value',bad));
+     raise exception 'invalid desired targets %',bad;
+   exception when invalid_parameter_value then null; end;
+   begin
+     perform public.traumasim_observation(exercise_id,jsonb_build_object('path',array['recon_targets','HLF 2'],'expected',bad,'value','[]'::jsonb));
+     raise exception 'invalid expected targets %',bad;
+   exception when invalid_parameter_value then null; end;
+ end loop;
+ begin
+   perform public.traumasim_observation(exercise_id,'{"path":["recon_targets","ELW"],"expected":[],"value":["Umfeld"]}');
+   raise exception 'ELW recon assignment';
+ exception when invalid_parameter_value then null; end;
+ prior := public.traumasim_observation(exercise_id);
+ perform public.traumasim_trainer('close',exercise_id,null,null);
+ response := public.traumasim_observation(exercise_id);
+ if response->'editable'<>'false'::jsonb or response->'orders' is distinct from prior->'orders' or response->'order_ids' is distinct from prior->'order_ids' then raise exception 'recon archive'; end if;
+ begin
+   perform public.traumasim_observation(exercise_id,'{"path":["recon_targets","HLF 2"],"expected":["Umfeld"],"value":[]}');
+   raise exception 'recon archive write';
+ exception when object_not_in_prerequisite_state then null; end;
+ if has_function_privilege('authenticated','traumasim_private.patch_recon_targets(jsonb,text,jsonb,jsonb)','execute')
+    or has_function_privilege('anon','traumasim_private.patch_recon_targets(jsonb,text,jsonb,jsonb)','execute') then raise exception 'recon helper ACL'; end if;
+end;
+$verify_recon$;
+rollback;

@@ -3,7 +3,7 @@
 window.createCommandSheet = function createCommandSheet(call) {
   const el = id => document.getElementById(id);
   const vehicles = { hlf1: 'HLF 1', dlk: 'Drehleiter', hlf2: 'HLF 2', gwr2: 'GWR-2' };
-  const recipients = ['Melder', vehicles.hlf1, vehicles.hlf2, vehicles.dlk, vehicles.gwr2];
+  const recipients = ['Melder', vehicles.hlf1, vehicles.dlk, vehicles.hlf2, vehicles.gwr2];
   const measures = {
     binding: 'Binden', support: 'Betreuen',
     medical: 'Medizinische Erstversorgung', rolling: 'Gegen Wegrollen sichern',
@@ -69,7 +69,7 @@ window.createCommandSheet = function createCommandSheet(call) {
     if (active && next?.id === active.id) {
       el('commandExerciseTitle').textContent = next.title;
       active.targets = targets;
-      if (showing && active.sheet) renderTargets(active);
+      if (showing && active.sheet) renderRecon(active);
       return;
     }
     active = null;
@@ -81,6 +81,7 @@ window.createCommandSheet = function createCommandSheet(call) {
       active.targets = targets;
     }
     listedOrders = '';
+    el('reconExtra').open = false;
     el('commandExerciseTitle').textContent = next?.title ?? '';
     el('commandNavigation').hidden = !active;
     switchView(false);
@@ -102,17 +103,78 @@ window.createCommandSheet = function createCommandSheet(call) {
     if (input.value !== value) input.value = value;
   }
 
-  function renderTargets(state) {
-    const group = el('commandTargets');
-    const targets = [...state.targets, 'Umfeld'];
-    const signature = JSON.stringify(targets);
-    if (group.dataset.targets !== signature) {
-      group.replaceChildren(...targets.map(target => button(target, { target })));
-      group.dataset.targets = signature;
+  // Saved target lines and written instructions can coexist in the same order.
+  function reconAssignments(sheet) {
+    const result = new Map(recipients.map(recipient => [recipient, { selected: new Set(), other: 0 }]));
+    for (const id of activeOrderIds(sheet)) {
+      const {recipient, task} = sheet.orders[id];
+      const assignment = result.get(recipient);
+      if (!assignment) continue;
+      let hasOther = false;
+      for (const line of task.split(/\r\n|\r|\n/)) {
+        const text = line.trim();
+        if (!text) continue;
+        const match = /^(Umfeld|Beispiel-Pkw|PKW (?=[0-9]*[1-9])[0-9]{2,}) erkunden$/.exec(text);
+        if (match) assignment.selected.add(match[1]);
+        else hasOther = true;
+      }
+      if (hasOther) assignment.other++;
     }
-    const lines = state.order.task.split('\n').map(line => line.trim());
-    for (const btn of group.children) {
-      btn.setAttribute('aria-pressed', String(lines.includes(btn.dataset.target + ' erkunden')));
+    return result;
+  }
+
+  const reconRows = el('reconRows');
+  const reconControls = new Map();
+  for (const recipient of recipients) {
+    const row = reconRows.insertRow();
+    row.dataset.recipient = recipient;
+    const title = node('th', recipient);
+    title.scope = 'row';
+    const cell = node('td');
+    const group = node('div');
+    group.className = 'recon-options';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Erkundungsziele für ' + recipient);
+    const other = node('small');
+    other.className = 'recon-other';
+    cell.append(group, other);
+    row.append(title, cell);
+    reconControls.set(recipient, { row, group, other });
+  }
+
+  function renderRecon(state) {
+    const assignments = reconAssignments(state.sheet);
+    const available = [...state.targets, 'Umfeld'];
+    for (const [recipient, { row, group, other }] of reconControls) {
+      const { selected, other: otherCount } = assignments.get(recipient);
+      row.hidden = recipient === vehicles.gwr2 && !state.sheet.include_gwr2;
+      const options = [...new Set(['', ...available, ...selected])];
+      const signature = JSON.stringify(options);
+      if (group.dataset.options !== signature) {
+        const focused = document.activeElement;
+        const restoreFocus = group.contains(focused);
+        const existing = new Map(Array.from(group.children, btn => [btn.dataset.reconTarget, btn]));
+        group.replaceChildren(...options.map(target => {
+          if (existing.has(target)) return existing.get(target);
+          const btn = button(target || 'Frei', { recipient, reconTarget: target });
+          btn.setAttribute('aria-label', recipient + ' · ' + (target || 'Keine Erkundungsziele'));
+          return btn;
+        }));
+        group.dataset.options = signature;
+        if (restoreFocus) (focused.isConnected ? focused : group.firstElementChild).focus({preventScroll:true});
+      }
+      for (const btn of group.children) {
+        const target = btn.dataset.reconTarget;
+        const pressed = String(target ? selected.has(target) : !selected.size);
+        if (btn.getAttribute('aria-pressed') !== pressed) btn.setAttribute('aria-pressed', pressed);
+      }
+      const notes = [];
+      if (otherCount) notes.push(otherCount === 1 ? '1 Freitextauftrag' : otherCount + ' Freitextaufträge');
+      const retired = [...selected].filter(target => !available.includes(target));
+      if (retired.length) notes.push('Nicht mehr im Szenario: ' + retired.join(', '));
+      const note = notes.join(' · ');
+      other.hidden = !note;
+      if (other.textContent !== note) other.textContent = note;
     }
   }
 
@@ -142,7 +204,6 @@ window.createCommandSheet = function createCommandSheet(call) {
     const selector = el('commandRecipientSelect');
     const gwr = selector.querySelector('[value="GWR-2"]');
     gwr.hidden = gwr.disabled = !sheet.include_gwr2;
-    if (!sheet.include_gwr2 && order.recipient === vehicles.gwr2 && !order.other && !order.expected) order.recipient = '';
     const custom = order.other || (order.recipient && (!recipients.includes(order.recipient) || (order.recipient === vehicles.gwr2 && !sheet.include_gwr2)));
     selector.value = custom ? '__other' : order.recipient;
     el('commandOtherRecipient').hidden = !custom;
@@ -151,7 +212,6 @@ window.createCommandSheet = function createCommandSheet(call) {
     recipient.required = Boolean(custom);
     assignFormText(recipient, custom ? order.recipient : '');
     assignFormText(orderForm.elements.task, order.task);
-    renderTargets(state);
     el('commandOrderSave').textContent = order.expected ? 'Änderungen speichern' : 'Auftrag hinzufügen';
     el('commandCancelOrder').hidden = !(order.expected || order.other || order.recipient || order.task);
   }
@@ -205,6 +265,7 @@ window.createCommandSheet = function createCommandSheet(call) {
     assignFormText(el('commandSectionName'), active.names[active.section]?.value ?? section.name);
     el('commandNameForm').querySelector('button').disabled = writing || !active.names[active.section];
     renderMatrix(sheet);
+    renderRecon(active);
     renderOrders(active);
   }
 
@@ -425,21 +486,63 @@ window.createCommandSheet = function createCommandSheet(call) {
     renderOrders(active);
     if (active.order.other) orderForm.elements.recipient.focus();
   });
-  el('commandTargets').addEventListener('click', event => {
-    const btn = event.target.closest('[data-target]');
-    if (!btn) return;
-    const text = btn.dataset.target + ' erkunden';
-    const lines = active.order.task.split('\n');
-    const task = lines.some(line => line.trim() === text)
-      ? lines.filter(line => line.trim() !== text).join('\n')
-      : (active.order.task ? active.order.task.replace(/\n*$/, '\n') : '') + text;
-    if (task.length > orderForm.elements.task.maxLength) {
-      active.notice = 'Der Erkundungsauftrag darf höchstens 600 Zeichen enthalten.';
-      render();
-      return;
+  function changeRecon(recipient, expected, target, source) {
+    if (!active?.sheet?.editable || active.writing || (recipient === vehicles.gwr2 && !active.sheet.include_gwr2)) return;
+    const next = new Set(expected);
+    if (source !== undefined) {
+      if (source === target || (source && !next.delete(source))) return;
+      if (target) next.add(target);
+    } else if (!target) next.clear();
+    else if (!next.delete(target)) next.add(target);
+    if (target && next.has(target) && !expected.has(target) && target !== 'Umfeld' && !active.targets.includes(target)) return;
+    if (next.size === expected.size && [...next].every(value => expected.has(value))) return;
+    const state = active;
+    const {row, group} = reconControls.get(recipient);
+    const focused = document.activeElement;
+    const hadFocus = group.contains(focused);
+    void save(['recon_targets', recipient], [...next], [...expected]).then(() => {
+      if (hadFocus && state === active && showing && !row.hidden && !el('exerciseView').hidden && document.activeElement === document.body) {
+        (focused.isConnected ? focused : group.firstElementChild).focus({preventScroll:true});
+      }
+    });
+  }
+
+  let reconDrag = null;
+  let suppressReconClick = false;
+  reconRows.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    reconDrag = null;
+    suppressReconClick = false;
+    const btn = event.target.closest('button[data-recon-target]');
+    if (!btn || !active?.sheet || active.writing) return;
+    const {recipient, reconTarget} = btn.dataset;
+    reconDrag = { state: active, id: event.pointerId, x: event.clientX, y: event.clientY,
+      recipient, source: reconTarget, expected: reconAssignments(active.sheet).get(recipient).selected };
+  });
+  reconRows.addEventListener('pointerup', event => {
+    if (reconDrag?.id !== event.pointerId) return;
+    const start = reconDrag;
+    reconDrag = null;
+    const distance = Math.abs(event.clientX - start.x);
+    if (Math.max(distance, Math.abs(event.clientY - start.y)) < 10) return;
+    suppressReconClick = true;
+    if (distance < Math.abs(event.clientY - start.y) || active !== start.state) return;
+    const btn = document.elementFromPoint(event.clientX, event.clientY)?.closest('button[data-recon-target]');
+    if (btn?.dataset.recipient === start.recipient) changeRecon(start.recipient, start.expected, btn.dataset.reconTarget, start.source);
+  });
+  reconRows.addEventListener('pointercancel', event => {
+    if (reconDrag?.id === event.pointerId) {
+      reconDrag = null;
+      suppressReconClick = true;
     }
-    active.order.task = task;
-    renderOrders(active);
+  });
+  reconRows.addEventListener('click', event => {
+    const btn = event.target.closest('button[data-recon-target]');
+    if (btn && active?.sheet && (!suppressReconClick || event.detail === 0)) {
+      const {recipient, reconTarget} = btn.dataset;
+      changeRecon(recipient, reconAssignments(active.sheet).get(recipient).selected, reconTarget);
+    }
+    suppressReconClick = false;
   });
   orderForm.elements.recipient.addEventListener('input', () => {
     active.order.other = true;
@@ -448,7 +551,6 @@ window.createCommandSheet = function createCommandSheet(call) {
   });
   orderForm.elements.task.addEventListener('input', () => {
     active.order.task = orderForm.elements.task.value;
-    renderTargets(active);
     el('commandCancelOrder').hidden = false;
   });
   orderForm.addEventListener('submit', event => {
