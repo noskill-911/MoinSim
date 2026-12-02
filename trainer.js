@@ -288,7 +288,9 @@
     const triageMode = next?.triage_mode ?? 'automatic';
     if (changed || (exercise?.triage_mode ?? 'automatic') !== triageMode) el('triageMode').value = triageMode;
     exercise = next;
-    commandSheet.setExercise(next);
+    const reconTargets = next ? [...new Set(next.patients.filter(patient => stationKind(patient) === 'car').map(stationGroup))]
+      .sort(compareStationGroups) : [];
+    commandSheet.setExercise(next, reconTargets);
     if (changed) {
       if (el('exerciseJoin').open) el('exerciseJoin').close();
       for (const id of ['exerciseFeedback', 'joinFeedback', 'printFeedback', 'exerciseNameFeedback', 'carFeedback',

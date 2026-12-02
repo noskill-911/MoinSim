@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>MoinSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=ea-matrix-count">
+  <link rel="stylesheet" href="style.css?v=recon-rescue">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -379,7 +379,10 @@
         <button id="showCommandSheet" class="action-secondary" type="button" aria-controls="commandSheet" aria-pressed="false">Beobachtungsbogen Zugführung</button>
       </nav>
       <section id="commandSheet" class="panel command-sheet" aria-labelledby="commandTitle" hidden>
-        <header class="command-header"><h2 id="commandTitle">Beobachtungsbogen Zugführung</h2><p id="commandExerciseTitle" class="muted"></p></header>
+        <header class="command-header">
+          <div><h2 id="commandTitle">Beobachtungsbogen Zugführung</h2><p id="commandExerciseTitle" class="muted"></p></div>
+          <label id="commandGwrChoice" class="command-choice" hidden><input type="checkbox" id="commandGwr2" disabled> GWR-2 dabei</label>
+        </header>
         <nav class="command-jumps" aria-label="Im Beobachtungsbogen" id="commandJumps" hidden>
           <button type="button" class="action-secondary" data-jump="commandOrdersTitle">Erkundung</button>
           <button type="button" class="action-secondary" data-jump="commandAssignmentTitle">Fahrzeuge</button>
@@ -393,8 +396,18 @@
             <h3 id="commandOrdersTitle" tabindex="-1">Erkundungsaufträge</h3>
             <ul id="commandOrders" class="command-orders"></ul>
             <form id="commandOrdersForm" class="command-order-form">
-              <label>Auftrag an<input name="recipient" maxlength="120" required placeholder="z. B. Gruppenführer HLF 1" autocomplete="off"></label>
-              <label>Erkundungsauftrag<textarea name="task" maxlength="600" rows="2" required placeholder="Was soll erkundet werden?"></textarea></label>
+              <div class="command-recipient">
+                <label>Auftrag an<select id="commandRecipientSelect" required>
+                  <option value="">Bitte auswählen</option>
+                  <option>Melder</option><option>HLF 1</option><option>HLF 2</option><option>Drehleiter</option>
+                  <option value="GWR-2" disabled hidden>GWR-2</option><option value="__other">Andere Person oder Einheit</option>
+                </select></label>
+                <label id="commandOtherRecipient" hidden>Empfänger eintragen<input name="recipient" maxlength="120" autocomplete="off" disabled></label>
+              </div>
+              <div class="command-task">
+                <fieldset><legend>Erkundungsziel</legend><div id="commandTargets" class="command-targets"></div></fieldset>
+                <label>Erkundungsauftrag<textarea name="task" maxlength="600" rows="2" required placeholder="Auftrag auswählen oder selbst formulieren"></textarea></label>
+              </div>
               <div class="command-form-actions"><button type="submit" id="commandOrderSave">Auftrag hinzufügen</button>
               <button type="button" class="action-secondary" id="commandCancelOrder" hidden>Bearbeitung abbrechen</button></div>
             </form>
@@ -403,7 +416,6 @@
             <h3 id="commandAssignmentTitle" tabindex="-1">Abschnittsbildung und Fahrzeugzuordnung</h3>
             <div class="command-settings">
               <div><span id="commandCountLabel">Anzahl Einsatzabschnitte</span><div class="command-segments" id="commandCount" role="group" aria-labelledby="commandCountLabel"></div></div>
-              <label class="command-choice"><input type="checkbox" id="commandGwr2"> GW-R2 dabei</label>
             </div>
             <form id="commandNameForm" class="command-name-form">
               <label>Einsatzabschnitt<select id="commandNameSection"></select></label>
@@ -694,7 +706,7 @@
 <script src="scenario-validation.js?v=clinical-values"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=clinical-values"></script>
-<script src="observation.js?v=ea-matrix-count"></script>
-<script src="trainer.js?v=command-sheet"></script>
+<script src="observation.js?v=recon-rescue"></script>
+<script src="trainer.js?v=recon-rescue"></script>
 </body>
 </html>

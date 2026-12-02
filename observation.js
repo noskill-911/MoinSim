@@ -2,13 +2,16 @@
 
 window.createCommandSheet = function createCommandSheet(call) {
   const el = id => document.getElementById(id);
-  const vehicles = { hlf1: 'HLF 1', dlk: 'Drehleiter', hlf2: 'HLF 2', gwr2: 'GW-R2' };
+  const vehicles = { hlf1: 'HLF 1', dlk: 'Drehleiter', hlf2: 'HLF 2', gwr2: 'GWR-2' };
+  const recipients = ['Melder', vehicles.hlf1, vehicles.hlf2, vehicles.dlk, vehicles.gwr2];
   const measures = {
+    binding: 'Binden', support: 'Betreuen',
     medical: 'Medizinische Erstversorgung', rolling: 'Gegen Wegrollen sichern',
     sliding: 'Gegen Wegrutschen sichern', fire: 'Brandschutz sicherstellen',
     stabilization: 'Stabilisieren', traffic: 'Verkehr absichern', technical: 'Technische Rettung',
     pneumatic: 'Pneumatik', hydraulic: 'Hydraulik'
   };
+  const counted = ['medical', 'technical'];
   const methods = ['pneumatic', 'hydraulic'];
   const slots = [1, 2, 3];
   const sessions = new Map();
@@ -45,18 +48,28 @@ window.createCommandSheet = function createCommandSheet(call) {
     return sheet.order_ids.filter(id => Object.hasOwn(sheet.orders, id));
   }
 
+  function measureCount(section, key) {
+    return section[key + '_count'] ?? Number(Boolean(section.measures[key]));
+  }
+
   function visibleMeasures(section) {
-    return Object.keys(measures).filter(key => section.measures[key] && (!methods.includes(key) || section.measures.technical));
+    return Object.keys(measures).filter(key => {
+      if (counted.includes(key)) return measureCount(section, key) > 0;
+      return section.measures[key] && (!methods.includes(key) || measureCount(section, 'technical') > 0);
+    });
   }
 
   function inactiveSections(sheet) {
     return slots.filter(n => n > sheet.section_count && (sheet.sections[n].name ||
-      Object.values(sheet.sections[n].measures).some(Boolean) || Object.values(sheet.vehicles).includes(n)));
+      Object.values(sheet.sections[n].measures).some(Boolean) || counted.some(key => measureCount(sheet.sections[n], key) > 0) ||
+      Object.values(sheet.vehicles).includes(n)));
   }
 
-  function setExercise(next) {
+  function setExercise(next, targets = []) {
     if (active && next?.id === active.id) {
       el('commandExerciseTitle').textContent = next.title;
+      active.targets = targets;
+      if (showing && active.sheet) renderTargets(active);
       return;
     }
     active = null;
@@ -65,6 +78,7 @@ window.createCommandSheet = function createCommandSheet(call) {
       if (!sessions.has(next.id)) sessions.set(next.id, { id: next.id, sheet: null, section: 1, generation: 0,
         reading: false, writing: false, order: newOrder(), names: {}, readError: '', notice: '' });
       active = sessions.get(next.id);
+      active.targets = targets;
     }
     listedOrders = '';
     el('commandExerciseTitle').textContent = next?.title ?? '';
@@ -86,6 +100,20 @@ window.createCommandSheet = function createCommandSheet(call) {
 
   function assignFormText(input, value) {
     if (input.value !== value) input.value = value;
+  }
+
+  function renderTargets(state) {
+    const group = el('commandTargets');
+    const targets = [...state.targets, 'Umfeld'];
+    const signature = JSON.stringify(targets);
+    if (group.dataset.targets !== signature) {
+      group.replaceChildren(...targets.map(target => button(target, { target })));
+      group.dataset.targets = signature;
+    }
+    const lines = state.order.task.split('\n').map(line => line.trim());
+    for (const btn of group.children) {
+      btn.setAttribute('aria-pressed', String(lines.includes(btn.dataset.target + ' erkunden')));
+    }
   }
 
   function renderOrders(state) {
@@ -111,10 +139,21 @@ window.createCommandSheet = function createCommandSheet(call) {
       }));
       el('commandOrders').hidden = !ids.length;
     }
-    assignFormText(orderForm.elements.recipient, order.recipient);
+    const selector = el('commandRecipientSelect');
+    const gwr = selector.querySelector('[value="GWR-2"]');
+    gwr.hidden = gwr.disabled = !sheet.include_gwr2;
+    if (!sheet.include_gwr2 && order.recipient === vehicles.gwr2 && !order.other && !order.expected) order.recipient = '';
+    const custom = order.other || (order.recipient && (!recipients.includes(order.recipient) || (order.recipient === vehicles.gwr2 && !sheet.include_gwr2)));
+    selector.value = custom ? '__other' : order.recipient;
+    el('commandOtherRecipient').hidden = !custom;
+    const recipient = orderForm.elements.recipient;
+    recipient.disabled = !custom;
+    recipient.required = Boolean(custom);
+    assignFormText(recipient, custom ? order.recipient : '');
     assignFormText(orderForm.elements.task, order.task);
+    renderTargets(state);
     el('commandOrderSave').textContent = order.expected ? 'Änderungen speichern' : 'Auftrag hinzufügen';
-    el('commandCancelOrder').hidden = !(order.expected || order.recipient || order.task);
+    el('commandCancelOrder').hidden = !(order.expected || order.other || order.recipient || order.task);
   }
 
   function render() {
@@ -126,6 +165,8 @@ window.createCommandSheet = function createCommandSheet(call) {
     el('commandJumps').hidden = !sheet;
     el('commandInputs').hidden = !sheet;
     el('commandInputs').disabled = writing || !sheet?.editable;
+    el('commandGwrChoice').hidden = !sheet;
+    el('commandGwr2').disabled = writing || !sheet?.editable;
     if (!sheet) return;
     active.section = Math.min(active.section, sheet.section_count);
     el('commandGwr2').checked = sheet.include_gwr2;
@@ -153,7 +194,7 @@ window.createCommandSheet = function createCommandSheet(call) {
     el('commandRetained').hidden = !hidden.length && (sheet.include_gwr2 || !sheet.vehicles.gwr2);
     el('commandRetained').textContent = [
       hidden.length ? hidden.map(n => 'EA ' + n).join(', ') + ' ausgeblendet. Beim Erhöhen der Abschnittszahl erscheinen die Einträge wieder.' : '',
-      !sheet.include_gwr2 && sheet.vehicles.gwr2 ? 'Die Zuordnung des GW-R2 bleibt für die erneute Auswahl gespeichert.' : ''
+      !sheet.include_gwr2 && sheet.vehicles.gwr2 ? 'Die Zuordnung des GWR-2 bleibt für die erneute Auswahl gespeichert.' : ''
     ].filter(Boolean).join(' ');
     const nameSelector = el('commandNameSection');
     if (nameSelector.options.length !== sheet.section_count) {
@@ -231,10 +272,6 @@ window.createCommandSheet = function createCommandSheet(call) {
   const header = matrix.tHead.rows[0];
   const measureRows = new Map();
 
-  function medicalCount(section) {
-    return section.medical_count ?? Number(section.measures.medical);
-  }
-
   for (const n of slots) {
     const cell = node('th');
     cell.scope = 'col';
@@ -250,15 +287,15 @@ window.createCommandSheet = function createCommandSheet(call) {
     measureRows.set(key, row);
     for (const n of slots) {
       const cell = row.insertCell();
-      if (key === 'medical') {
+      if (counted.includes(key)) {
         const stepper = node('div');
         stepper.className = 'command-stepper';
         const value = node('output');
-        value.dataset.section = n;
+        Object.assign(value.dataset, { counter: key, section: n });
         value.setAttribute('aria-label', label + ' · EA ' + n);
         const change = step => {
-          const btn = button(step > 0 ? '+' : '−', { medicalStep: step, section: n });
-          btn.setAttribute('aria-label', 'Eine Erstversorgung ' + (step > 0 ? 'hinzufügen' : 'abziehen') + ' · EA ' + n);
+          const btn = button(step > 0 ? '+' : '−', { counter: key, step, section: n });
+          btn.setAttribute('aria-label', label + ' · EA ' + n + (step > 0 ? ' um eins erhöhen' : ' um eins verringern'));
           return btn;
         };
         stepper.append(change(-1), value, change(1));
@@ -288,19 +325,20 @@ window.createCommandSheet = function createCommandSheet(call) {
     }
     for (const [key, row] of measureRows) {
       const method = methods.includes(key);
-      row.hidden = method && !sections.some(n => sheet.sections[n].measures.technical);
+      row.hidden = method && !sections.some(n => measureCount(sheet.sections[n], 'technical') > 0);
       for (const n of slots) {
         const cell = row.cells[n];
         cell.hidden = n > sheet.section_count;
         const section = sheet.sections[n];
-        if (key === 'medical') {
-          const count = medicalCount(section);
+        if (counted.includes(key)) {
+          const count = measureCount(section, key);
           const value = cell.querySelector('output');
           if (value.value !== String(count)) value.value = String(count);
-          cell.querySelector('[data-medical-step="-1"]').disabled = count === 0;
+          cell.querySelector('[data-step="-1"]').disabled = count === 0;
+          cell.querySelector('[data-step="1"]').disabled = count === Number.MAX_SAFE_INTEGER;
         } else {
           const input = cell.querySelector('input');
-          input.disabled = method && !section.measures.technical;
+          input.disabled = method && measureCount(section, 'technical') === 0;
           input.checked = !input.disabled && section.measures[key];
         }
       }
@@ -355,14 +393,14 @@ window.createCommandSheet = function createCommandSheet(call) {
   });
   matrix.addEventListener('change', event => {
     const { measure, section } = event.target.dataset;
-    if (measure) void save(['sections', section, 'measures', measure], event.target.checked, active.sheet.sections[section].measures[measure]);
+    if (measure) void save(['sections', section, 'measures', measure], event.target.checked, Boolean(active.sheet.sections[section].measures[measure]));
   });
   matrix.addEventListener('click', event => {
-    const btn = event.target.closest('[data-medical-step]');
+    const btn = event.target.closest('button[data-counter]');
     if (!btn || btn.disabled) return;
-    const { medicalStep, section } = btn.dataset;
-    const count = medicalCount(active.sheet.sections[section]);
-    void save(['sections', section, 'medical_count'], count + Number(medicalStep), count);
+    const { counter, step, section } = btn.dataset;
+    const count = measureCount(active.sheet.sections[section], counter);
+    void save(['sections', section, counter + '_count'], count + Number(step), count);
   });
 
   el('commandSectionName').addEventListener('input', event => {
@@ -381,9 +419,36 @@ window.createCommandSheet = function createCommandSheet(call) {
       state => { delete state.names[n]; },
       state => { draft.expected = state.sheet.sections[n].name; });
   });
-  orderForm.addEventListener('input', () => {
+  el('commandRecipientSelect').addEventListener('change', event => {
+    active.order.other = event.target.value === '__other';
+    active.order.recipient = active.order.other ? '' : event.target.value;
+    renderOrders(active);
+    if (active.order.other) orderForm.elements.recipient.focus();
+  });
+  el('commandTargets').addEventListener('click', event => {
+    const btn = event.target.closest('[data-target]');
+    if (!btn) return;
+    const text = btn.dataset.target + ' erkunden';
+    const lines = active.order.task.split('\n');
+    const task = lines.some(line => line.trim() === text)
+      ? lines.filter(line => line.trim() !== text).join('\n')
+      : (active.order.task ? active.order.task.replace(/\n*$/, '\n') : '') + text;
+    if (task.length > orderForm.elements.task.maxLength) {
+      active.notice = 'Der Erkundungsauftrag darf höchstens 600 Zeichen enthalten.';
+      render();
+      return;
+    }
+    active.order.task = task;
+    renderOrders(active);
+  });
+  orderForm.elements.recipient.addEventListener('input', () => {
+    active.order.other = true;
     active.order.recipient = orderForm.elements.recipient.value;
+    el('commandCancelOrder').hidden = false;
+  });
+  orderForm.elements.task.addEventListener('input', () => {
     active.order.task = orderForm.elements.task.value;
+    renderTargets(active);
     el('commandCancelOrder').hidden = false;
   });
   orderForm.addEventListener('submit', event => {
@@ -410,7 +475,7 @@ window.createCommandSheet = function createCommandSheet(call) {
       if ((draft.recipient || draft.task) && draft.id !== id && !confirm('Ungespeicherten Auftragsentwurf verwerfen?')) return;
       if (draft.id !== id) active.order = { id, expected:order, ...order };
       render();
-      orderForm.elements.recipient.focus();
+      el('commandRecipientSelect').focus();
     } else if (confirm('Erkundungsauftrag an „' + order.recipient + '“ entfernen?')) {
       void save(['orders',id],null,order,state => { if (state.order.id === id) state.order = newOrder(); });
     }
@@ -438,7 +503,7 @@ window.createCommandSheet = function createCommandSheet(call) {
       if (items.length) {
         const list = node('ul');
         for (const key of items) {
-          const detail = key === 'medical' ? ' · ' + medicalCount(sheet.sections[n]) + ' ×' : '';
+          const detail = counted.includes(key) ? ' · ' + measureCount(sheet.sections[n], key) + ' ×' : '';
           list.append(node('li', measures[key] + detail));
         }
         block.append(list);

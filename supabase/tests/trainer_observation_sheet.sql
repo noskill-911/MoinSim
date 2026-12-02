@@ -174,3 +174,98 @@ begin
 end;
 $verify_counts$;
 rollback;
+
+begin;
+do $verify_technical_counts$
+declare
+ owner_id uuid := gen_random_uuid();
+ exercise_id uuid := gen_random_uuid();
+ archive_id uuid := gen_random_uuid();
+ slot text;
+ measure text;
+ legacy jsonb;
+ stored jsonb;
+ report jsonb;
+ patch jsonb;
+ bad jsonb;
+begin
+ insert into auth.users(id,email,email_confirmed_at)
+ values(owner_id,'test+'||owner_id::text||'@example.invalid',clock_timestamp());
+ insert into traumasim_private.trainers(email) values('test+'||owner_id::text||'@example.invalid');
+ perform set_config('request.jwt.claim.sub',owner_id::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',owner_id,'role','authenticated')::text,true);
+ insert into public.traumasim_sessions(id,title,trainer_id,inactive_at)
+ values(exercise_id,'Technische Rettung Test',owner_id,null),(archive_id,'Technische Rettung Altarchiv',owner_id,clock_timestamp());
+ report := public.traumasim_observation(exercise_id);
+ foreach slot in array array['1','2','3'] loop
+   if report#>array['sections',slot,'technical_count'] is distinct from '0'::jsonb
+      or report#>array['sections',slot,'measures','binding'] is distinct from 'false'::jsonb
+      or report#>array['sections',slot,'measures','support'] is distinct from 'false'::jsonb then raise exception 'new sheet defaults'; end if;
+ end loop;
+
+ -- Sample of the preceding revision: current numeric medical care plus legacy technical checkbox.
+ legacy := traumasim_private.empty_observation_sheet();
+ foreach slot in array array['1','2','3'] loop
+   legacy := legacy #- array['sections',slot,'technical_count'] #- array['sections',slot,'measures','binding'] #- array['sections',slot,'measures','support'];
+ end loop;
+ legacy := jsonb_set(jsonb_set(legacy,'{sections,1,medical_count}','4'),'{sections,1,measures,medical}','true');
+ legacy := jsonb_set(jsonb_set(legacy,'{sections,1,measures,technical}','true'),'{sections,1,measures,pneumatic}','true');
+ insert into traumasim_private.exercise_observation_sheets(session_id,sheet) values(exercise_id,legacy),(archive_id,legacy);
+ report := public.traumasim_observation(archive_id);
+ if report->'editable' is distinct from 'false'::jsonb or report#>'{sections,1,technical_count}' is distinct from '1'::jsonb
+    or report#>'{sections,1,medical_count}' is distinct from '4'::jsonb or report#>'{sections,1,measures,pneumatic}' is distinct from 'true'::jsonb
+    or report#>'{sections,2,technical_count}' is distinct from '0'::jsonb or report#>'{sections,2,measures,support}' is distinct from 'false'::jsonb
+    or report#>'{sections,3,measures,binding}' is distinct from 'false'::jsonb then raise exception 'legacy archived counts or marks'; end if;
+ select s.sheet into strict stored from traumasim_private.exercise_observation_sheets s where session_id=archive_id;
+ if stored is distinct from legacy then raise exception 'archival read changed original'; end if;
+ begin
+   perform public.traumasim_observation(archive_id,'{"path":["sections","1","technical_count"],"value":2,"expected":1}');
+   raise exception 'technical archive write';
+ exception when object_not_in_prerequisite_state then null; end;
+
+ patch := '{"path":["sections","1","technical_count"],"value":2,"expected":1}';
+ report := public.traumasim_observation(exercise_id,patch);
+ if report#>'{sections,1,technical_count}' is distinct from '2'::jsonb or report#>'{sections,1,medical_count}' is distinct from '4'::jsonb then raise exception 'count independence'; end if;
+ begin
+   perform public.traumasim_observation(exercise_id,patch);
+   raise exception 'technical stale same-target increment';
+ exception when serialization_failure then null; end;
+ report := public.traumasim_observation(exercise_id,'{"path":["sections","1","measures","technical"],"value":true,"expected":false}');
+ if report#>'{sections,1,technical_count}' <> '2'::jsonb then raise exception 'legacy technical true reduced count'; end if;
+ report := public.traumasim_observation(exercise_id,'{"path":["sections","1","measures","technical"],"value":false,"expected":true}');
+ if report#>'{sections,1,technical_count}' <> '0'::jsonb or report#>'{sections,1,measures,pneumatic}' <> 'true'::jsonb then raise exception 'legacy clear or preserved method'; end if;
+ begin
+   perform public.traumasim_observation(exercise_id,'{"path":["sections","1","measures","hydraulic"],"value":true,"expected":false}');
+   raise exception 'zero count enabled hydraulic method';
+ exception when serialization_failure then null; end;
+ foreach measure in array array['binding','support'] loop
+   report := public.traumasim_observation(exercise_id,jsonb_build_object('path',array['sections','1','measures',measure],'value',true,'expected',false));
+   if report#>array['sections','1','measures',measure] is distinct from 'true'::jsonb
+      or report#>array['sections','2','measures',measure] is distinct from 'false'::jsonb or report#>'{sections,1,technical_count}' <> '0'::jsonb then
+     raise exception 'independent checkbox: %',measure;
+   end if;
+   begin
+     perform public.traumasim_observation(exercise_id,jsonb_build_object('path',array['sections','1','measures',measure],'value',1,'expected',true));
+     raise exception 'nonboolean: %',measure;
+   exception when invalid_parameter_value then null; end;
+ end loop;
+ report := public.traumasim_observation(exercise_id,'{"path":["sections","1","measures","technical"],"value":true,"expected":false}');
+ if report#>'{sections,1,technical_count}' <> '1'::jsonb then raise exception 'legacy true after clear'; end if;
+ perform public.traumasim_observation(exercise_id,'{"path":["sections","1","technical_count"],"value":9007199254740991,"expected":1}');
+ perform public.traumasim_observation(exercise_id,'{"path":["sections","1","measures","hydraulic"],"value":true,"expected":false}');
+ for bad in select value from jsonb_array_elements('[-1,0.2,"2",true,null,9007199254740992]') loop
+   begin
+     perform public.traumasim_observation(exercise_id,jsonb_build_object('path',array['sections','1','technical_count'],'value',bad,'expected',9007199254740991));
+     raise exception 'invalid technical count: %',bad;
+   exception when invalid_parameter_value then null; end;
+ end loop;
+ perform public.traumasim_observation(exercise_id,'{"path":["sections","1","technical_count"],"value":0,"expected":9007199254740991}');
+ perform public.traumasim_trainer('close',exercise_id,null,null);
+ report := public.traumasim_observation(exercise_id);
+ if report->'editable' is distinct from 'false'::jsonb or report#>'{sections,1,technical_count}' is distinct from '0'::jsonb
+    or report#>'{sections,1,measures,technical}' is distinct from 'false'::jsonb or report#>'{sections,1,measures,hydraulic}' is distinct from 'true'::jsonb
+    or report#>'{sections,1,medical_count}' is distinct from '4'::jsonb or report#>'{sections,1,measures,binding}' is distinct from 'true'::jsonb
+    or report#>'{sections,1,measures,support}' is distinct from 'true'::jsonb then raise exception 'archive preservation'; end if;
+end;
+$verify_technical_counts$;
+rollback;
