@@ -2597,7 +2597,7 @@ select cron.schedule('traumasim-midnight-reset', '* * * * *', 'select traumasim_
 create or replace function traumasim_private.empty_observation_sheet()
 returns jsonb language sql immutable set search_path = '' as $$
  with section as (
-   select jsonb_build_object('name','','measures',jsonb_build_object(
+   select jsonb_build_object('name','','medical_count',0,'measures',jsonb_build_object(
      'medical',false,'rolling',false,'sliding',false,'fire',false,'stabilization',false,
      'traffic',false,'technical',false,'pneumatic',false,'hydraulic',false)) as initial
  )
@@ -2627,6 +2627,8 @@ declare
  field_path text[];
  target jsonb;
  previous jsonb;
+ slot text;
+ is_counter boolean;
  invalid text := 'Ungültige Änderung am Beobachtungsbogen.';
  recipient text;
  task text;
@@ -2645,7 +2647,18 @@ begin
  end if;
  editable := closed_at is null and ends_at > clock_timestamp();
  select o.sheet into sheet from traumasim_private.exercise_observation_sheets o where o.session_id=p_session;
- if not found then sheet := traumasim_private.empty_observation_sheet(); end if;
+ if not found then
+   sheet := traumasim_private.empty_observation_sheet();
+ else
+   -- Upgrade legacy booleans in the response even for immutable archives.
+   -- Persist the normalized shape only when an actual edit is saved.
+   foreach slot in array array['1','2','3'] loop
+     if (sheet #> array['sections',slot,'medical_count']) is null then
+       sheet := jsonb_set(sheet,array['sections',slot,'medical_count'],
+         case when sheet #> array['sections',slot,'measures','medical']='true'::jsonb then '1'::jsonb else '0'::jsonb end);
+     end if;
+   end loop;
+ end if;
 
  if p_change is not null then
    if not editable then
@@ -2662,10 +2675,22 @@ begin
    select array_agg(v order by n) into field_path
    from jsonb_array_elements_text(p_change->'path') with ordinality as fields(v,n);
    target := p_change->'value';
+   is_counter := cardinality(field_path)=3 and field_path[1]='sections'
+     and field_path[2] in ('1','2','3') and field_path[3]='medical_count';
 
    -- The whitelist keeps addressing and validation on the server. Hidden section
    -- slots and the optional vehicle retain their entries when the layout changes.
    case
+   when is_counter then
+     if jsonb_typeof(target)<>'number' or jsonb_typeof(p_change->'expected')<>'number' then
+       raise exception using errcode='22023', message='Bitte eine ganze Anzahl ab null angeben.';
+     end if;
+     -- Keep every supported count exactly representable in the browser.
+     if exists (select from (values (target::numeric),((p_change->'expected')::numeric)) as input(n)
+                where n<0 or n<>trunc(n) or n>9007199254740991) then
+       raise exception using errcode='22023', message='Die Anzahl muss eine nichtnegative, exakt darstellbare ganze Zahl sein.';
+     end if;
+     target := to_jsonb(target::bigint);
    when field_path=array['section_count'] then
      if target not in ('1'::jsonb,'2'::jsonb,'3'::jsonb) then
        raise exception using errcode='22023', message=invalid;
@@ -2706,10 +2731,12 @@ begin
    end case;
 
    previous := coalesce(sheet #> field_path,'null'::jsonb);
+   -- Equal targets do not make competing increments idempotent: the second
+   -- observer must see the conflict, including when both attempted 0 -> 1.
+   if previous is distinct from p_change->'expected' and (is_counter or target is distinct from previous) then
+     raise exception using errcode='40001', message='Dieser Eintrag wurde inzwischen geändert. Bitte den aktuellen Stand prüfen.';
+   end if;
    if target is distinct from previous then
-     if previous is distinct from p_change->'expected' then
-       raise exception using errcode='40001', message='Dieser Eintrag wurde inzwischen geändert. Bitte den aktuellen Stand prüfen.';
-     end if;
      if (case when field_path[1]='sections' then field_path[2]::integer > (sheet->>'section_count')::integer else false end)
         or (field_path[1]='vehicles' and
           ((field_path[2]='gwr2' and sheet->'include_gwr2'='false'::jsonb)
@@ -2724,6 +2751,14 @@ begin
        sheet := jsonb_set(sheet #- field_path,'{order_ids}',(sheet->'order_ids')-field_path[2]);
      else
        sheet := jsonb_set(sheet,field_path,target);
+       if is_counter then
+         sheet := jsonb_set(sheet,array['sections',field_path[2],'measures','medical'],to_jsonb(target::numeric>0));
+       elsif field_path=array['sections',field_path[2],'measures','medical'] then
+         -- Old clients still send a checkbox. A repeated true keeps a higher
+         -- count via the unchanged-value path; explicitly clearing it resets to zero.
+         sheet := jsonb_set(sheet,array['sections',field_path[2],'medical_count'],
+           case when target='true'::jsonb then '1'::jsonb else '0'::jsonb end);
+       end if;
        if field_path[1]='orders' and previous='null'::jsonb then
          sheet := jsonb_set(sheet,'{order_ids}',(sheet->'order_ids')||jsonb_build_array(field_path[2]));
        end if;

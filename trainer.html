@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>MoinSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=command-sheet">
+  <link rel="stylesheet" href="style.css?v=ea-matrix-count">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -405,21 +405,23 @@
               <div><span id="commandCountLabel">Anzahl Einsatzabschnitte</span><div class="command-segments" id="commandCount" role="group" aria-labelledby="commandCountLabel"></div></div>
               <label class="command-choice"><input type="checkbox" id="commandGwr2"> GW-R2 dabei</label>
             </div>
+            <form id="commandNameForm" class="command-name-form">
+              <label>Einsatzabschnitt<select id="commandNameSection"></select></label>
+              <label>Bezeichnung<input id="commandSectionName" maxlength="100" placeholder="z. B. Technische Rettung" autocomplete="off"></label>
+              <button class="action-secondary" type="submit">Namen speichern</button>
+            </form>
             <ul id="commandSectionNames" class="command-section-names" aria-label="Bezeichnungen der aktiven Einsatzabschnitte" hidden></ul>
             <div id="commandVehicles" class="command-vehicles"></div>
             <p id="commandRetained" class="muted small" hidden></p>
           </section>
           <section class="command-block" aria-labelledby="commandMeasuresTitle">
             <h3 id="commandMeasuresTitle" tabindex="-1">Maßnahmen je Einsatzabschnitt</h3>
-            <div id="commandSectionTabs" class="command-segments command-tabs" role="group" aria-label="Einsatzabschnitt auswählen"></div>
-            <p id="commandAssignedVehicles" class="command-assigned muted"></p>
-            <form id="commandNameForm" class="command-name-form">
-              <label for="commandSectionName">Bezeichnung</label>
-              <input id="commandSectionName" maxlength="100" placeholder="z. B. Technische Rettung" autocomplete="off">
-              <button class="action-secondary" type="submit">Namen speichern</button>
-            </form>
-            <div id="commandMeasures" class="command-checks" role="group" aria-label="Beobachtete Maßnahmen"></div>
-            <div id="commandMethods" hidden><h4>Rettungsmittel</h4><div class="command-checks" role="group" aria-label="Rettungsmittel"></div></div>
+            <div class="command-matrix-wrap">
+              <table id="commandMatrix" class="command-matrix" aria-labelledby="commandMeasuresTitle">
+                <thead><tr><th scope="col">Maßnahme</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
           </section>
         </fieldset>
       </section>
@@ -692,7 +694,7 @@
 <script src="scenario-validation.js?v=clinical-values"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=clinical-values"></script>
-<script src="observation.js?v=command-sheet"></script>
+<script src="observation.js?v=ea-matrix-count"></script>
 <script src="trainer.js?v=command-sheet"></script>
 </body>
 </html>

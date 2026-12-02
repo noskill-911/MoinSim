@@ -128,7 +128,7 @@ In der **Live-Übung** können Ausbilder zwischen den Patienten und dem Beobacht
 
 - **Erkundung:** Empfänger und Wortlaut des Auftrags zusammen erfassen, zum Beispiel „HLF 1“ und „Anzahl der Insassen und Zugänglichkeit von der Beifahrerseite erkunden“.
 - **Abschnittsbildung:** Einen bis drei Einsatzabschnitte eintragen und nach der beobachteten Gliederung benennen. HLF 1, Drehleiter und HLF 2 lassen sich jeweils einem Abschnitt zuordnen oder wieder freigeben. Bei Bedarf kommt der GW-R2 hinzu. Der ELW dient als Führungsstelle.
-- **Maßnahmen:** Den jeweiligen Abschnitt öffnen und die beobachteten Maßnahmen markieren. Wegrollen und Wegrutschen sind getrennt erfasst. Zur technischen Rettung können Pneumatik und Hydraulik vermerkt werden.
+- **Maßnahmen:** Jeder aktive Einsatzabschnitt hat eine eigene Spalte. Medizinische Erstversorgungen mit **+** und **−** je Abschnitt zählen. Für jede weitere Maßnahme das Kästchen in der betreffenden Spalte markieren. Wegrollen und Wegrutschen sind getrennt erfasst. Zur technischen Rettung können Pneumatik und Hydraulik vermerkt werden.
 
 Der Bogen gehört zur einzelnen Übung. Nach dem Deaktivieren lässt sich der gespeicherte Stand im eigenen Übungsbericht nachlesen.
 

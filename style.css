@@ -873,14 +873,35 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
 .command-vehicle { display: grid; grid-template-columns: minmax(5.5rem, 8rem) 1fr; align-items: center; gap: .5rem; padding-block: .4rem; border-bottom: 1px solid var(--line); }
 .command-assignment { width: auto; display: flex; flex-wrap: nowrap; touch-action: pan-y; user-select: none; }
 .command-assignment button { flex: 1 1 0; min-width: 0; }
-.command-tabs { gap: .4rem; margin-top: .7rem; }
-.command-tabs button { overflow-wrap: anywhere; }
-.command-tabs button[data-section-tab] { border-radius: var(--radius); margin-left: 0; }
-.command-assigned { margin: .55rem 0; font-size: .92rem; }
-.command-name-form { grid-template-columns: minmax(0,1fr) auto; align-items: stretch; max-width: 38rem; }
-.command-name-form label { grid-column: 1 / -1; }
-.command-name-form input { margin-top: 0 !important; }
-.command-checks { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: .4rem; margin-top: .75rem; }
+.command-name-form { grid-template-columns: auto minmax(8rem, 1fr) auto; max-width: 42rem; }
+.command-name-form select { display: block; min-height: 2.45rem; width: 100%; margin-top: .2rem; }
+.command-matrix-wrap { margin-top: .75rem; }
+.command-matrix { border-collapse: collapse; table-layout: fixed; width: 100%; font-variant-numeric: tabular-nums; }
+.command-matrix :is(th,td) { border: 1px solid var(--line); padding: 0; text-align: center; overflow-wrap: anywhere; }
+.command-matrix thead th { background: var(--surface-soft); color: var(--navy); vertical-align: top; padding: .6rem .35rem; }
+.command-matrix thead th:first-child { width: 34%; vertical-align: middle; }
+.command-matrix th:first-child { text-align: left; padding-inline: .7rem; }
+.command-matrix thead :is(strong,span,small) { display: block; }
+.command-matrix thead span { font-weight: 500; }
+.command-matrix thead small { color: var(--muted); font-weight: 400; }
+.command-matrix tbody th { font-weight: 550; line-height: 1.25; padding-block: .4rem; hyphens: auto; }
+.command-matrix .command-method th { padding-left: 1.5rem; font-weight: 400; }
+.command-matrix td:has(:checked) { background: var(--active-surface); }
+.command-matrix td label { display: grid; min-height: 2.8rem; place-items: center; cursor: pointer; }
+.command-matrix td input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--blue); cursor: inherit; }
+.command-matrix label:has(input:disabled) { cursor: default; opacity: .48; }
+.command-stepper { display: flex; align-items: center; justify-content: center; gap: .3rem; padding: .35rem .1rem; }
+.command-stepper button { width: 2.4rem; min-width: 0; min-height: 2.5rem; padding: .2rem; font-size: 1.1rem; }
+.command-stepper output { min-width: 1.3em; font-weight: 700; }
+@media (max-width: 650px) {
+  .command-matrix thead th:first-child { width: 37%; }
+  .command-matrix th:first-child { padding-inline: .35rem; }
+  .command-matrix .command-method th { padding-left: .75rem; }
+  .command-matrix { font-size: .9rem; }
+  .command-stepper { display: grid; grid-template-columns: repeat(2, minmax(0, 2.2rem)); gap: .15rem; }
+  .command-stepper output { grid-column: 1 / -1; grid-row: 1; }
+  .command-stepper button { width: 100%; min-height: 2rem; }
+}
 .command-choice { display: flex; min-height: 2.75rem; align-items: center; gap: .55rem; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: .35rem .65rem; cursor: pointer; }
 .command-choice:has(:checked) { background: var(--active-surface); border-color: var(--blue); }
 .command-choice input[type="checkbox"] { width: 1.05rem; height: 1.05rem; flex-shrink: 0; margin: 0; accent-color: var(--blue); }

@@ -155,20 +155,15 @@ window.createCommandSheet = function createCommandSheet(call) {
       hidden.length ? hidden.map(n => 'EA ' + n).join(', ') + ' ausgeblendet. Beim Erhöhen der Abschnittszahl erscheinen die Einträge wieder.' : '',
       !sheet.include_gwr2 && sheet.vehicles.gwr2 ? 'Die Zuordnung des GW-R2 bleibt für die erneute Auswahl gespeichert.' : ''
     ].filter(Boolean).join(' ');
-    for (const btn of el('commandSectionTabs').children) {
-      const n = +btn.dataset.sectionTab;
-      btn.hidden = n > sheet.section_count;
-      btn.textContent = ea(n, sheet);
-      btn.setAttribute('aria-pressed', String(n === active.section));
+    const nameSelector = el('commandNameSection');
+    if (nameSelector.options.length !== sheet.section_count) {
+      nameSelector.replaceChildren(...slots.slice(0, sheet.section_count).map(n => new Option('EA ' + n, n)));
     }
-    const assigned = Object.keys(vehicles).filter(k => (k !== 'gwr2' || sheet.include_gwr2) && sheet.vehicles[k] === active.section);
-    el('commandAssignedVehicles').textContent = assigned.length
-      ? 'Zugeordnet: ' + assigned.map(k => vehicles[k]).join(' · ') : 'Diesem Abschnitt sind keine Fahrzeuge zugeordnet.';
+    nameSelector.value = active.section;
     const section = sheet.sections[active.section];
     assignFormText(el('commandSectionName'), active.names[active.section]?.value ?? section.name);
     el('commandNameForm').querySelector('button').disabled = writing || !active.names[active.section];
-    for (const input of el('commandSheet').querySelectorAll('[data-measure]')) input.checked = section.measures[input.dataset.measure];
-    el('commandMethods').hidden = !section.measures.technical;
+    renderMatrix(sheet);
     renderOrders(active);
   }
 
@@ -216,10 +211,7 @@ window.createCommandSheet = function createCommandSheet(call) {
     }
   }
 
-  for (const n of slots) {
-    el('commandCount').append(button(String(n), { count: n }));
-    el('commandSectionTabs').append(button('EA ' + n, { sectionTab: n }));
-  }
+  for (const n of slots) el('commandCount').append(button(String(n), { count: n }));
   for (const [key,label] of Object.entries(vehicles)) {
     const row = node('div');
     row.className = 'command-vehicle';
@@ -235,15 +227,84 @@ window.createCommandSheet = function createCommandSheet(call) {
     row.append(node('strong',label),control);
     el('commandVehicles').append(row);
   }
-  for (const [key,label] of Object.entries(measures)) {
-    const wrap = node('label');
-    wrap.className = 'command-choice';
-    const input = node('input');
-    input.type = 'checkbox';
-    input.dataset.measure = key;
-    wrap.append(input, document.createTextNode(label));
-    const group = methods.includes(key) ? el('commandMethods').querySelector('.command-checks') : el('commandMeasures');
-    group.append(wrap);
+  const matrix = el('commandMatrix');
+  const header = matrix.tHead.rows[0];
+  const measureRows = new Map();
+
+  function medicalCount(section) {
+    return section.medical_count ?? Number(section.measures.medical);
+  }
+
+  for (const n of slots) {
+    const cell = node('th');
+    cell.scope = 'col';
+    cell.append(node('strong', 'EA ' + n), node('span'), node('small'));
+    header.append(cell);
+  }
+  for (const [key, label] of Object.entries(measures)) {
+    const row = matrix.tBodies[0].insertRow();
+    const title = node('th', label);
+    title.scope = 'row';
+    row.append(title);
+    if (methods.includes(key)) row.className = 'command-method';
+    measureRows.set(key, row);
+    for (const n of slots) {
+      const cell = row.insertCell();
+      if (key === 'medical') {
+        const stepper = node('div');
+        stepper.className = 'command-stepper';
+        const value = node('output');
+        value.dataset.section = n;
+        value.setAttribute('aria-label', label + ' · EA ' + n);
+        const change = step => {
+          const btn = button(step > 0 ? '+' : '−', { medicalStep: step, section: n });
+          btn.setAttribute('aria-label', 'Eine Erstversorgung ' + (step > 0 ? 'hinzufügen' : 'abziehen') + ' · EA ' + n);
+          return btn;
+        };
+        stepper.append(change(-1), value, change(1));
+        cell.append(stepper);
+      } else {
+        const wrap = node('label');
+        const input = node('input');
+        input.type = 'checkbox';
+        Object.assign(input.dataset, { measure: key, section: n });
+        input.setAttribute('aria-label', label + ' · EA ' + n);
+        wrap.append(input);
+        cell.append(wrap);
+      }
+    }
+  }
+
+  function renderMatrix(sheet) {
+    const sections = slots.slice(0, sheet.section_count);
+    for (const n of slots) {
+      const column = header.cells[n];
+      column.hidden = n > sheet.section_count;
+      const section = sheet.sections[n];
+      column.children[1].textContent = section.name;
+      column.children[2].textContent = Object.keys(vehicles)
+        .filter(k => (k !== 'gwr2' || sheet.include_gwr2) && sheet.vehicles[k] === n)
+        .map(k => vehicles[k]).join(' · ');
+    }
+    for (const [key, row] of measureRows) {
+      const method = methods.includes(key);
+      row.hidden = method && !sections.some(n => sheet.sections[n].measures.technical);
+      for (const n of slots) {
+        const cell = row.cells[n];
+        cell.hidden = n > sheet.section_count;
+        const section = sheet.sections[n];
+        if (key === 'medical') {
+          const count = medicalCount(section);
+          const value = cell.querySelector('output');
+          if (value.value !== String(count)) value.value = String(count);
+          cell.querySelector('[data-medical-step="-1"]').disabled = count === 0;
+        } else {
+          const input = cell.querySelector('input');
+          input.disabled = method && !section.measures.technical;
+          input.checked = !input.disabled && section.measures[key];
+        }
+      }
+    }
   }
 
   el('showLivePatients').addEventListener('click', () => switchView(false));
@@ -259,9 +320,9 @@ window.createCommandSheet = function createCommandSheet(call) {
       void save(['section_count'], +btn.dataset.count, active.sheet.section_count);
   });
   el('commandGwr2').addEventListener('change', event => { void save(['include_gwr2'], event.target.checked, active.sheet.include_gwr2); });
-  el('commandSectionTabs').addEventListener('click', event => {
-    const btn = event.target.closest('[data-section-tab]');
-    if (btn) { active.section = +btn.dataset.sectionTab; render(); }
+  el('commandNameSection').addEventListener('change', event => {
+    active.section = Number(event.target.value);
+    render();
   });
 
   function assignVehicle(btn) {
@@ -292,9 +353,16 @@ window.createCommandSheet = function createCommandSheet(call) {
     if (!dragged || event.detail === 0) assignVehicle(event.target.closest('[data-vehicle]'));
     dragged = false;
   });
-  for (const id of ['commandMeasures','commandMethods']) el(id).addEventListener('change', event => {
-    const key = event.target.dataset.measure;
-    if (key) void save(['sections', String(active.section), 'measures', key], event.target.checked, active.sheet.sections[active.section].measures[key]);
+  matrix.addEventListener('change', event => {
+    const { measure, section } = event.target.dataset;
+    if (measure) void save(['sections', section, 'measures', measure], event.target.checked, active.sheet.sections[section].measures[measure]);
+  });
+  matrix.addEventListener('click', event => {
+    const btn = event.target.closest('[data-medical-step]');
+    if (!btn || btn.disabled) return;
+    const { medicalStep, section } = btn.dataset;
+    const count = medicalCount(active.sheet.sections[section]);
+    void save(['sections', section, 'medical_count'], count + Number(medicalStep), count);
   });
 
   el('commandSectionName').addEventListener('input', event => {
@@ -369,7 +437,10 @@ window.createCommandSheet = function createCommandSheet(call) {
       const items = visibleMeasures(sheet.sections[n]);
       if (items.length) {
         const list = node('ul');
-        for (const key of items) list.append(node('li',measures[key]));
+        for (const key of items) {
+          const detail = key === 'medical' ? ' · ' + medicalCount(sheet.sections[n]) + ' ×' : '';
+          list.append(node('li', measures[key] + detail));
+        }
         block.append(list);
       } else block.append(node('p','Keine Maßnahmen erfasst.'));
       parent.append(block);
