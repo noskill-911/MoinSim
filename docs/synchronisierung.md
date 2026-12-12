@@ -51,13 +51,14 @@
 4. Beim Zurücksetzen bleibt der Zugangscode gültig. Bereits geöffnete Geräte
    zeigen „Wartet auf Start“. Ein erneuter Aufruf oder „Patient starten“ startet
    die neue Runde. Einzelreset und Übungsreset ändern den zentralen Zustand.
-   Jeden Tag um **00:00 Uhr Hamburger Zeit** setzt der Server alle aktiven Übungen
-   zurück, auch wenn kein Browser geöffnet ist. Eintreffzeit, Patientenverläufe,
-   Sichtungsentscheidungen und dokumentierte Maßnahmen beginnen mit der nächsten
-   Runde neu. Besetzung, Einstellungen und QR-Codes bleiben erhalten. Die
-   ursprüngliche Gültigkeitsfrist der QR-Codes läuft weiter. Um die Zeiten für
-   eine spätere Nachbesprechung zu behalten, die Übung vor Mitternacht
-   **deaktivieren**. Inaktive und bereits abgelaufene Übungen behalten ihren Bericht.
+   **Neuen Durchlauf starten** sichert den bisherigen Bericht mit Sichtungsentscheidungen,
+   Patientenzeitpunkten, Beobachtungsbogen und Zeitverlauf. Um **00:00 Uhr Hamburger Zeit**
+   erfolgt der gleiche Wechsel für aktive Übungen automatisch. Die neue Gruppe beginnt
+   mit leerem Bogen, leeren Patientenverläufen und neuer Zeitmessung. Besetzung,
+   Einstellungen und QR-Codes bleiben mit ihrer bisherigen Gültigkeitsfrist erhalten.
+   Beim Einzelreset wird nur der ausgewählte Patientenverlauf gelöscht. Der Zeitverlauf
+   vermerkt den Einzelreset. Wenn die Zeiten erhalten bleiben sollen, vorher einen
+   Bericht exportieren oder einen neuen Durchlauf starten.
 5. Unter **Übung** stehen die Besetzungszahlen direkt in der Patientenübersicht.
    Die Tabelle zählt jede Person einmal nach ihrer aktuellen Soll-SK und dem
    jüngsten dokumentierten Schritt. Erstversorgung, Betreuung und die
@@ -126,11 +127,62 @@
 
 In der **Live-Übung** können Ausbilder zwischen den Patienten und dem Beobachtungsbogen wechseln. Der Bogen dokumentiert die Führungsentscheidungen einer Übung für die Nachbesprechung.
 
-- **Erkundung:** In der Tabelle stehen Melder, HLF 1, Drehleiter und HLF 2. Über **GWR-2 dabei** kommt dessen Zeile hinzu. Rechts die Pkw der Übung und das Umfeld einzeln antippen. Jede Einheit kann mehrere Ziele übernehmen, auch gemeinsam mit anderen Einheiten. Durch Ziehen lässt sich ein ausgewähltes Ziel wechseln. **Frei** hebt die Zielauswahl der betreffenden Einheit auf. Unter **Auftragsliste und Freitext** lassen sich zusätzliche Aufträge erfassen und bestehende bearbeiten.
+- **Erkundung:** In der Tabelle stehen Melder, HLF 1, Drehleiter und HLF 2. Über **GWR-2 dabei** kommt dessen Zeile hinzu. Rechts Pkw, Lkw, Bus, Einklemmung und Umfeld einzeln antippen. Die Auswahl ergibt sich aus der Übung. Jede Einheit kann mehrere Ziele übernehmen, auch gemeinsam mit anderen Einheiten. Durch Ziehen lässt sich ein ausgewähltes Ziel wechseln. **Frei** hebt die Zielauswahl der betreffenden Einheit auf. Unter **Auftragsliste und Freitext** lassen sich zusätzliche Aufträge erfassen und bestehende bearbeiten.
 - **Abschnittsbildung:** Einen bis drei Einsatzabschnitte eintragen und nach der beobachteten Gliederung benennen. HLF 1, Drehleiter und HLF 2 lassen sich jeweils einem Abschnitt zuordnen oder wieder freigeben. Bei Bedarf kommt der GWR-2 hinzu. Der ELW dient als Führungsstelle.
 - **Maßnahmen:** Jeder aktive Einsatzabschnitt hat eine eigene Spalte. Binden und Betreuen einzeln markieren. Medizinische Erstversorgungen und technische Rettungen mit **+** und **−** je Abschnitt zählen. Wegrollen und Wegrutschen sind getrennt erfasst. Zur technischen Rettung können Pneumatik und Hydraulik vermerkt werden.
 
-Der Bogen gehört zur einzelnen Übung. Nach dem Deaktivieren lässt sich der gespeicherte Stand im eigenen Übungsbericht nachlesen.
+Unter **Führung** kannst du Einsatzorte, Abschnittsleitungen und Patientenzahlen
+ergänzen. Für Meldungen und Führungsaufgaben gibt es vier Beobachtungsstufen.
+Eine leere Auswahl bedeutet, dass noch keine Beobachtung erfasst ist. Erneutes
+Antippen hebt die Auswahl auf. Nachforderungen lassen sich einzeln zählen.
+Für die Nachbesprechung stehen drei Leitfragen und drei Lernziele zur Verfügung.
+Freitexte einzeln speichern und auf Funktionen oder Rufnamen beschränken.
+**Rückgängig** nimmt die letzte gespeicherte Bogenänderung des gesamten Teams
+zurück. Die Korrektur bleibt im Zeitverlauf erkennbar.
+
+Auf breiten Geräten zeigt **Nebeneinander** Bogen und Patienten gleichzeitig.
+Über **Soll-SK ändern** kann die Übungsleitung eine Reaktion auf die Versorgung
+oder Rettung simulieren und den Anlass zum Wechsel dokumentieren.
+Die Einträge im Beobachtungsbogen haben keine automatische medizinische Wirkung.
+
+### Team und Auswertung
+
+Unter **Live-Übung → Team einteilen** trägt die Übungsleitung bestätigte
+Ausbilderkonten ein. Die Beteiligten öffnen **Übersicht → Teamübungen**.
+
+| Rolle | Zugriff im Durchlauf |
+| --- | --- |
+| Beobachtung | Beobachtungsbogen einsehen und bearbeiten |
+| Patientensteuerung | Patientenstand einsehen und Soll-SK ändern |
+| Gast | Patientenstand lesen |
+
+Der Zugang endet beim Entziehen, beim Durchlaufwechsel, beim Deaktivieren
+oder mit Ablauf der Übung. Bei einer Reaktivierung das Team erneut einteilen.
+Vorhandene Leselinks für den Patientenbericht werden separat verwaltet und
+bleiben beim Durchlaufwechsel bestehen. Sie enthalten keinen Beobachtungsbogen.
+
+**Live-Übung → Auswertung** zeigt der Übungsleitung den aktuellen Durchlauf
+sowie die gesicherten Berichte. Bei inaktiven Übungen führt **Bericht ansehen →
+Auswertung aller Durchläufe** zur Auswahl. **Drucken / PDF** öffnet den
+Druckdialog. Dort kann der Bericht als PDF gespeichert werden. **CSV herunterladen**
+exportiert den gewählten Durchlauf. Vor dem Export offene Entwürfe speichern
+und den Bericht aktualisieren. Die Zeitleiste ordnet Patientenereignisse und
+Beobachtungen nach Zeitpunkt. Ohne Eintreffzeit erscheinen Ortszeiten.
+Die Soll-SK bezieht sich bei jeder Entscheidung auf den Zeitpunkt der Auswahl.
+Für frühere Bogeneinträge ohne Zeitstempel wird keine Uhrzeit nachträglich erfunden.
+**Übung löschen** entfernt auch alle zugehörigen Durchläufe und Berichte.
+
+### Verbindungsabbruch
+
+Im geöffneten Bogen der Übungsleitung lassen sich bei erkannter Netzunterbrechung
+Maßnahmen, Abschnitts- und Fahrzeugzuordnungen und Führungsbeobachtungen vormerken.
+Die Einträge liegen nur im geöffneten Tab. Bis zum Abgleich angemeldet bleiben,
+die Seite weder neu laden noch schließen. Nach Wiederverbindung den Speicherstatus
+prüfen und gegebenenfalls **Jetzt abgleichen** wählen. Im Zeitverlauf zählt der
+Speicherzeitpunkt auf dem Server. Bei Konflikten bleibt der Abgleich stehen.
+Offene Angaben vor dem Verwerfen separat sichern. Wenn inzwischen ein neuer
+Durchlauf läuft, zeigt der Bogen die lokale Kopie separat an. Erkundung,
+Rückgängig, Teamzugriff und Patientensteuerung benötigen eine Verbindung.
 
 Unter **Konfiguration → Sichtung in der Schüleransicht** können Ausbilder
 pro Übung **Eigene Sichtung vor Auflösung** aktivieren. Teilnehmende wählen
@@ -279,7 +331,7 @@ kann auf einen Lkw oder eine Einklemmungsstelle eingegrenzt werden.
 - Bestehende Zugänge stehen in `traumasim_private.trainers(email)`. Neue
   Freigaben erteilt das bestätigte Inhaberkonto über die Ausbilderansicht.
   Die RPC prüft die serverseitig bestätigte Adresse aus Supabase Auth und
-  bei jeder Übungsaktion den Eigentümer der Übung.
+  bei jeder Übungsaktion die Eigentümerschaft oder die zugewiesene Teamrolle.
 - Für Einladungen die Edge Function `trainer-enrollment` bereitstellen.
   Die Aktivierung prüft serverseitig das befristete Einladungstoken und setzt
   über Supabase Auth das gewählte Passwort. Die Einladung wird über das
@@ -297,6 +349,20 @@ kann auf einen Lkw oder eine Einklemmungsstelle eingegrenzt werden.
 - Im öffentlichen Repository stehen die mitgelieferten Beispielmodelle.
   Im laufenden Schülerbetrieb liefert die API nur die aktuell freigegebenen
   Werte. Ausbilderdaten, Zugangscodes und Übungszustand gehören nicht in Git.
+
+## Übergabe und Betrieb
+
+Bei personellem Wechsel das bisherige Konto sperren, Sitzungen beenden und
+laufende Übungen deaktivieren. Die Datenbank verhindert das Löschen eines
+Kontos mit eigenen Übungen oder Vorlagen. Die Datenbankadministration kann
+mit `traumasim_private.handover(p_from uuid, p_to uuid)` Übungen einschließlich
+Berichten und Vorlagen auf ein bestätigtes Ausbilderkonto übertragen.
+Beide Konto-IDs vorher abgleichen. Gleichnamige Vorlagen im Zielkonto vorab
+umbenennen. Bei einem Konflikt bricht die gesamte Übertragung ab. Freigaben
+für übertragene Übungen und Zugänge des bisherigen Kontos werden entzogen.
+Nach der Übergabe Besitz und Zugriff prüfen, Freigaben bei Bedarf neu erteilen.
+Die Funktion überträgt keine Projektadministration bei GitHub, Supabase oder
+im E-Mail-Konto. Die Zuständigkeiten für diese Dienste sind gesondert zu klären.
 
 ## Abnahme
 

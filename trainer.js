@@ -26,6 +26,9 @@
   let auth = null;
   let persistentSession = false;
   let exercise = null;
+  window.MoinTeam.init((action, id = null, email = null, duty = null, patient = null, request = null) =>
+    rpc({p_action:action,p_session:id,p_email:email,p_duty:duty,p_patient:patient,p_request:request}, api.team),
+    () => exercise, commandSheet);
   let busy = false;
   let polling = false;
   let actionVersion = 0;
@@ -288,7 +291,7 @@
     const triageMode = next?.triage_mode ?? 'automatic';
     if (changed || (exercise?.triage_mode ?? 'automatic') !== triageMode) el('triageMode').value = triageMode;
     exercise = next;
-    const reconTargets = next ? [...new Set(next.patients.filter(patient => stationKind(patient) === 'car').map(stationGroup))]
+    const reconTargets = next ? [...new Set(next.patients.filter(patient => stationKind(patient) !== 'other').map(stationGroup))]
       .sort(compareStationGroups) : [];
     commandSheet.setExercise(next, reconTargets);
     if (changed) {
@@ -1173,6 +1176,7 @@
         message('Der Verlauf wurde inzwischen geändert. Bitte die neue Auswahl prüfen.', 'patientCourseFeedback');
       }
       selector.value = committed;
+      el('patientCourseReason').value = '';
       selector.dataset.version = version;
       selector.dataset.committed = committed;
       selector.dataset.patientKey = el('patientDetail').dataset.patientKey;
@@ -1212,7 +1216,7 @@
     if (!patient || busy || el('applyPatientCategory').disabled) return;
     const sessionId = exercise.id;
     const category = el('patientTargetCategory').value;
-    const selection = { category, revision: patient.revision, version: patient.category_version };
+    const selection = { category, reason:el('patientCourseReason').value, revision: patient.revision, version: patient.category_version };
     void run(async () => {
       let next;
       try {
@@ -1386,6 +1390,8 @@
       try { localStorage.removeItem(sessionKey); } catch {}
     }
     auth = null;
+    window.MoinTeam.clear();
+    closeRun();
     commandSheet.clearDrafts();
     if (el('shareExerciseDialog').open) el('shareExerciseDialog').close();
     persistentSession = false;
@@ -1516,6 +1522,54 @@
     return card;
   }
 
+  let runSession = null;
+  let runRequest = 0;
+  function closeRun() {
+    runSession = null;
+    runRequest++;
+    const dialog = el('runDialog');
+    if (dialog.open) dialog.close();
+    el('runContent').replaceChildren();
+    el('selectRun').replaceChildren();
+    el('runStatus').textContent = '';
+  }
+  async function loadRun(number = null) {
+    if (!runSession) return;
+    const generation = ++runRequest;
+    const select = el('selectRun');
+    select.disabled = true;
+    el('runContent').replaceChildren();
+    el('runStatus').textContent = 'Bericht wird geladen …';
+    try {
+      const data = await rpc({p_session:runSession,p_run:number},api.report);
+      if (generation !== runRequest) return;
+      select.replaceChildren(new Option('Durchlauf ' + data.current + (data.report.active && data.current === data.run_no ? ' · läuft' : ' · zuletzt'), data.current),
+        ...data.runs.map(r => new Option('Durchlauf ' + r.number + ' · ' + archiveTimestamp(r.ended_at) +
+          (r.reason === 'midnight' ? ' · Tageswechsel' : ''),r.number)));
+      select.value = String(data.run_no);
+      el('runStatus').textContent = commandSheet.pending(runSession) ?
+        'Der Bericht enthält nur gespeicherte Angaben. Im Bogen sind noch Eingaben offen.' :
+        'Gespeicherter Stand · ' + new Date().toLocaleTimeString('de-DE') + ' Uhr';
+      window.renderRunReport(el('runContent'),data);
+    } catch (error) {
+      if (generation === runRequest) el('runStatus').textContent = 'Bericht konnte nicht geladen werden. ' + error.message;
+    } finally {
+      if (generation === runRequest) select.disabled = false;
+    }
+  }
+  function showRuns(id) {
+    if (!id) return;
+    runSession = id;
+    el('runDialog').showModal();
+    void loadRun();
+  }
+  el('showRun').addEventListener('click', () => showRuns(exercise?.id));
+  el('archiveRuns').addEventListener('click', () => showRuns(archiveReportView?.report.id));
+  el('selectRun').addEventListener('change', e => void loadRun(Number(e.target.value)));
+  el('refreshRun').addEventListener('click', () => void loadRun(Number(el('selectRun').value) || null));
+  el('closeRun').addEventListener('click',closeRun);
+  el('runDialog').addEventListener('close', () => { if (!el('runDialog').open) closeRun(); });
+
   function archiveTimestamp(value) {
     const time = Date.parse(value);
     return Number.isFinite(time) ? archiveDate.format(time) : '';
@@ -1629,6 +1683,7 @@
 
   function openArchiveReport(report, { shared = false, refresh = null, returnFocus = null } = {}) {
     archiveReportView = { report, refresh, returnFocus };
+    el('archiveRuns').hidden = shared;
     commandSheet.setReport(shared ? null : report.id);
     el('archiveReportAccess').textContent = shared ? 'Freigegebene Übung · Lesezugriff' : 'Archivbericht · Lesezugriff';
     el('refreshArchiveReport').hidden = !refresh;
@@ -1767,9 +1822,10 @@
   function confirmExerciseAction(action, item, patient) {
     const title = 'Übung „' + item.title + '“';
     const prompt = {
-      close: [title + ' deaktivieren?', 'Die QR-Zugänge werden gesperrt. Du kannst die Übung später reaktivieren.', 'Übung deaktivieren'],
-      delete: [title + ' endgültig löschen?', 'Alle Patienten und erfassten Zeiten dieser Übung werden dauerhaft gelöscht.', 'Endgültig löschen'],
-      reset_all: [title + ' zurücksetzen?', 'Alle Patientenverläufe, die Eintreffzeit und die erfassten Patientenzeitpunkte werden zurückgesetzt. Die Besetzung bleibt erhalten.', 'Ganze Übung zurücksetzen'],
+      close: [title + ' deaktivieren?', 'QR-Zugänge werden gesperrt und Teamrollen beendet. Du kannst die Übung später reaktivieren.', 'Übung deaktivieren'],
+      delete: [title + ' endgültig löschen?', 'Alle Durchläufe, Patienten, Beobachtungsbögen, Zeitverläufe und Berichte dieser Übung werden dauerhaft gelöscht.', 'Endgültig löschen'],
+      reset_all: ['Neuen Durchlauf für ' + title + ' starten?', (commandSheet.pending(item.id) ? 'Achtung, ungespeicherte Eingaben werden verworfen. ' : '') +
+        'Der bisherige Bericht mit Patienten und Bogen bleibt in der Auswertung. Zeiten, Patientenverläufe und Bogen starten leer. Teamrollen enden. Besetzung und QR-Codes bleiben erhalten.', 'Neuen Durchlauf starten'],
       clear_arrival: ['Eintreffzeit für ' + title + ' zurücksetzen?', 'Nur die Referenzzeit wird entfernt. Patientenverläufe und dokumentierte Zeitpunkte bleiben erhalten.', 'Zeitmessung zurücksetzen'],
       reset: [patient && patientOptionLabel(patient) + ' zurücksetzen?', 'In der ' + title + ' werden Verlauf und Zeitpunkte dieser Person zurückgesetzt. Alle übrigen Patienten behalten ihren Stand.', 'Patient zurücksetzen']
     }[action];
@@ -2206,6 +2262,7 @@
   });
 
   el('logout').addEventListener('click', () => {
+    if (exercise && commandSheet.pending(exercise.id) && !confirm('Abmelden und offene Eingaben im Beobachtungsbogen verwerfen?')) return;
     if (busy) return;
     void run(async () => {
       if (!await confirmCarChanges()) return;
@@ -2969,15 +3026,17 @@
       const region = isExerciseAction(action) ? 'exerciseFeedback' : 'patientFeedback';
       const patient = isExerciseAction(action) ? null : selectedPatient();
       const exerciseId = exercise.id;
+      const runNumber = exercise.run_no;
       if (['reset', 'reset_all', 'clear_arrival'].includes(action)) {
         if (!await confirmExerciseAction(action, exercise, patient) || exercise?.id !== exerciseId) return;
       }
       void run(async () => {
-        const next = await rpc({ p_action: action, p_session: exerciseId, p_patient: patient?.id });
+        const next = await rpc({ p_action: action, p_session: exerciseId, p_patient: patient?.id,
+          p_title: action === 'reset_all' ? String(runNumber) : null });
         renderExercise(next);
         const feedback = {
           reset: 'Patientenverlauf und Zeitpunkte zurückgesetzt.',
-          reset_all: 'Patientenverläufe, Eintreffzeit und Patientenzeitpunkte zurückgesetzt.',
+          reset_all: 'Neuer Durchlauf gestartet. Der vorherige Bericht ist unter „Auswertung“ verfügbar.',
           start_arrival: 'Eintreffen erfasst.',
           clear_arrival: 'Eintreffzeit zurückgesetzt; Patientenzeitpunkte bleiben erhalten.',
           mark_triage: 'Sichtung erfasst.',

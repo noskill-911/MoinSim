@@ -1,0 +1,69 @@
+#teamDialog {
+  width: min(69rem, 97vw);
+  max-width: 97vw;
+  max-height: 94dvh;
+  margin: auto;
+  padding: clamp(.7rem, 2vw, 1.4rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+#teamDialog::backdrop { background: rgb(6 26 43 / .62); }
+#teamDialog :is(button, select) { margin: 0; }
+.team-head, .team-row, .team-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem;
+}
+.team-head h2, .team-row > div { flex: 1 1 13rem; min-width: 0; margin: 0; }
+.team-status { color: var(--blue); font-weight: 600; }
+.team-status:empty { margin: 0; }
+.team-manage { min-width: 0; margin: 0; padding: 0; border: 0; }
+.team-grant {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  gap: .7rem;
+  align-items: end;
+  background: var(--surface-soft);
+  padding: .85rem;
+  border-radius: var(--radius);
+}
+.team-grant label { margin: 0; }
+#teamDialog .team-grant :is(input, select) {
+  display: block;
+  width: 100%;
+  margin-top: .35rem;
+  padding: .55rem;
+  min-height: 2.8rem;
+}
+.team-list { margin: .7rem 0; padding: 0; list-style: none; }
+.team-row { padding-block: .85rem; border-top: 1px solid var(--line); }
+.team-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .9rem; }
+.team-card {
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+  padding: .9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-variant-numeric: tabular-nums;
+}
+.team-card :is(h3, p, dl, dd) { margin: 0; }
+.team-card .triage { padding: .3rem .6rem; font-weight: 700; }
+.team-card dl { display: grid; grid-template-columns: 1fr auto; gap: .15rem .65rem; font-size: .9rem; }
+.team-card dt { color: var(--muted); }
+.team-edit { margin-top: auto; padding-top: .75rem; }
+.team-edit select { flex: 1 1 10rem; min-width: 0; }
+.team-edit button { flex: 1 0 auto; }
+@media (max-width: 48rem) {
+  .team-grant { grid-template-columns: minmax(0, 1fr); }
+  .team-head h2 { order: 1; flex-basis: 100%; }
+  .team-head { justify-content: space-between; }
+  .team-row > div { flex-basis: 100%; }
+  #teamDialog .command-sheet { padding-inline: .35rem; border-inline: 0; }
+}

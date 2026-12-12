@@ -94,6 +94,8 @@
     bookCar: (params, token) => request('/rest/v1/rpc/traumasim_book_car', params, token),
     bookBus: (params, token) => request('/rest/v1/rpc/traumasim_book_bus', params, token),
     createCustom: (scenario, token) => request('/rest/v1/rpc/traumasim_create_custom', { p_scenario: scenario }, token),
+    team: (params, token) => request('/rest/v1/rpc/traumasim_team', params, token),
+    report: (params, token) => request('/rest/v1/rpc/traumasim_run_report', params, token),
     observation: (params, token) => request('/rest/v1/rpc/traumasim_observation', params, token),
     trainer: (params, token) => request('/rest/v1/rpc/traumasim_trainer', params, token),
     signIn: (email, password) => request('/auth/v1/token?grant_type=password', { email, password }),

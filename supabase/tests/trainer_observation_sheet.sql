@@ -71,7 +71,8 @@ begin
  perform public.traumasim_trainer('reset_all',exercise_id,null,null);
  perform public.traumasim_trainer('close',exercise_id,null,null);
  result := public.traumasim_observation(exercise_id);
- if result->'editable' <> 'false'::jsonb or result#>array['orders',second_order] is distinct from edited then raise exception 'archival read'; end if;
+ if result->'editable' <> 'false'::jsonb or result->'orders'<>'{}'::jsonb
+    or public.traumasim_run_report(exercise_id,1)#>array['sheet','orders',second_order] is distinct from edited then raise exception 'archival read'; end if;
  begin
    perform public.traumasim_observation(exercise_id,'{"path":["section_count"],"value":2,"expected":1}');
    raise exception 'archive edited';

@@ -33,7 +33,9 @@ Die Ausbilderansicht erlaubt Pausieren, Fortsetzen und das Zurücksetzen eines
 Patienten oder der ganzen Übung. Die Übersicht zeigt alle Patienten der
 gewählten Übung. **Übung beenden** deaktiviert die QR-Zugänge. In der
 Übungsübersicht lassen sich aktive und inaktive Übungen sowie Vorlagen
-auswählen. Im **Beobachtungsbogen Zugführung** halten Ausbilder Erkundungsaufträge, Fahrzeugzuordnungen und Maßnahmen je Einsatzabschnitt fest. Der eigene Übungsbericht zeigt den Bogen auch nach dem Deaktivieren.
+auswählen. Im **Beobachtungsbogen Zugführung** halten Ausbilder Erkundungsaufträge, Fahrzeugzuordnungen und Maßnahmen je Einsatzabschnitt fest. Über **Team einteilen** können weitere Ausbilder die Beobachtung oder die Patientensteuerung übernehmen und Gäste den Patientenstand mitlesen.
+**Auswertung** verbindet Beobachtungsbogen, Sichtung und Patientenzeiten in einem Durchlaufbericht mit Druckansicht und CSV-Export.
+**Neuen Durchlauf starten** und der automatische Tageswechsel sichern den bisherigen Bericht. Besetzung und QR-Codes bleiben erhalten.
 Inaktive Übungen können erneut aktiviert oder gelöscht werden.
 Ein aktiver Zugang gilt 24 Stunden.
 

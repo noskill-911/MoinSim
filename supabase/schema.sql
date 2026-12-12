@@ -796,22 +796,103 @@ create or replace function traumasim_private.reset_patient_runs(
  delete from traumasim_private.triage_decisions d using cleared c where d.patient_id = c.id;
 $$;
 
+-- The sheet belongs to the exercise owner. It is never included in student
+-- snapshots, shared reports, templates, or the frequently polled trainer status.
+create or replace function traumasim_private.empty_observation_sheet()
+returns jsonb language sql immutable set search_path = '' as $$
+ with section as (
+   select jsonb_build_object('name','','medical_count',0,'technical_count',0,'measures',jsonb_build_object(
+     'medical',false,'rolling',false,'sliding',false,'fire',false,'stabilization',false,
+     'binding',false,'support',false,'traffic',false,'technical',false,'pneumatic',false,'hydraulic',false)) as initial
+ )
+ select jsonb_build_object(
+   'section_count',1,'include_gwr2',false,
+   'sections',jsonb_build_object('1',initial,'2',initial,'3',initial),
+   'vehicles',jsonb_build_object('hlf1',null,'dlk',null,'hlf2',null,'gwr2',null),
+   'orders','{}'::jsonb,'order_ids','[]'::jsonb)
+ from section;
+$$;
+
+create table if not exists traumasim_private.exercise_observation_sheets (
+ session_id uuid primary key references public.traumasim_sessions(id) on delete cascade,
+ sheet jsonb not null
+);
+alter table traumasim_private.exercise_observation_sheets enable row level security;
+revoke all on traumasim_private.exercise_observation_sheets from public, anon, authenticated;
+
+-- A run belongs to its exercise. Only explicitly deleting the exercise removes its history.
+alter table public.traumasim_sessions add column if not exists run_no integer not null default 1;
+alter table public.traumasim_sessions
+ drop constraint if exists traumasim_sessions_trainer_id_fkey,
+ add constraint traumasim_sessions_trainer_id_fkey foreign key (trainer_id) references auth.users(id) on delete restrict;
+alter table traumasim_private.exercise_templates
+ drop constraint if exists exercise_templates_trainer_id_fkey,
+ add constraint exercise_templates_trainer_id_fkey foreign key (trainer_id) references auth.users(id) on delete restrict;
+
+create table if not exists traumasim_private.exercise_runs (
+ session_id uuid references public.traumasim_sessions(id) on delete cascade,
+ run_no integer not null, ended_at timestamptz not null, reason text not null,
+ report jsonb not null, sheet jsonb not null, primary key(session_id,run_no)
+);
+create table if not exists traumasim_private.exercise_events (
+ session_id uuid references public.traumasim_sessions(id) on delete cascade,
+ run_no integer not null, seq bigint generated always as identity,
+ entry jsonb not null, primary key(session_id,run_no,seq)
+);
+create table if not exists traumasim_private.exercise_team (
+ session_id uuid references public.traumasim_sessions(id) on delete cascade,
+ member_id uuid references auth.users(id) on delete cascade,
+ email text not null, duty text not null check(duty in ('guest','patient','observer')),
+ primary key(session_id,member_id), unique(session_id,email)
+);
+create index if not exists exercise_team_member on traumasim_private.exercise_team(member_id);
+alter table traumasim_private.exercise_runs enable row level security;
+alter table traumasim_private.exercise_events enable row level security;
+alter table traumasim_private.exercise_team enable row level security;
+revoke all on traumasim_private.exercise_runs, traumasim_private.exercise_events,
+ traumasim_private.exercise_team from public, anon, authenticated;
+alter table traumasim_private.exercise_observation_sheets add column if not exists undo jsonb;
+
+create or replace function traumasim_private.team_duty(sid uuid, member uuid)
+returns text language sql stable set search_path='' as $$
+ select t.duty from traumasim_private.exercise_team t join auth.users u on u.id=t.member_id
+ where t.session_id=sid and t.member_id=member and t.email=lower(u.email) and u.email_confirmed_at is not null;
+$$;
+
+create or replace function traumasim_private.finish_run(s public.traumasim_sessions, stamp timestamptz, reason text)
+returns void language plpgsql set search_path='' as $$
+begin
+ -- Caller holds the session lock, which also serializes student and observer changes.
+ insert into traumasim_private.exercise_runs(session_id,run_no,ended_at,reason,report,sheet)
+ values(s.id,s.run_no,stamp,reason,
+   traumasim_private.exercise_report(s,stamp) || jsonb_build_object('active',false,'ended_at',stamp),
+   coalesce((select o.sheet from traumasim_private.exercise_observation_sheets o where o.session_id=s.id),
+     traumasim_private.empty_observation_sheet()));
+ delete from traumasim_private.exercise_observation_sheets o where o.session_id=s.id;
+ delete from traumasim_private.exercise_team t where t.session_id=s.id;
+ update public.traumasim_sessions set run_no=run_no+1 where id=s.id;
+end;
+$$;
+
 create or replace function traumasim_private.reset_due_exercise(p_session uuid, p_now timestamptz)
 returns boolean language plpgsql set search_path = '' as $$
 declare
  local_day date := (p_now at time zone 'Europe/Berlin')::date;
  midnight_at timestamptz := local_day::timestamp at time zone 'Europe/Berlin';
+ exercise public.traumasim_sessions%rowtype;
 begin
- -- This guarded update locks the session and claims its local day exactly once.
- update public.traumasim_sessions s
- set last_reset_day = local_day, arrived_at = case when s.arrived_at >= midnight_at then s.arrived_at end
- where s.id = p_session and s.last_reset_day < local_day and s.created_at < midnight_at
-   and s.trainer_id is not null and s.inactive_at is null and s.expires_at > p_now;
+ select s.* into exercise from public.traumasim_sessions s
+ where s.id=p_session and s.last_reset_day < local_day and s.created_at < midnight_at
+   and s.trainer_id is not null and s.inactive_at is null and s.expires_at > p_now for update;
  if not found then return false; end if;
+ perform traumasim_private.finish_run(exercise,midnight_at,'midnight');
+ update public.traumasim_sessions s set last_reset_day=local_day,
+   arrived_at=case when s.arrived_at >= midnight_at then s.arrived_at end where s.id=p_session;
  perform traumasim_private.reset_patient_runs(p_session, null, p_now, midnight_at);
  return true;
 end;
 $$;
+
 
 create or replace function traumasim_private.reset_due_exercises()
 returns integer language plpgsql set search_path = '' as $$
@@ -1408,7 +1489,7 @@ begin
    select 1 from auth.users u
    join traumasim_private.trainers t on t.email = lower(u.email)
    left join traumasim_private.trainer_access_requests r on r.email = t.email and r.completed_at is not null
-   where u.id = trainer and u.email_confirmed_at is not null
+   where u.id = trainer and u.deleted_at is null and (u.banned_until is null or u.banned_until<=now()) and u.email_confirmed_at is not null
      and (r.email is null or (r.activated_user_id = u.id and exists (
        select 1 from auth.sessions s where s.user_id = u.id and s.id::text = auth.jwt()->>'session_id'
          and s.created_at >= r.completed_at
@@ -1557,8 +1638,6 @@ declare
  selected_email text;
  recipient_account uuid;
  share_token text;
- category_request jsonb;
- target_category text;
  result jsonb;
 begin
 
@@ -1717,25 +1796,7 @@ begin
        update public.traumasim_patients p set first_triage_at = snapshot_time, first_triage_source = 'instructor'
        where p.session_id = exercise.id and p.patient_key = p_patient and p.first_triage_at is null;
      when 'set_patient_category' then
-       category_request := p_title::jsonb;
-       target_category := category_request->>'category';
-       if target_category is null or target_category not in ('red','yellow','green','affected','black','automatic')
-          or jsonb_typeof(category_request->'revision') is distinct from 'number'
-          or jsonb_typeof(category_request->'version') is distinct from 'number' then
-         raise exception using errcode = '22023', message = 'Ungültiger Zustandswechsel.';
-       end if;
-       update public.traumasim_patients p
-       set state = case when coalesce(traumasim_private.manual_category_at(p.state,null),'automatic') = target_category then p.state
-         else jsonb_set(p.state,'{category_changes}',coalesce(p.state->'category_changes','[]'::jsonb)
-           || jsonb_build_array(jsonb_build_object('category',target_category,'at',
-             traumasim_private.elapsed(p.started_at,p.paused_at,p.accumulated_pause_seconds,snapshot_time)))) end,
-         updated_at = snapshot_time
-       where p.session_id = exercise.id and p.patient_key = p_patient
-         and p.revision = (category_request->>'revision')::numeric
-         and coalesce(jsonb_array_length(p.state->'category_changes'),0) = (category_request->>'version')::numeric;
-       if not found then
-         raise exception using errcode = '40001', message = 'Der Patientenstand hat sich geändert. Prüfe den aktuellen Zustand.';
-       end if;
+       perform traumasim_private.steer(exercise,p_patient,p_title::jsonb,snapshot_time);
      when 'set_triage_mode' then
        if p_title is null or p_title not in ('automatic', 'choose') then
          raise exception using errcode = '22023', message = 'Ungültige Einstellung für die Sichtung.';
@@ -1779,6 +1840,7 @@ begin
        where p.session_id = exercise.id and p.started_at is not null and p.paused_at is null
          and traumasim_private.elapsed(p.started_at, null, p.accumulated_pause_seconds, archive_time)
            < traumasim_private.patient_duration(traumasim_private.live_model(p.scenario_model,traumasim_private.manual_category_at(p.state,null)));
+       delete from traumasim_private.exercise_team where session_id=exercise.id;
        if p_action = 'close' then
          update public.traumasim_sessions s set inactive_at = archive_time where s.id = exercise.id;
          return jsonb_build_object('id', exercise.id, 'closed', true);
@@ -1790,6 +1852,16 @@ begin
        delete from public.traumasim_sessions s where s.id = exercise.id;
        return jsonb_build_object('id', exercise.id, 'deleted', true);
      when 'reset', 'reset_all' then
+       if p_action='reset_all' then
+         if p_title is not null and p_title<>exercise.run_no::text then
+           raise exception using errcode='40001',message='Der Durchlauf wurde bereits gewechselt. Bitte aktualisieren.';
+         end if;
+         perform traumasim_private.finish_run(exercise,snapshot_time,'manual');
+       else
+         insert into traumasim_private.exercise_events(session_id,run_no,entry)
+         values (exercise.id,exercise.run_no,jsonb_build_object('at',snapshot_time,'path',array['patient',p_patient],
+           'value','Einzelner Patientenverlauf zurückgesetzt'));
+       end if;
        perform traumasim_private.reset_patient_runs(exercise.id,
          case when p_action = 'reset' then p_patient end, snapshot_time);
        if p_action = 'reset_all' then
@@ -1816,6 +1888,11 @@ begin
        where session_id = exercise.id and patient_key = p_patient and paused_at is not null;
      else raise exception using errcode = '22023', message = 'Unbekannte Übungsaktion';
    end case;
+   if p_action in ('pause','resume') and found then
+     insert into traumasim_private.exercise_events(session_id,run_no,entry)
+     values(exercise.id,exercise.run_no,jsonb_build_object('at',snapshot_time,'path',array['patient',p_patient],
+       'value',case when p_action='pause' then 'Verlauf pausiert' else 'Verlauf fortgesetzt' end));
+   end if;
  end if;
 
  snapshot_time := clock_timestamp();
@@ -1890,7 +1967,7 @@ begin
  where p.session_id = exercise.id;
  return jsonb_build_object('id', exercise.id, 'title', exercise.title, 'case', exercise.case_key,
    'expires_at', exercise.expires_at, 'patients', coalesce(result, '[]'::jsonb), 'triage_mode', exercise.triage_mode,
-   'arrived_at', exercise.arrived_at, 'server_time', snapshot_time,
+   'arrived_at', exercise.arrived_at, 'server_time', snapshot_time,'run_no',exercise.run_no,
    'join_code', traumasim_private.exercise_code(exercise.id, exercise.case_key, exercise.signing_key));
 end;
 $$;
@@ -2592,29 +2669,6 @@ revoke all on function traumasim_private.reset_patient_runs(uuid,text,timestampt
 create extension if not exists pg_cron;
 select cron.schedule('traumasim-midnight-reset', '* * * * *', 'select traumasim_private.reset_due_exercises()');
 
--- The sheet belongs to the exercise owner. It is never included in student
--- snapshots, shared reports, templates, or the frequently polled trainer status.
-create or replace function traumasim_private.empty_observation_sheet()
-returns jsonb language sql immutable set search_path = '' as $$
- with section as (
-   select jsonb_build_object('name','','medical_count',0,'technical_count',0,'measures',jsonb_build_object(
-     'medical',false,'rolling',false,'sliding',false,'fire',false,'stabilization',false,
-     'binding',false,'support',false,'traffic',false,'technical',false,'pneumatic',false,'hydraulic',false)) as initial
- )
- select jsonb_build_object(
-   'section_count',1,'include_gwr2',false,
-   'sections',jsonb_build_object('1',initial,'2',initial,'3',initial),
-   'vehicles',jsonb_build_object('hlf1',null,'dlk',null,'hlf2',null,'gwr2',null),
-   'orders','{}'::jsonb,'order_ids','[]'::jsonb)
- from section;
-$$;
-
-create table if not exists traumasim_private.exercise_observation_sheets (
- session_id uuid primary key references public.traumasim_sessions(id) on delete cascade,
- sheet jsonb not null
-);
-alter table traumasim_private.exercise_observation_sheets enable row level security;
-revoke all on traumasim_private.exercise_observation_sheets from public, anon, authenticated;
 
 -- A matrix change edits only standalone, canonical target lines belonging to one
 -- recipient. The existing orders remain the single source for the sheet and its archive.
@@ -2622,7 +2676,7 @@ create or replace function traumasim_private.patch_recon_targets(
  p_sheet jsonb, p_recipient text, p_expected jsonb, p_desired jsonb
 ) returns jsonb language plpgsql volatile set search_path = '' as $$
 declare
- label_pattern constant text := '(Umfeld|Beispiel-Pkw|PKW [0-9]{2,})';
+ label_pattern constant text := '(Umfeld|Beispiel-Pkw|(?:PKW|Lkw|Einklemmung) [0-9]{2,}|Bus · (?:5|10) Personen)';
  -- Same whitespace as String.prototype.trim() on the observation page.
  whitespace constant text := U&'\0009\000A\000B\000C\000D\0020\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF';
  expected_targets text[];
@@ -2647,7 +2701,7 @@ begin
  if exists (
    select from jsonb_array_elements(p_expected || p_desired) as labels(value)
    where jsonb_typeof(value)<>'string' or (value #>> '{}') !~ ('^'||label_pattern||'$')
-      or (value #>> '{}') ~ '^PKW 0+$'
+      or (value #>> '{}') ~ '^(?:PKW|Lkw|Einklemmung) 0+$'
  ) then raise exception using errcode='22023', message='Ungültiges Erkundungsziel.'; end if;
  if p_recipient='GWR-2' and p_sheet->'include_gwr2' is distinct from 'true'::jsonb then
    raise exception using errcode='40001', message='Der GWR-2 ist nicht ausgewählt. Bitte den Bogen aktualisieren.';
@@ -2663,7 +2717,7 @@ begin
    changed := false;
    for row_no in 1..cardinality(lines) loop
      label := substring(btrim(lines[row_no],whitespace) from ('^'||label_pattern||' erkunden$'));
-     if label is not null and label !~ '^PKW 0+$' then
+     if label is not null and label !~ '^(?:PKW|Lkw|Einklemmung) 0+$' then
        current_targets := array_append(current_targets,label);
        if not (label=any(desired_targets)) then
          changed := true;
@@ -2708,8 +2762,6 @@ create or replace function traumasim_private.observation(p_session uuid, p_chang
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
  owner_id uuid := traumasim_private.require_trainer();
- ends_at timestamptz;
- closed_at timestamptz;
  editable boolean;
  sheet jsonb;
  field_path text[];
@@ -2721,21 +2773,23 @@ declare
  invalid text := 'Ungültige Änderung am Beobachtungsbogen.';
  recipient text;
  task text;
+ session_row public.traumasim_sessions%rowtype;
+ old_sheet jsonb;
+ undo_state jsonb;
+ change_entry jsonb;
 begin
- if p_change is null then
-   select s.expires_at,s.inactive_at into ends_at,closed_at
-   from public.traumasim_sessions s where s.id=p_session and s.trainer_id=owner_id;
- else
-   -- The same lock serializes close/reactivate/delete with sheet updates.
-   -- Read the sheet in the next statement to pick up concurrent field edits.
-   select s.expires_at,s.inactive_at into ends_at,closed_at
-   from public.traumasim_sessions s where s.id=p_session and s.trainer_id=owner_id for update;
+ select s.* into session_row from public.traumasim_sessions s
+ where s.id=p_session and (s.trainer_id=owner_id or traumasim_private.team_duty(s.id,owner_id)='observer') for update;
+ if not found then raise exception using errcode='42501',message='Beobachtungsbogen nicht verfügbar.'; end if;
+ if traumasim_private.reset_due_exercise(p_session,clock_timestamp()) then
+   select * into session_row from public.traumasim_sessions where id=p_session;
  end if;
- if not found then
-   raise exception using errcode='42501', message='Beobachtungsbogen nicht verfügbar.';
+ editable := session_row.inactive_at is null and session_row.expires_at>clock_timestamp();
+ if session_row.trainer_id is distinct from owner_id and
+    (not editable or traumasim_private.team_duty(p_session,owner_id) is distinct from 'observer') then
+   raise exception using errcode='42501',message='Beobachtungsbogen nicht verfügbar.';
  end if;
- editable := closed_at is null and ends_at > clock_timestamp();
- select o.sheet into sheet from traumasim_private.exercise_observation_sheets o where o.session_id=p_session;
+ select o.sheet,o.undo into sheet,undo_state from traumasim_private.exercise_observation_sheets o where o.session_id=p_session;
  if not found then
    sheet := traumasim_private.empty_observation_sheet();
  else
@@ -2760,6 +2814,22 @@ begin
    if not editable then
      raise exception using errcode='55000', message='Die Übung ist abgeschlossen. Der Beobachtungsbogen ist schreibgeschützt.';
    end if;
+   if coalesce(p_change->>'run_no','1') <> session_row.run_no::text then
+     raise exception using errcode='40001',message='Durchlauf gewechselt. Bitte neu laden.';
+   end if;
+   if jsonb_typeof(p_change)='object' then p_change := p_change-'run_no'; end if;
+   old_sheet := sheet;
+   if p_change ? 'undo' then
+     if undo_state is null or p_change is distinct from jsonb_build_object('undo',undo_state->'id') then
+       raise exception using errcode='40001',message='Die letzte Änderung hat sich inzwischen geändert.';
+     end if;
+     sheet := undo_state->'sheet';
+     change_entry := jsonb_build_object('at',clock_timestamp(),'path',undo_state->'path',
+       'previous',undo_state->'value','value',undo_state->'previous','undone',true);
+     insert into traumasim_private.exercise_events(session_id,run_no,entry) values(p_session,session_row.run_no,change_entry);
+     update traumasim_private.exercise_observation_sheets o set sheet=undo_state->'sheet',undo=null where o.session_id=p_session;
+     undo_state := null;
+   else
    if jsonb_typeof(p_change) <> 'object' or not (p_change ?& array['path','expected','value'])
       or p_change - 'path' - 'expected' - 'value' <> '{}'::jsonb
       or jsonb_typeof(p_change->'path') is distinct from 'array' then
@@ -2780,6 +2850,21 @@ begin
    case
    when field_path[1]='recon_targets' and cardinality(field_path)=2 then
      target := traumasim_private.patch_recon_targets(sheet,field_path[2],p_change->'expected',target);
+   when field_path[1]='leadership' and cardinality(field_path)=2 then
+     if field_path[2] ~ '^(leader|location|patients)_[123]$' and right(field_path[2],1) > (sheet->>'section_count') then
+       raise exception using errcode='40001',message='Einsatzabschnitt ausgeblendet.';
+     end if;
+     if not (case
+       when field_path[2] ~ '^(recon|danger|decision|orders|organization|communication|requests|control|conduct|arrival_report|initial_report|qualified_report|followup_report|final_report)$'
+         then target='null'::jsonb or target in ('"observed"','"partial"','"missed"','"unknown"')
+       when field_path[2] ~ '^(rtw|nef|hlf|gwr2|command|police|other|patients_[123])$'
+         then target='null'::jsonb or (jsonb_typeof(target)='number' and target::text ~ '^[0-9]{1,3}$')
+       when field_path[2] ~ '^(leader_[123]|location_[123]|other_label)$'
+         then target='null'::jsonb or (jsonb_typeof(target)='string' and length(target#>>'{}')<=100)
+       when field_path[2] ~ '^(strengths|improvements|alternatives|goal_[123])$'
+         then target='null'::jsonb or (jsonb_typeof(target)='string' and length(target#>>'{}')<=600)
+       else false end) then raise exception using errcode='22023',message=invalid; end if;
+     if not sheet ? 'leadership' then sheet := sheet || '{"leadership":{}}'::jsonb; end if;
    when counter_measure is not null then
      if jsonb_typeof(target)<>'number' or jsonb_typeof(p_change->'expected')<>'number' then
        raise exception using errcode='22023', message='Bitte eine ganze Anzahl ab null angeben.';
@@ -2836,7 +2921,7 @@ begin
      previous := coalesce(sheet #> field_path,'null'::jsonb);
      -- Equal targets do not make competing increments idempotent: the second
      -- observer must see the conflict, including when both attempted 0 -> 1.
-     if previous is distinct from p_change->'expected' and (counter_measure is not null or target is distinct from previous) then
+     if previous is distinct from p_change->'expected' and (counter_measure is not null or field_path[1]='leadership' or target is distinct from previous) then
        raise exception using errcode='40001', message='Dieser Eintrag wurde inzwischen geändert. Bitte den aktuellen Stand prüfen.';
      end if;
    end if;
@@ -2869,11 +2954,17 @@ begin
          sheet := jsonb_set(sheet,'{order_ids}',(sheet->'order_ids')||jsonb_build_array(field_path[2]));
        end if;
      end if;
-     insert into traumasim_private.exercise_observation_sheets as o(session_id,sheet)
-     values(p_session,sheet) on conflict(session_id) do update set sheet=excluded.sheet;
+     change_entry := jsonb_build_object('at',clock_timestamp(),'path',field_path,
+       'value',case when field_path[1]='recon_targets' then p_change->'value' else target end,
+       'previous',case when field_path[1]='recon_targets' then p_change->'expected' else previous end);
+     insert into traumasim_private.exercise_events(session_id,run_no,entry) values(p_session,session_row.run_no,change_entry);
+     undo_state := change_entry || jsonb_build_object('id',gen_random_uuid(),'sheet',old_sheet);
+     insert into traumasim_private.exercise_observation_sheets as o(session_id,sheet,undo)
+     values(p_session,sheet,undo_state) on conflict(session_id) do update set sheet=excluded.sheet,undo=excluded.undo;
+   end if;
    end if;
  end if;
- return sheet || jsonb_build_object('session_id',p_session,'editable',editable);
+ return sheet || jsonb_build_object('session_id',p_session,'editable',editable,'run_no',session_row.run_no,'undo_id',undo_state->'id');
 end;
 $$;
 
@@ -2886,5 +2977,185 @@ revoke all on function traumasim_private.empty_observation_sheet(),
 grant execute on function traumasim_private.observation(uuid,jsonb),
  public.traumasim_observation(uuid,jsonb) to authenticated;
 
+create or replace function traumasim_private.run_report(p_session uuid,p_run integer default null)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+ uid uuid := traumasim_private.require_trainer();
+ s public.traumasim_sessions%rowtype;
+ payload jsonb;
+ n integer;
+begin
+ select * into s from public.traumasim_sessions where id=p_session and trainer_id=uid for update;
+ if not found then raise exception using errcode='42501',message='Bericht nicht verfügbar.'; end if;
+ if traumasim_private.reset_due_exercise(s.id,clock_timestamp()) then
+   select * into s from public.traumasim_sessions where id=p_session;
+ end if;
+ n := coalesce(p_run,s.run_no);
+ if n=s.run_no then
+   payload := jsonb_build_object('report',traumasim_private.exercise_report(s,clock_timestamp()),
+     'sheet',traumasim_private.observation(s.id,null),'reason','current');
+ else
+   select jsonb_build_object('report',r.report,'sheet',r.sheet,'reason',r.reason) into payload
+   from traumasim_private.exercise_runs r where r.session_id=s.id and r.run_no=n;
+   if not found then raise exception using errcode='22023',message='Durchlauf nicht verfügbar.'; end if;
+ end if;
+ return payload || jsonb_build_object('run_no',n,'current',s.run_no,
+   'runs',coalesce((select jsonb_agg(jsonb_build_object('number',r.run_no,'ended_at',r.ended_at,'reason',r.reason)
+     order by r.run_no desc) from traumasim_private.exercise_runs r where r.session_id=s.id),'[]'::jsonb),
+   'events',coalesce((select jsonb_agg(e.entry order by e.seq) from traumasim_private.exercise_events e
+     where e.session_id=s.id and e.run_no=n),'[]'::jsonb));
+end;
+$$;
+create or replace function public.traumasim_run_report(p_session uuid,p_run integer default null)
+returns jsonb language sql security invoker set search_path='' as $$
+ select traumasim_private.run_report(p_session,p_run);
+$$;
+revoke all on function traumasim_private.team_duty(uuid,uuid),
+ traumasim_private.finish_run(public.traumasim_sessions,timestamptz,text),
+ traumasim_private.run_report(uuid,integer), public.traumasim_run_report(uuid,integer) from public, anon, authenticated;
+grant execute on function traumasim_private.run_report(uuid,integer), public.traumasim_run_report(uuid,integer) to authenticated;
+
+-- Shared by the owner and the explicitly assigned patient instructor.
+create or replace function traumasim_private.steer(exercise public.traumasim_sessions, p_patient text,
+ category_request jsonb, snapshot_time timestamptz)
+returns void language plpgsql set search_path='' as $$
+declare
+ target_category text;
+ previous text;
+begin
+ select coalesce(traumasim_private.manual_category_at(p.state,null),'automatic') into previous
+ from public.traumasim_patients p where p.session_id=exercise.id and p.patient_key=p_patient;
+ target_category := category_request->>'category';
+ if target_category is null or target_category not in ('red','yellow','green','affected','black','automatic')
+    or jsonb_typeof(category_request->'revision') is distinct from 'number'
+    or jsonb_typeof(category_request->'version') is distinct from 'number' then
+   raise exception using errcode = '22023', message = 'Ungültiger Zustandswechsel.';
+ end if;
+ update public.traumasim_patients p
+ set state = case when coalesce(traumasim_private.manual_category_at(p.state,null),'automatic') = target_category then p.state
+   else jsonb_set(p.state,'{category_changes}',coalesce(p.state->'category_changes','[]'::jsonb)
+     || jsonb_build_array(jsonb_build_object('category',target_category,'at',
+       traumasim_private.elapsed(p.started_at,p.paused_at,p.accumulated_pause_seconds,snapshot_time)))) end,
+   updated_at = snapshot_time
+ where p.session_id = exercise.id and p.patient_key = p_patient
+   and p.revision = (category_request->>'revision')::numeric
+   and coalesce(jsonb_array_length(p.state->'category_changes'),0) = (category_request->>'version')::numeric;
+ if not found then
+   raise exception using errcode = '40001', message = 'Der Patientenstand hat sich geändert. Prüfe den aktuellen Zustand.';
+ end if;
+ if previous is distinct from target_category then
+   insert into traumasim_private.exercise_events(session_id,run_no,entry)
+   values(exercise.id,exercise.run_no,jsonb_build_object('at',snapshot_time,'path',array['patient',p_patient],
+    'value',case when category_request->>'reason' in
+      ('Reaktion auf Erstversorgung','Reaktion auf Rettung','Verzögerte Versorgung','Lageänderung')
+      then (category_request->>'reason') || ' · ' else '' end ||
+     case target_category when 'red' then 'SK I · Rot' when 'yellow' then 'SK II · Gelb'
+     when 'green' then 'SK III · Grün' when 'affected' then 'Betroffene' when 'black' then 'SK Schwarz'
+     else 'Automatischen Verlauf wieder aufgenommen' end));
+ end if;
+end;
+$$;
+revoke all on function traumasim_private.steer(public.traumasim_sessions,text,jsonb,timestamptz) from public, anon, authenticated;
+
+create or replace function traumasim_private.team(p_action text,p_session uuid,p_email text,p_duty text,p_patient text,p_request jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+ uid uuid := traumasim_private.require_trainer();
+ s public.traumasim_sessions%rowtype;
+ duty_name text;
+ recipient uuid;
+ address text := lower(btrim(p_email));
+ data jsonb;
+ targets jsonb;
+begin
+ if p_action='inbox' then
+   return coalesce((select jsonb_agg(jsonb_build_object('id',x.id,'title',x.title,'role',t.duty) order by x.created_at desc)
+     from traumasim_private.exercise_team t join public.traumasim_sessions x on x.id=t.session_id
+     join auth.users u on u.id=t.member_id and lower(u.email)=t.email
+     where t.member_id=uid and x.inactive_at is null and x.expires_at>clock_timestamp()
+       and x.last_reset_day >= (clock_timestamp() at time zone 'Europe/Berlin')::date),'[]'::jsonb);
+ end if;
+ select * into s from public.traumasim_sessions x where x.id=p_session and x.inactive_at is null
+   and (x.trainer_id=uid or traumasim_private.team_duty(x.id,uid) is not null) for update;
+ if not found or s.expires_at<=clock_timestamp() then
+   raise exception using errcode='42501',message='Live-Zugriff nicht verfügbar.'; end if;
+ if traumasim_private.reset_due_exercise(s.id,clock_timestamp()) then
+   select * into s from public.traumasim_sessions where id=p_session;
+ end if;
+ if s.trainer_id=uid and p_action in ('members','grant','revoke') then
+   if p_action='grant' then
+     select u.id into recipient from auth.users u join traumasim_private.trainers t on t.email=lower(u.email)
+     where t.email=address and u.email_confirmed_at is not null and u.id<>uid and u.deleted_at is null
+       and (u.banned_until is null or u.banned_until<=clock_timestamp());
+     if not found or p_duty is null or p_duty not in ('observer','patient','guest') then
+       raise exception using errcode='22023',message='Ein anderes bestätigtes Ausbilderkonto und eine Rolle auswählen.'; end if;
+     delete from traumasim_private.exercise_team where session_id=s.id and (email=address or member_id=recipient);
+     insert into traumasim_private.exercise_team(session_id,member_id,email,duty) values(s.id,recipient,address,p_duty);
+   elsif p_action='revoke' then
+     delete from traumasim_private.exercise_team where session_id=s.id and email=address;
+   end if;
+   return coalesce((select jsonb_agg(jsonb_build_object('email',t.email,'role',t.duty) order by t.email)
+     from traumasim_private.exercise_team t where t.session_id=s.id),'[]'::jsonb);
+ end if;
+ duty_name := traumasim_private.team_duty(s.id,uid);
+ if duty_name is null or p_action is null or p_action not in ('live','category')
+   or (p_action='category' and duty_name<>'patient') then
+   raise exception using errcode='42501',message='Keine Freigabe für diese Aktion.'; end if;
+ if p_action='category' then perform traumasim_private.steer(s,p_patient,p_request,clock_timestamp()); end if;
+ select coalesce(jsonb_agg(distinct label order by label) filter(where label is not null),'[]'::jsonb) into targets
+ from (
+   select case when p.patient_key ~ '^bus-(5|10)-[0-9]{2}$' then 'Bus · '||split_part(p.patient_key,'-',2)||' Personen'
+     when p.scenario_model->>'car_number' is not null then
+       (case p.scenario_model->>'station_kind' when 'truck' then 'Lkw ' when 'object' then 'Einklemmung ' else 'PKW ' end)
+       || lpad(p.scenario_model->>'car_number',greatest(2,length(p.scenario_model->>'car_number')),'0')
+     when s.case_key='vu-baum' and p.patient_key in ('fahrer','beifahrer') then 'Beispiel-Pkw' end as label
+   from public.traumasim_patients p where p.session_id=s.id
+ ) q;
+ data := jsonb_build_object('id',s.id,'title',s.title,'role',duty_name,'run_no',s.run_no,'targets',targets,'arrived_at',s.arrived_at);
+ if duty_name='observer' then return data; end if;
+ data := data || traumasim_private.exercise_report(s,clock_timestamp());
+ if duty_name='patient' then
+   data := jsonb_set(data,'{patients}',coalesce((select jsonb_agg(a.item || jsonb_build_object(
+     'manual_category',traumasim_private.manual_category_at(p.state,null),'revision',p.revision,
+     'category_version',coalesce(jsonb_array_length(p.state->'category_changes'),0)) order by a.n)
+     from jsonb_array_elements(data->'patients') with ordinality as a(item,n) join public.traumasim_patients p
+     on p.session_id=s.id and p.patient_key=a.item->>'id'),'[]'::jsonb));
+ end if;
+ return data;
+end;
+$$;
+create or replace function public.traumasim_team(p_action text,p_session uuid default null,p_email text default null,
+ p_duty text default null,p_patient text default null,p_request jsonb default null)
+returns jsonb language sql security invoker set search_path='' as $$
+ select traumasim_private.team(p_action,p_session,p_email,p_duty,p_patient,p_request);
+$$;
+revoke all on function traumasim_private.team(text,uuid,text,text,text,jsonb), public.traumasim_team(text,uuid,text,text,text,jsonb)
+ from public, anon, authenticated;
+grant execute on function traumasim_private.team(text,uuid,text,text,text,jsonb), public.traumasim_team(text,uuid,text,text,text,jsonb) to authenticated;
+
+-- Administrator-only, explicit handover. Never expose through the public API.
+create or replace function traumasim_private.handover(p_from uuid,p_to uuid)
+returns void language plpgsql set search_path='' as $$
+begin
+ if p_from is null or p_to is null or p_from=p_to or not exists (
+    select from auth.users u join traumasim_private.trainers t on t.email=lower(u.email)
+    where u.id=p_to and u.email_confirmed_at is not null and u.deleted_at is null
+      and (u.banned_until is null or u.banned_until<=clock_timestamp())) then
+   raise exception using errcode='22023',message='Zielkonto prüfen.';
+ end if;
+ perform 1 from public.traumasim_sessions where trainer_id=p_from order by id for update;
+ if exists(select from public.traumasim_sessions where trainer_id=p_from and inactive_at is null and expires_at>clock_timestamp()) then
+   raise exception using errcode='55000',message='Aktive Übungen zunächst deaktivieren.';
+ end if;
+ -- Unique title collisions abort the whole handover instead of overwriting templates.
+ update traumasim_private.exercise_templates set trainer_id=p_to where trainer_id=p_from;
+ delete from traumasim_private.exercise_shares where recipient_id=p_from or session_id in
+   (select id from public.traumasim_sessions where trainer_id=p_from);
+ delete from traumasim_private.exercise_team where member_id=p_from or session_id in
+   (select id from public.traumasim_sessions where trainer_id=p_from);
+ update public.traumasim_sessions set trainer_id=p_to where trainer_id=p_from;
+end;
+$$;
+revoke all on function traumasim_private.handover(uuid,uuid) from public, anon, authenticated;
 notify pgrst, 'reload schema';
 commit;

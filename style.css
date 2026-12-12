@@ -942,3 +942,30 @@ body[data-trainer-view="exercise"] .workspace-panel { margin-bottom: .5rem; padd
   .command-assignment button { padding-inline: .15rem; font-size: .85rem; }
   .command-name-form { grid-template-columns: minmax(0,1fr); }
 }
+
+/* Live-Übung on a wide tablet or workstation */
+#selectRun { max-width: 100%; }
+#runDialog { max-width: 96vw; }
+#teamDialog button, #runDialog button, #commandJumps button { min-height: 2.75rem; }
+#undoSheet { margin-inline-start: auto; }
+@media (width < 62rem) { #showSplit { display: none; } }
+@media screen and (min-width: 62rem) {
+  .trainer-shell:has(#exerciseView.live-split:not([hidden])) { max-width: 102rem; }
+  #exerciseView.live-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: .75rem; align-items: start; }
+  .live-split #commandNavigation { grid-column: 1 / -1; margin-bottom: 0; }
+  .live-split #patientWorkspace, .live-split #commandSheet {
+    min-width: 0; max-height: 79dvh; overflow: auto; margin: 0; scrollbar-gutter: stable;
+  }
+  .live-split .patient-workspace .patient-overview button { grid-template-columns: 1fr 1fr; }
+  .live-split .patient-workspace .patient-row-heading { grid-column: 1 / -1; }
+  .live-split #commandJumps { gap: .25rem; }
+  .live-split #commandJumps button { padding: .36rem .45rem; font-size: .86rem; }
+}
+
+#patientCourseReason { grid-column: 1 / -1; }
+#pendingBox { background: var(--surface-soft); padding: .8rem; border-inline-start: .25rem solid var(--red); }
+#pendingText { flex: 1 1 100%; }
+#commandSheet .command-block h3 { scroll-margin-top: 6rem; }
+@media (max-width: 42rem) {
+  #commandSheet .command-block h3 { scroll-margin-top: 9rem; }
+}

@@ -1,0 +1,271 @@
+'use strict';
+
+(() => {
+  const vehicles = { hlf1: 'HLF 1', dlk: 'Drehleiter', hlf2: 'HLF 2', gwr2: 'GWR-2' };
+  const measures = {
+    binding: 'Binden', support: 'Betreuen', medical: 'Medizinische Erstversorgung',
+    rolling: 'Gegen Wegrollen sichern', sliding: 'Gegen Wegrutschen sichern',
+    fire: 'Brandschutz sicherstellen', stabilization: 'Stabilisieren', traffic: 'Verkehr absichern',
+    technical: 'Technische Rettung', pneumatic: 'Pneumatik', hydraulic: 'Hydraulik'
+  };
+  const sk = {
+    red: 'SK I · Rot', yellow: 'SK II · Gelb', green: 'SK III · Grün',
+    black: 'SK Schwarz', affected: 'SK B · Betroffene'
+  };
+  const status = { ready: 'Bereit', running: 'Läuft', paused: 'Pausiert', finished: 'Beendet' };
+  const source = { student_choice: 'Eigene SK-Auswahl', automatic: 'Automatische SK-Anzeige', instructor: 'Ausbilder' };
+  const contacts = {
+    first_contact: 'Erstkontakt', first_triage: 'Erste Sichtung', first_care: 'Erstversorgung',
+    first_support: 'Betreuung', first_finding: 'SK Schwarz festgestellt'
+  };
+  const berlin = new Intl.DateTimeFormat('de-DE', {
+    dateStyle: 'short', timeStyle: 'medium', timeZone: 'Europe/Berlin'
+  });
+  const stamp = at => Number.isFinite(Date.parse(at)) ? berlin.format(Date.parse(at)) : '–';
+  const displayName = p => [p.name || p.id, p.identity?.name].filter(Boolean).join(' · ');
+  function clock(seconds) {
+    if (!Number.isFinite(seconds)) return '–';
+    const n = Math.abs(Math.trunc(seconds));
+    return (seconds < 0 ? '−' : '') + String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+  }
+  function node(tag, text, style) {
+    const item = document.createElement(tag);
+    if (text != null) item.textContent = text;
+    if (style) item.className = style;
+    return item;
+  }
+  function table(parent, title, labels, rows) {
+    if (!rows.length) return;
+    const frame = node('div', null, 'run-scroll');
+    frame.setAttribute('role', 'region');
+    frame.setAttribute('aria-label', title);
+    frame.tabIndex = 0;
+    const tab = node('table');
+    tab.append(node('caption', title));
+    const header = tab.createTHead().insertRow();
+    for (const label of labels) {
+      const col = node('th', label);
+      col.scope = 'col';
+      header.append(col);
+    }
+    const body = tab.createTBody();
+    for (const cells of rows) {
+      const tr = body.insertRow();
+      const first = node('th', cells[0]);
+      first.scope = 'row';
+      tr.append(first);
+      for (const value of cells.slice(1)) tr.insertCell().textContent = value;
+    }
+    frame.append(tab);
+    parent.append(frame);
+  }
+
+  function describe(event, people) {
+    const [branch, key, field, measure] = event.path;
+    const {value, previous} = event;
+    const change = (format = v => v || '–') => [previous, value].map(format).join(' → ');
+    const toggle = v => v ? 'Ja' : 'Nein';
+    switch (branch) {
+      case 'patient': return [people.get(key) || key, value];
+      case 'leadership': return [window.MoinLeadership.label(key), change(v => window.MoinLeadership.format(key, v))];
+      case 'recon_targets': return ['Erkundung · ' + key, change(v => v?.join(' + ') || 'Frei')];
+      case 'orders': return ['Erkundungsauftrag', change(v => v ? v.recipient + ' · ' + v.task : '–')];
+      case 'vehicles': return [vehicles[key], change(v => v ? 'EA ' + v : 'Frei')];
+      case 'section_count': return ['Einsatzabschnitte', change(String)];
+      case 'include_gwr2': return ['GWR-2 dabei', change(toggle)];
+      case 'sections': {
+        const ea = 'EA ' + key + ' · ';
+        if (field === 'name') return [ea + 'Bezeichnung', change()];
+        if (field === 'measures') return [ea + measures[measure], change(toggle)];
+        return [ea + measures[field.replace('_count', '')], change(String)];
+      }
+      default: return ['Beobachtung', String(value ?? '–')];
+    }
+  }
+
+  function exportRows(rows, run) {
+    function cell(value) {
+      let text = String(value ?? '');
+      if (/^(?:[\u0000-\u001f]|[\s\u200b]*[=+\-@＝＋－＠])/u.test(text)) text = "'" + text;
+      return '"' + text.replaceAll('"', '""') + '"';
+    }
+    const csv = rows.map(row => row.map(cell).join(';')).join('\r\n') + '\r\n';
+    const link = node('a');
+    link.href = URL.createObjectURL(new Blob(['\uFEFF', csv], {type:'text/csv;charset=utf-8'}));
+    link.download = 'moinsim-durchlauf-' + run + '.csv';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  // A fixed-position modal is often cropped to one page. Print in normal document flow.
+  function clearPrint() {
+    document.getElementById('msRunPrint')?.remove();
+  }
+  window.addEventListener('beforeprint', () => {
+    clearPrint();
+    const content = document.querySelector('#runDialog[open] #runContent > .ms-run');
+    if (!content) return;
+    const copy = content.cloneNode(true);
+    copy.id = 'msRunPrint';
+    document.body.append(copy);
+  });
+  window.addEventListener('afterprint', clearPrint);
+
+  window.renderRunReport = function renderRunReport(root, data) {
+    const { report, sheet, run_no: run, reason, events = [] } = data;
+    const patients = report.patients || [];
+    const people = new Map(patients.map(p => [p.id, displayName(p)]));
+    const arrival = Date.parse(report.arrived_at);
+    const relative = at => Math.floor((Date.parse(at) - arrival) / 1000);
+    const time = at => Number.isFinite(arrival) ? clock(relative(at)) : stamp(at);
+    const state = reason === 'midnight' ? 'Tageswechsel' : reason === 'manual' ? 'Vor Neustart' :
+      report.active ? 'Laufender Durchlauf' : 'Abgeschlossen';
+    const csv = [['Übung', 'Durchlauf', 'Bereich', 'Bezug', 'Eintrag', 'Datum und Uhrzeit (Berlin)',
+      'Sekunden ab Eintreffen', 'Gewählte SK', 'Soll-SK bei Auswahl', 'Patientenuhr (s)']];
+    function record(group, label, value, at, decision) {
+      const delta = relative(at);
+      csv.push([report.title, run, group, label, value, at ? stamp(at) : '',
+        Number.isFinite(delta) ? delta : '', sk[decision?.selection], sk[decision?.target], decision?.elapsed]);
+    }
+    const content = node('article', null, 'ms-run');
+    const actions = node('div', null, 'run-actions');
+    for (const [label, action] of [['Drucken / PDF', () => window.print()], ['CSV herunterladen', () => exportRows(csv, run)]]) {
+      const button = node('button', label);
+      button.type = 'button';
+      if (actions.childElementCount) button.className = 'action-secondary';
+      button.addEventListener('click', action);
+      actions.append(button);
+    }
+    const title = node('header');
+    title.append(node('p', 'MoinSim · Durchlauf ' + run + ' · ' + state, 'run-kicker'), node('h2', report.title), actions);
+    const facts = node('dl', null, 'run-facts');
+    record('Übung', 'Status', state);
+    for (const [label, value, at] of [
+      ['Eintreffen', stamp(report.arrived_at), report.arrived_at],
+      [report.ended_at ? 'Ende' : 'Stand', stamp(report.ended_at || new Date().toISOString()), report.ended_at],
+      ['Erstkontakt', patients.filter(p => p.first_contact_at).length + ' von ' + patients.length],
+      ['Erste Sichtung', patients.filter(p => p.first_triage_at).length + ' von ' + patients.length]
+    ]) {
+      const fact = node('div');
+      fact.append(node('dt', label), node('dd', value));
+      facts.append(fact);
+      record('Übung', label, value, at);
+    }
+    content.append(title, facts);
+    function block(heading) {
+      const section = node('section');
+      section.append(node('h3', heading));
+      content.append(section);
+      return section;
+    }
+
+    const command = block('01 · Erkundung und Einsatzabschnitte');
+    const orders = (sheet.order_ids || []).map(id => sheet.orders[id]).filter(Boolean);
+    if (!orders.length) command.append(node('p', 'Keine Erkundungsaufträge erfasst.'));
+    table(command, 'Erkundungsaufträge', ['Auftrag an', 'Auftrag'], orders.map(o => {
+      record('Erkundung', o.recipient, o.task);
+      return [o.recipient, o.task];
+    }));
+    record('Fahrzeuge', 'GWR-2 dabei', sheet.include_gwr2 ? 'Ja' : 'Nein');
+    const units = Object.keys(vehicles).filter(k => k !== 'gwr2' || sheet.include_gwr2);
+    const assignments = units.map(k => {
+      const n = sheet.vehicles[k];
+      const label = n && n <= sheet.section_count ? 'EA ' + n : 'Frei';
+      record('Fahrzeuge', vehicles[k], label);
+      return [vehicles[k], label];
+    });
+    const eaRows = [];
+    for (const [n, section] of Object.entries(sheet.sections)) {
+      const hidden = Number(n) > sheet.section_count;
+      const assigned = units.filter(k => sheet.vehicles[k] === Number(n)).map(k => vehicles[k]);
+      const count = key => section[key + '_count'] ?? Number(!!section.measures[key]);
+      const items = Object.keys(measures)
+        .filter(k => count(k) && (!['pneumatic', 'hydraulic'].includes(k) || count('technical')))
+        .map(k => measures[k] + (['medical', 'technical'].includes(k) ? ' × ' + count(k) : ''));
+      if (hidden && !section.name && !assigned.length && !items.length) continue;
+      const label = ['EA ' + n, section.name, hidden ? 'ausgeblendet' : ''].filter(Boolean).join(' · ');
+      record('Einsatzabschnitt', label, assigned.join(', ') || 'Keine Fahrzeuge');
+      for (const item of items) record('Maßnahmen', label, item);
+      eaRows.push([label, assigned.join(', ') || '–', items.join('\n') || '–']);
+    }
+    table(command, 'Abschnitte im Vergleich', ['Abschnitt', 'Fahrzeuge', 'Maßnahmen'], eaRows);
+    const free = assignments.filter(a => a[1] === 'Frei').map(a => a[0]);
+    if (free.length) command.append(node('p', 'Ohne aktiven Abschnitt · ' + free.join(', ')));
+
+    const leadership = block('02 · Zugführung und Nachbesprechung');
+    const summary = node('div');
+    window.MoinLeadership.render(summary, sheet, null, []);
+    leadership.append(summary);
+    if (!summary.textContent.trim()) leadership.append(node('p', 'Keine weiteren Beobachtungen erfasst.'));
+    for (const [key, value] of Object.entries(sheet.leadership || {})) {
+      record('Zugführung', window.MoinLeadership.label(key), window.MoinLeadership.format(key, value));
+    }
+
+    const patientBlock = block('03 · Patienten und Sichtung');
+    const timing = Number.isFinite(arrival);
+    const timingNote = timing ? 'Zeit ab Eintreffen in Minuten und Sekunden. Ein Minuszeichen kennzeichnet frühere Ereignisse.' :
+      'Eintreffen wurde nicht erfasst. Alle Zeiten sind Ortszeiten in Hamburg.';
+    patientBlock.append(node('p', timingNote));
+    const sequence = [];
+    function add(at, label, value, decision) {
+      if (Number.isFinite(Date.parse(at))) sequence.push({ at, label, value, decision });
+    }
+    add(report.arrived_at, 'Übung', 'Eintreffen');
+    for (const event of events) {
+      const [subject, detail] = describe(event, people);
+      add(event.at, subject, (event.undone ? 'Rückgängig · ' : '') + detail);
+    }
+    const patientRows = [], choices = [];
+    for (const patient of patients) {
+      const label = displayName(patient);
+      const current = [sk[patient.category] || '–', status[patient.status] || '–', 'Patientenuhr ' + clock(patient.elapsed)].join('\n');
+      record('Patienten', label, current, null, {elapsed:patient.elapsed});
+      const actions = [];
+      const decisions = patient.triage_decisions || [];
+      const origin = patient.first_triage_at ? source[patient.first_triage_source] || 'Unbekannt' : '';
+      for (const [field, description] of Object.entries(contacts)) {
+        const at = patient[field + '_at'];
+        if (!at) continue;
+        if (field === 'first_triage') {
+          if (!decisions.some(d => Date.parse(d.at) === Date.parse(at))) add(at, label, description + ' · ' + origin);
+          record('Sichtungsquelle', label, origin, at);
+        } else {
+          add(at, label, description);
+          if (field !== 'first_contact') actions.push(description + ' · ' + time(at));
+        }
+      }
+      patientRows.push([label, current, time(patient.first_contact_at), [time(patient.first_triage_at), origin].filter(Boolean).join('\n'),
+        actions.join('\n') || '–']);
+      for (const decision of decisions) {
+        const chosen = sk[decision.selection] || '–';
+        const expected = sk[decision.target] || '–';
+        choices.push([label, time(decision.at), clock(decision.elapsed), chosen, expected]);
+        const first = Date.parse(decision.at) === Date.parse(patient.first_triage_at);
+        add(decision.at, label, (first ? 'Erste Sichtung · ' + origin + ' · ' : '') +
+          'Gewählt ' + chosen + ' / Soll ' + expected, decision);
+      }
+    }
+    if (!patientRows.length) patientBlock.append(node('p', 'Keine Patienten im Durchlauf.'));
+    table(patientBlock, 'Patientenstand', ['Patient', 'SK und Verlauf', 'Erstkontakt', 'Erste Sichtung', 'Maßnahmen'], patientRows);
+    if (!choices.length) patientBlock.append(node('p', 'Keine einzelnen SK-Entscheidungen dokumentiert.'));
+    table(patientBlock, 'Sichtungsentscheidungen zum Zeitpunkt der Auswahl',
+      ['Patient', timing ? 'Ab Eintreffen' : 'Ortszeit', 'Patientenuhr', 'Gewählt', 'Soll bei Auswahl'], choices);
+
+    const timeline = block('04 · Gemeinsamer Zeitverlauf');
+    add(report.ended_at, 'Übung', 'Ende des Durchlaufs');
+    sequence.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    if (!sequence.length) timeline.append(node('p', 'Keine Ereignisse mit Zeitangabe erfasst.'));
+    else {
+      timeline.append(node('p', 'Beobachtungen erscheinen zum Speicherzeitpunkt. Für ältere Einträge kann die Zeitangabe fehlen.'));
+      table(timeline, 'Ereignisse in zeitlicher Reihenfolge',
+        timing ? ['Ab Eintreffen', 'Ortszeit', 'Bezug', 'Ereignis'] : ['Ortszeit', 'Bezug', 'Ereignis'],
+        sequence.map(({at, label, value, decision}) => {
+          record('Zeitverlauf', label, value, at, decision);
+          return [...(timing ? [time(at)] : []), stamp(at), label, value];
+        }));
+    }
+    root.replaceChildren(content);
+  };
+})();

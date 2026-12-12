@@ -7,7 +7,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
   <title>MoinSim · Ausbilderansicht</title>
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=recon-table">
+  <link rel="stylesheet" href="style.css?v=runs1">
+  <link rel="stylesheet" href="leadership.css?v=runs1">
+  <link rel="stylesheet" href="run-report.css?v=runs1">
+  <link rel="stylesheet" href="team.css?v=runs1">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -92,9 +95,9 @@
                   </section>
                   <section id="exerciseAdvanced" class="exercise-control-group" aria-labelledby="stateControlsTitle">
                     <h3 id="stateControlsTitle">Übungszustand</h3>
-                    <button id="resetAll" class="action-danger" type="button" data-action="reset_all">Ganze Übung zurücksetzen</button>
+                    <button id="resetAll" class="action-danger" type="button" data-action="reset_all">Neuen Durchlauf starten</button>
                     <button id="closeExercise" class="action-danger" type="button" data-action="close">Übung deaktivieren</button>
-                    <p class="muted small">Aktive Übungen werden um 00:00 Uhr (Hamburger Zeit) zurückgesetzt. Für die Nachbesprechung die Übung vorher deaktivieren.</p>
+                    <p class="muted small">Um 00:00 Uhr (Hamburger Zeit) beginnt bei aktiven Übungen ein neuer Durchlauf. Vorherige Berichte findest du unter „Auswertung“.</p>
                   </section>
                 </div>
                 <p id="exerciseFeedback" class="trainer-feedback" role="status"></p>
@@ -122,6 +125,7 @@
       <section class="panel" aria-labelledby="managementTitle">
         <div class="management-heading">
           <h2 id="managementTitle">Übungsübersicht</h2>
+          <button id="openTeam" class="action-secondary" type="button" aria-haspopup="dialog">Teamübungen</button>
           <button id="refreshManagement" class="action-secondary" type="button">Übersicht aktualisieren</button>
         </div>
         <p id="managementFeedback" class="trainer-feedback" role="status"></p>
@@ -377,6 +381,9 @@
       <nav id="commandNavigation" class="command-nav" aria-label="Ansicht in der Live-Übung" hidden>
         <button id="showLivePatients" class="action-secondary" type="button" aria-controls="patientWorkspace" aria-pressed="true">Patienten</button>
         <button id="showCommandSheet" class="action-secondary" type="button" aria-controls="commandSheet" aria-pressed="false">Beobachtungsbogen Zugführung</button>
+        <button id="showSplit" class="action-secondary" type="button" aria-pressed="false" aria-controls="patientWorkspace commandSheet">Nebeneinander</button>
+        <button id="manageTeam" class="action-secondary" type="button" aria-haspopup="dialog">Team einteilen</button>
+        <button id="showRun" type="button" aria-haspopup="dialog">Auswertung</button>
       </nav>
       <section id="commandSheet" class="panel command-sheet" aria-labelledby="commandTitle" hidden>
         <header class="command-header">
@@ -387,9 +394,17 @@
           <button type="button" class="action-secondary" data-jump="commandOrdersTitle">Erkundung</button>
           <button type="button" class="action-secondary" data-jump="commandAssignmentTitle">Fahrzeuge</button>
           <button type="button" class="action-secondary" data-jump="commandMeasuresTitle">Maßnahmen</button>
+          <button type="button" class="action-secondary" data-jump="commandLeadershipTitle">Führung</button>
+          <button type="button" class="action-secondary" id="undoSheet" disabled>Rückgängig</button>
         </nav>
         <p id="commandStatus" role="status" class="trainer-feedback"></p>
         <button id="commandRetry" class="action-secondary" type="button" hidden>Erneut laden</button>
+        <button id="reviewOffline" type="button" class="action-secondary" hidden>Offene Einträge des vorherigen Durchlaufs ansehen</button>
+        <div id="pendingBox" class="command-nav" hidden>
+          <strong id="pendingText" role="status"></strong>
+          <button type="button" id="sendQueue">Jetzt abgleichen</button>
+          <button type="button" class="action-secondary" id="discardQueue">Lokale Änderungen verwerfen</button>
+        </div>
         <fieldset id="commandInputs" disabled hidden>
           <legend class="command-sr">Beobachtungen zur Zugführung</legend>
           <section class="command-block" aria-labelledby="commandOrdersTitle">
@@ -441,6 +456,10 @@
                 <tbody></tbody>
               </table>
             </div>
+          </section>
+          <section class="command-block">
+            <h3 id="commandLeadershipTitle" tabindex="-1">Führung und Nachbesprechung</h3>
+            <div id="commandLeadership"></div>
           </section>
         </fieldset>
       </section>
@@ -502,6 +521,14 @@
               <details id="patientCourseEditor" class="detail-edit">
                 <summary>Soll-SK ändern</summary>
                 <form id="patientCategoryForm" class="detail-course-form">
+                  <label for="patientCourseReason">Anlass für den Wechsel</label>
+                  <select id="patientCourseReason">
+                    <option value="">Ohne Angabe</option>
+                    <option>Reaktion auf Erstversorgung</option>
+                    <option>Reaktion auf Rettung</option>
+                    <option>Verzögerte Versorgung</option>
+                    <option>Lageänderung</option>
+                  </select>
                   <label for="patientTargetCategory">Neue Vorgabe</label>
                   <select id="patientTargetCategory" name="category">
                     <option value="automatic">Automatischen Fallverlauf verwenden</option>
@@ -645,11 +672,29 @@
   <p id="noExerciseShares" class="muted small" hidden>Diese Übung ist noch für kein Konto freigegeben.</p>
   <ul id="exerciseShares" class="share-accounts"></ul>
 </dialog>
+<dialog id="offlineReview" class="share-dialog" aria-labelledby="offlineTitle">
+  <div class="share-dialog-heading"><h2 id="offlineTitle"></h2><button id="closeOffline" type="button">Schließen</button></div>
+  <p>Der Durchlauf endete vor dem Abgleich. Diese Kopie liegt nur in diesem Tab vor. Speichere die Angaben vor dem Verlassen separat.</p>
+  <div id="offlineSummary"></div>
+</dialog>
+<dialog id="teamDialog"></dialog>
+<dialog id="runDialog" class="share-dialog" aria-labelledby="runTitle">
+  <div class="share-dialog-heading"><h2 id="runTitle">Auswertung</h2>
+    <button id="closeRun" type="button" class="action-secondary" autofocus>Schließen</button>
+  </div>
+  <div class="command-nav">
+    <select id="selectRun" aria-label="Durchlauf wählen"></select>
+    <button type="button" class="action-secondary" id="refreshRun">Aktualisieren</button>
+  </div>
+  <p id="runStatus" role="status" class="muted small"></p>
+  <div id="runContent"></div>
+</dialog>
 <dialog id="archiveReportDialog" aria-labelledby="archiveReportTitle" aria-describedby="archiveReportAccess">
   <p id="archiveReportAccess" class="muted small">Übungsbericht · Lesezugriff</p>
   <div class="archive-report-heading">
     <h2 id="archiveReportTitle">Übungsbericht</h2>
     <div class="archive-report-actions">
+      <button id="archiveRuns" type="button" hidden>Auswertung aller Durchläufe</button>
       <button id="exportArchiveCsv" type="button" hidden>CSV herunterladen</button>
       <button id="refreshArchiveReport" type="button" hidden>Aktualisieren</button>
       <button id="closeArchiveReport" type="button" autofocus>Schließen</button>
@@ -708,12 +753,15 @@
 <div id="exercisePrint" class="exercise-print"></div>
 <script src="patients.js?v=verkehrsunfall"></script>
 <script src="supabase-config.js"></script>
-<script src="sync.js?v=command-sheet"></script>
+<script src="sync.js?v=runs1"></script>
 <script src="vendor/qrcode-generator-2.0.4.js?v=2.0.4"></script>
 <script src="scenario-validation.js?v=clinical-values"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=clinical-values"></script>
-<script src="observation.js?v=recon-table"></script>
-<script src="trainer.js?v=recon-rescue"></script>
+<script src="leadership.js?v=runs1"></script>
+<script src="run-report.js?v=runs1"></script>
+<script src="team.js?v=runs1"></script>
+<script src="observation.js?v=runs1"></script>
+<script src="trainer.js?v=runs1"></script>
 </body>
 </html>

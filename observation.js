@@ -15,6 +15,7 @@ window.createCommandSheet = function createCommandSheet(call) {
   const methods = ['pneumatic', 'hydraulic'];
   const slots = [1, 2, 3];
   const sessions = new Map();
+  const missed = new Map();
   let active = null;
   let showing = false;
   let reportId = null;
@@ -65,9 +66,42 @@ window.createCommandSheet = function createCommandSheet(call) {
       Object.values(sheet.vehicles).includes(n)));
   }
 
+  let owner = {}, inTeam = false, previousView = false, split = false;
   function setExercise(next, targets = []) {
-    if (active && next?.id === active.id) {
-      el('commandExerciseTitle').textContent = next.title;
+    owner = { next, targets };
+    if (!inTeam) activate(next, targets);
+  }
+
+  function enterTeam(next, targets) {
+    if (!inTeam) previousView = { showing, split };
+    inTeam = true;
+    activate(next, targets);
+    switchView(true);
+  }
+
+  function leaveTeam() {
+    if (!inTeam) return;
+    if (active) sessions.delete(active.id);
+    inTeam = false;
+    activate(owner.next, owner.targets);
+    switchView(previousView.showing, previousView.split);
+  }
+
+  function activate(next, targets = []) {
+    const run = next?.run_no ?? 1;
+    if (next && sessions.get(next.id)?.queue.length && sessions.get(next.id).run !== run) {
+      const old = sessions.get(next.id);
+      if (old.run > run) return;
+      // Preserve a separate copy for review instead of applying old data to the new group.
+      missed.set(next.id, old);
+    }
+    const restart = active && active.id === next?.id && active.run !== run;
+    const keepOpen = restart && showing;
+    const title = next ? next.title + ' · Durchlauf ' + run : '';
+    if (next && sessions.get(next.id)?.run !== run) sessions.delete(next.id);
+    if (!restart && active && next?.id === active.id) {
+      el('commandExerciseTitle').textContent = title;
+      active.title = next.title;
       active.targets = targets;
       if (showing && active.sheet) renderRecon(active);
       return;
@@ -75,24 +109,33 @@ window.createCommandSheet = function createCommandSheet(call) {
     active = null;
     showing = false;
     if (next) {
-      if (!sessions.has(next.id)) sessions.set(next.id, { id: next.id, sheet: null, section: 1, generation: 0,
+      if (!sessions.has(next.id)) sessions.set(next.id, { id: next.id, run, queue: [], sheet: null, section: 1, generation: 0,
         reading: false, writing: false, order: newOrder(), names: {}, readError: '', notice: '' });
       active = sessions.get(next.id);
+      active.title = next.title;
       active.targets = targets;
     }
     listedOrders = '';
     el('reconExtra').open = false;
-    el('commandExerciseTitle').textContent = next?.title ?? '';
+    el('commandExerciseTitle').textContent = title;
     el('commandNavigation').hidden = !active;
-    switchView(false);
+    switchView(keepOpen);
   }
 
-  function switchView(open) {
+  const wide = matchMedia('(min-width: 62rem)');
+  wide.addEventListener('change', () => { if (!wide.matches && split) switchView(true); });
+  el('showSplit').addEventListener('click', () => switchView(true, true));
+  function switchView(open, dual = false) {
     showing = Boolean(active && open);
     el('commandSheet').hidden = !showing;
-    el('patientWorkspace').hidden = showing;
+    if (!inTeam) {
+      split = Boolean(dual && wide.matches && active);
+      el('exerciseView').classList.toggle('live-split', split);
+      el('showSplit').setAttribute('aria-pressed', String(split));
+    }
+    el('patientWorkspace').hidden = showing && !split;
     el('showLivePatients').setAttribute('aria-pressed', String(!showing));
-    el('showCommandSheet').setAttribute('aria-pressed', String(showing));
+    el('showCommandSheet').setAttribute('aria-pressed', String(showing && !split));
     if (showing) {
       render();
       void refresh();
@@ -114,7 +157,7 @@ window.createCommandSheet = function createCommandSheet(call) {
       for (const line of task.split(/\r\n|\r|\n/)) {
         const text = line.trim();
         if (!text) continue;
-        const match = /^(Umfeld|Beispiel-Pkw|PKW (?=[0-9]*[1-9])[0-9]{2,}) erkunden$/.exec(text);
+        const match = /^(Umfeld|Beispiel-Pkw|Bus · (?:5|10) Personen|(?:PKW|Lkw|Einklemmung) (?=[0-9]*[1-9])[0-9]{2,}) erkunden$/.exec(text);
         if (match) assignment.selected.add(match[1]);
         else hasOther = true;
       }
@@ -222,12 +265,20 @@ window.createCommandSheet = function createCommandSheet(call) {
     const message = writing ? 'Speichert …' : readError || notice || (!sheet ? 'Bogen wird geladen …' : '');
     if (el('commandStatus').textContent !== message) el('commandStatus').textContent = message;
     el('commandRetry').hidden = !readError;
+    el('reviewOffline').hidden = !missed.has(active.id);
+    el('pendingBox').hidden = !active.queue.length;
+    el('pendingText').textContent = (active.queue.length === 1 ? 'Eine offene Änderung' : active.queue.length + ' offene Änderungen') + ' in diesem Tab. Im Bericht zählt die Zeit der Synchronisierung.';
+    el('sendQueue').disabled = writing || navigator.onLine === false;
+    el('discardQueue').disabled = writing;
     el('commandJumps').hidden = !sheet;
     el('commandInputs').hidden = !sheet;
     el('commandInputs').disabled = writing || !sheet?.editable;
     el('commandGwrChoice').hidden = !sheet;
     el('commandGwr2').disabled = writing || !sheet?.editable;
+    el('undoSheet').disabled = writing || !sheet?.editable || !sheet.undo_id;
     if (!sheet) return;
+    window.MoinLeadership.render(el('commandLeadership'),sheet,
+      (key, value) => save(['leadership',key], value, sheet.leadership?.[key] ?? null), active.targets, writing);
     active.section = Math.min(active.section, sheet.section_count);
     el('commandGwr2').checked = sheet.include_gwr2;
     for (const btn of el('commandCount').children) btn.setAttribute('aria-pressed', String(+btn.dataset.count === sheet.section_count));
@@ -271,12 +322,20 @@ window.createCommandSheet = function createCommandSheet(call) {
 
   async function refresh() {
     const state = active;
-    if (!state || !showing || el('exerciseView').hidden || state.reading || state.writing) return;
+    if (!state || !showing || (!inTeam && el('exerciseView').hidden) || state.reading || state.writing) return;
+    if (state.queue.length) {
+      if (!state.blocked) await flush(state);
+      return;
+    }
     state.reading = true;
     const generation = state.generation;
     try {
       const result = await call({ p_session: state.id, p_change: null });
       if (state.generation !== generation) return;
+      if (state.run !== result.run_no) {
+        if (state === active) activate({id: state.id, title:state.title, run_no:result.run_no}, state.targets);
+        return;
+      }
       state.sheet = result;
       state.readError = '';
     } catch (error) {
@@ -287,22 +346,122 @@ window.createCommandSheet = function createCommandSheet(call) {
     }
   }
 
+  // Keep the owner's offline edits in this tab only. Never replay a different run.
+  function stage(state, path, value, expected, onSuccess) {
+    if (inTeam || !path || ['orders','recon_targets'].includes(path[0])) {
+      state.notice = 'Für diese Änderung ist eine Verbindung erforderlich.';
+      render();
+      return;
+    }
+    const sheet = state.sheet;
+    if (path[0] === 'leadership') sheet.leadership ??= {};
+    const parent = path.slice(0,-1).reduce((obj, key) => obj[key], sheet);
+    const key = path.at(-1);
+    parent[key] = value;
+    if (key === 'technical_count' || key === 'medical_count') parent.measures[key.split('_')[0]] = value > 0;
+    state.queue.push({path, value, expected, run_no:state.run});
+    onSuccess?.(state);
+    state.notice = 'Lokal vorgemerkt. Bitte diesen Tab geöffnet lassen.';
+    render();
+  }
+
+  async function flush(state) {
+    if (!state?.queue.length || state.writing || state !== active || inTeam || navigator.onLine === false) return;
+    state.generation++;
+    state.writing = true;
+    state.readError = '';
+    render();
+    try {
+      while (state.queue.length && state === active && !inTeam) {
+        const response = await call({p_session:state.id,p_change:state.queue[0]});
+        state.queue.shift();
+        if (!state.queue.length) {
+          state.blocked = false;
+          state.sheet = response;
+          state.notice = 'Alle vorgemerkten Änderungen gespeichert.';
+        }
+      }
+    } catch (error) {
+      state.blocked = true;
+      state.notice = 'Abgleich angehalten. ' + error.message + ' Bitte den Stand vor dem Verwerfen der offenen Einträge prüfen.';
+    } finally {
+      state.writing = false;
+      if (state === active) render();
+    }
+  }
+
+  el('reviewOffline').addEventListener('click', () => {
+    const old = missed.get(active?.id);
+    if (!old) return;
+    const dialog = el('offlineReview');
+    el('offlineTitle').textContent = 'Lokale Kopie · Durchlauf ' + old.run;
+    const root = el('offlineSummary');
+    root.replaceChildren();
+    window.MoinLeadership.render(root,old.sheet,null);
+    for (const change of old.queue) {
+      const [group,key,field,measure] = change.path;
+      if (group === 'leadership') continue;
+      const title = group === 'vehicles' ? vehicles[key] : group === 'sections' ?
+        'EA ' + key + ' · ' + (measures[measure ?? field.replace('_count','')] || 'Bezeichnung') :
+        group === 'include_gwr2' ? 'GWR-2' : 'Abschnittszahl';
+      const value = typeof change.value === 'boolean' ? (change.value ? 'Ja' : 'Nein') : change.value ?? 'Frei';
+      root.append(node('p',title + ' · ' + value));
+    }
+    dialog.showModal();
+  });
+  el('closeOffline').addEventListener('click', () => el('offlineReview').close());
+  el('sendQueue').addEventListener('click', () => void flush(active));
+  el('discardQueue').addEventListener('click', () => {
+    if (!active || active.writing || !confirm('Noch nicht bestätigte Änderungen in diesem Tab verwerfen und den gespeicherten Stand laden?')) return;
+    active.queue = [];
+    active.blocked = false;
+    active.sheet = null;
+    active.notice = '';
+    render();
+    void refresh();
+  });
+  window.addEventListener('online', () => { render(); if (!active?.blocked) void flush(active); });
+  window.addEventListener('beforeunload', event => {
+    if (missed.size || [...sessions.values()].some(s => s.queue.length || s.writing)) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  });
+
   async function save(path, value, expected, onSuccess, onConflict) {
     const state = active;
     if (!state?.sheet?.editable || state.writing) return;
+    if (navigator.onLine === false || state.queue.length) {
+      state.generation++;
+      stage(state,path,value,expected,onSuccess);
+      if (state.queue.length && !state.blocked) await flush(state);
+      return;
+    }
     state.writing = true;
     state.generation++;
     state.readError = state.notice = '';
     render();
     try {
-      state.sheet = await call({ p_session: state.id, p_change: { path, value, expected } });
+      const change = path ? {path,value,expected} : {undo:value};
+      state.sheet = await call({ p_session: state.id, p_change: {...change, run_no:state.run} });
       onSuccess?.(state);
       state.notice = 'Gespeichert.';
     } catch (error) {
+      if (error.message.includes('momentan nicht erreichbar') && !inTeam && path && !['orders','recon_targets'].includes(path[0])) {
+        stage(state,path,value,expected,onSuccess);
+        state.blocked = true;
+        state.notice = 'Verbindung unterbrochen. Bei erneuter Verbindung bitte abgleichen.';
+        return;
+      }
       state.notice = 'Speichern nicht bestätigt. Bitte erneut versuchen. ' + error.message;
       if (error.code === '40001') {
         try {
-          state.sheet = await call({ p_session: state.id, p_change: null });
+          const fresh = await call({ p_session: state.id, p_change: null });
+          if (state.run !== fresh.run_no) {
+            if (state === active) activate({id:state.id,title:state.title,run_no:fresh.run_no},state.targets);
+            return;
+          }
+          state.sheet = fresh;
           onConflict?.(state);
           state.notice = 'Der Eintrag wurde auf einem anderen Gerät geändert. Prüfe den aktuellen Stand vor dem erneuten Speichern.';
         } catch { state.readError = 'Geänderter Stand konnte nicht geladen werden. Bitte erneut laden.'; }
@@ -408,6 +567,12 @@ window.createCommandSheet = function createCommandSheet(call) {
 
   el('showLivePatients').addEventListener('click', () => switchView(false));
   el('showCommandSheet').addEventListener('click', () => switchView(true));
+  el('undoSheet').addEventListener('click', () => {
+    const id = active?.sheet?.undo_id;
+    if (id && confirm('Letzte gespeicherte Änderung am Bogen rückgängig machen? Das kann auch ein Eintrag eines anderen Beobachters sein.')) {
+      void save(null,id);
+    }
+  });
   el('commandRetry').addEventListener('click', refresh);
   el('commandJumps').addEventListener('click', event => {
     const target = event.target.closest('[data-jump]')?.dataset.jump;
@@ -623,6 +788,9 @@ window.createCommandSheet = function createCommandSheet(call) {
       hidden.forEach(n=>section(n,extra));
       body.append(extra);
     }
+    const leadership = node('div');
+    window.MoinLeadership.render(leadership,sheet,null);
+    if (leadership.textContent) body.append(node('h3','Zugführung'),leadership);
   }
 
   async function loadReport() {
@@ -647,5 +815,12 @@ window.createCommandSheet = function createCommandSheet(call) {
     panel.hidden = !id;
     el('archiveCommandBody').replaceChildren();
   }
-  return { setExercise, refresh, setReport, clearDrafts() { sessions.clear(); } };
+  function pending(id) {
+    const s = sessions.get(id);
+    return Boolean(s && (s.writing || s.queue.length || Object.keys(s.names).length || s.order.task || s.order.recipient ||
+      window.MoinLeadership.hasDrafts(s.sheet)));
+  }
+  return { setExercise, refresh, setReport, enterTeam, leaveTeam, pending,
+    clearDrafts() { sessions.clear(); missed.clear(); el('offlineSummary').replaceChildren(); el('offlineReview').close(); window.MoinLeadership.clearDrafts(); el('commandLeadership').replaceChildren(); } };
+
 };
