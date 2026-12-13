@@ -61,7 +61,7 @@ window.mountB3 = function(call){
  function personForm(v,i){
   const k='bp'+i+'-';
   return '<fieldset class="tile" data-person-index="'+i+'"><legend>Übungsperson</legend><div class="grid">'+
-    field(k+'role','Rolle',v.role,'text','required maxlength="90"')+field(k+'view','Ab Bildnummer',v.view??2,'number','required min="1" max="99"')+
+    field(k+'role','Rolle',v.role,'text','required maxlength="90"')+field(k+'view','Bei Bildnummer',v.view??2,'number','required min="1" max="99"')+
     field(k+'name','Fiktiver Name',v.name,'text','required maxlength="90"')+field(k+'age','Alter',v.age,'number','required min="1" max="110"')+'</div>'+
     options(k+'profile','Übungsprofil',profiles,v.profile||'urgent')+
     field(k+'story','Aussage',v.story,'area','required maxlength="600"')+
@@ -70,7 +70,7 @@ window.mountB3 = function(call){
     '<button type="button" class="action-secondary" data-remove-person>Person entfernen</button></fieldset>'
  }
  function personSection(d){
-   return '<section id="bpEdit"><h3>Patientensimulation</h3><p>Für Führungslagen 01–19. Nur Übungsnamen verwenden. Die Person erscheint ab der angegebenen Bildnummer. SK B steht für Betroffene mit Betreuungsbedarf. „Nicht betroffen“ ist für exponierte Personen ohne eigenen Hilfebedarf vorgesehen. Sie bleiben ansprechbar und erhalten weder Betreuung noch Monitor.</p>'+
+   return '<section id="bpEdit"><h3>Patientensimulation</h3><p>Für Führungslagen 01–19. Nur Übungsnamen verwenden. Bei der Erkundung erscheint die Person nur auf dem angegebenen Bild. Ab der Arbeitsphase sind alle erkundeten Personen erreichbar. SK B steht für Betroffene mit Betreuungsbedarf. „Nicht betroffen“ ist für exponierte Personen ohne eigenen Hilfebedarf vorgesehen. Sie bleiben ansprechbar und erhalten weder Betreuung noch Monitor.</p>'+
     '<div class="grid" id="bpRows">'+(d.patients||[]).map(personForm).join('')+'</div>'+
     '<button type="button" class="action-secondary" id="bpAdd">Person hinzufügen</button></section>'
  }
@@ -106,13 +106,14 @@ window.mountB3 = function(call){
    text('medic','Eigener Schritt zur Einweisung des Rettungsdienstes',false,'area')+
    text('handover','Aufgabe bei Übergabe an den Führungsdienst',false,'area')+
    '<label><input type="checkbox" name="endAtHandover" '+(d.endAtHandover?'checked':'')+'> Nach der Übergabe direkt zur Nachbesprechung</label></details>'+
-   '<h3>Ansichten</h3><p>Zwei bis vier Bilder in der gewünschten Reihenfolge. Ohne Upload bleibt das jeweilige Bild erhalten. JPEG, PNG, WebP oder MP4 bis je 12 MB.</p>'+
-   [0,1,2,3].map(i=>'<div class="tile"><div class="grid">'+field('num'+i,'Bildnummer',d.nums[i]||i+1,'number','min="1" max="99"')+field('cap'+i,'Bildunterschrift',d.captions[i])+'</div><label>'+(d.media[i]?'Bild '+(i+1)+' ersetzen':'Bild '+(i+1)+' hinzufügen')+'<input type="file" name="img'+i+'" accept="image/jpeg,image/png,image/webp"></label>'+(i>=2&&d.media[i]?'<label><input type="checkbox" name="remove'+i+'"> Ansicht entfernen</label>':'')+'</div>').join('')+
+   '<h3>Ansichten</h3><p>Zwei bis vier Bilder in der gewünschten Reihenfolge. Fragen und Personen erst dem Bild zuordnen, auf dem sie erkennbar sind. Beim ersten Bild beginnt die Erkundung nach dem Vorbefehl. Ohne Upload bleibt das jeweilige Bild erhalten. JPEG, PNG, WebP oder MP4 bis je 12 MB.</p>'+
+   [0,1,2,3].map(i=>'<div class="tile"><div class="grid">'+field('num'+i,'Bildnummer',d.nums[i]||i+1,'number','min="1" max="99"')+field('cap'+i,'Bildunterschrift',d.captions[i])+'</div><label>'+(d.media[i]?'Bild '+(i+1)+' ersetzen':'Bild '+(i+1)+' hinzufügen')+'<input type="file" name="img'+i+'" accept="image/jpeg,image/png,image/webp"></label>'+(i>=2&&d.media[i]?'<label><input type="checkbox" name="remove'+i+'"> Ansicht entfernen</label>':'')+
+    field('findings'+i,'Erkundung zu diesem Bild · je Zeile Fragebereich | Antwort',
+     (d.findings||[]).filter(row=>(row[2]??d.nums.at(-1))===d.nums[i]).map(([q,v])=>q+' | '+v).join('\n'),'area')+'</div>').join('')+
    '<label>Video in Ansicht 2<input type="file" name="video" accept="video/mp4"></label>'+(d.video?'<label><input type="checkbox" name="removevideo"> Vorhandenes Video entfernen</label>':'')+
    '<label><input type="checkbox" name="event" '+(d.event?'checked':'')+'> Ersten Entschluss vor Bild 2 abwarten</label>'+
    text('change','Lageänderung bei Bild 2')+text('story','Ausgangslage für die Übungsleitung und Taktiklagen',true,'area')+
    text('facts','Zusatzbefund der Taktiklage',false,'area')+text('task','Aufgabe der Taktiklage',false,'area')+
-   field('findings','Erkundung · je Zeile Fragebereich | Antwort',d.findings.map(row=>row.join(' | ')).join('\n'),'area')+
    personSection(d)+'<h3>Selbstkontrolle und Ausbilderkarte</h3>'+field('points','Befunde und Lösung · ein Punkt je Zeile',f.points.join('\n'),'area','required')+
    levels.map((l,i)=>field('g'+i,l,f.guide[i],'area','required')).join('')+checks()+
    '<div class="nav">'+b('library','Abbrechen')+'<button type="submit" class="action-secondary" value="draft">Intern speichern</button><button type="submit" value="publish">Online freigeben</button></div></form>');
@@ -130,10 +131,6 @@ window.mountB3 = function(call){
   d.endAtHandover=form.has('endAtHandover');
   if(d.group==='tactic'&&(!d.task||!d.facts))throw new Error('Bitte Taktikaufgabe und Zusatzbefund ergänzen.');
   if(d.group==='th'&&d.event&&!d.change)throw new Error('Die Lageänderung fehlt.');
-  for(const row of lines('findings')){
-   const i=row.indexOf('|');if(i<=0||!row.slice(i+1).trim())throw new Error('Erkundung bitte als Fragebereich | Antwort eingeben.');
-   d.findings.push([row.slice(0,i).trim(),row.slice(i+1).trim()])
-  }
   const rows=[...$('bpRows').querySelectorAll('[data-person-index]')];
   if(rows.length&&(d.group!=='th'||Number(get('n'))>=20))throw new Error('Patienten sind nur für Führungslagen 01–19 vorgesehen.');
   if(rows.length||old?.patients)d.patients=rows.map(row=>{
@@ -149,11 +146,18 @@ window.mountB3 = function(call){
    return (await call('upload',{data:await as64(f),type:f.type})).id
   }
   for(let i=0;i<4;i++){
-   if(form.has('remove'+i))continue;
-   const f=form.get('img'+i),oldID=old?.media[i];
-   if(!f?.size&&!oldID)continue;
+   const f=form.get('img'+i),oldID=old?.media[i],answers=lines('findings'+i);
+   if(form.has('remove'+i)||(!f?.size&&!oldID)){
+     if(answers.length)throw new Error('Ansicht '+(i+1)+' fehlt. Bitte die zugehörigen Fragen verschieben oder entfernen.');
+     continue
+   }
    const n=Number(get('num'+i));
    if(!get('cap'+i)||!n||d.nums.includes(n))throw new Error('Bildnummer und Bildunterschrift prüfen.');
+   for(const row of answers){
+     const j=row.indexOf('|');
+     if(j<=0||!row.slice(j+1).trim())throw new Error('Erkundung bei Bild '+n+' bitte als Fragebereich | Antwort eingeben.');
+     d.findings.push([row.slice(0,j).trim(),row.slice(j+1).trim(),n])
+   }
    const ref=f?.size?await upload(f):i>0&&oldID===old.media[0]?d.media[0]:oldID;
    d.media.push(ref);d.nums.push(n);d.zoom.push(f?.size?0:old?.zoom[i]||0);d.captions.push(get('cap'+i))
   }

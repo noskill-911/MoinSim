@@ -66,7 +66,7 @@
  const linkBox=()=>'<details><summary>Persönlichen Link speichern</summary><p>Als Lesezeichen speichern oder für das eigene Zweitgerät kopieren. Bitte nicht weitergeben.</p><input aria-label="Persönlicher Link" id="personal" readonly value="'+e(url())+'">'+b('copy','Link kopieren')+'</details>';
  const progress=c=>home.progress[c.no]?.rev===c.rev?home.progress[c.no].rating:null;
  async function dashboard(data){
-   home=data||await call('home');item=null;review=null;saveLink();status(home);
+   home=data||await call('home');overview=null;item=null;review=null;saveLink();status(home);
    const done=home.cases.filter(progress).length;
    const picks=home.cases.filter(c=>['again','practice'].includes(progress(c))||(!progress(c)&&home.progress[c.no]));
    const tile=c=>{
@@ -82,8 +82,9 @@
     '<div class="nav"><a href="./">MoinSim</a>'+b('forget','Zugang auf diesem Gerät entfernen')+'</div>');
    if(data||read(storage)!==key)root.querySelector('details').open=true
  }
+ let overview;
  function start(){
-   people.reset(item);step=0;steps=['dep'];
+   overview=null;people.reset();step=0;steps=['dep'];
    if(item.group==='th')steps.push('trip');
    steps.push(0);
    if(item.group==='th')steps.push('explore');
@@ -101,6 +102,10 @@
  function render(){
    const d=item,s=steps[step],guide=mode==='guide',th=d.group==='th';
    const task=(intro,arr)=>hint(intro)+(guide?list(arr):'');
+   const photo=i=>'<button type="button" class="photo z'+Number(d.zoom?.[i]||0)+'" data-b3="zoom" disabled>Bild wird geladen …</button><p class="sub" hidden>'+d.n+'.'+Number(d.nums[i])+' · Bild '+(i+1)+' von '+d.media.length+'</p>'+
+      (i===1&&d.video?'<div id="clip">'+b('clip','Film ansehen')+'</div>':'');
+   const view=s==='explore'?0:s;
+   const exploring=th&&(s==='explore'||typeof s==='number'&&s>0);
    let title,body;
    if(s==='dep'){
      title='Einsatzdepesche';
@@ -108,8 +113,7 @@
    }else if(s==='trip'){
      title='Anfahrtsphase';body=(d.radio?'<h3>Funkspruch der Leitstelle</h3>':'')+task(d.radio||d.info,['Informiert die Mannschaft im Wortlaut über Einsatzort, Meldung und offene Fragen.','Welches Messgerät nehmt ihr selbst mit? Was klärt ihr über Funk?',d.approach||'Welche Befehle erteilt ihr auf der Anfahrt?','Ist eine Wasserversorgung erforderlich? Wo ist die geeignete Entnahmestelle?','Nehmt ihr einen vorhandenen Melder beim Eintreffen zur Erkundung mit?'])
    }else if(s==='explore'){
-     title='Erkundung';body=task('Erkundet die Lage mündlich. Öffnet eine Auskunft erst nach der zugehörigen Frage.', ['Welchen Bereich wollt ihr zuerst prüfen?','Wen sprecht ihr an und was fragt ihr im Wortlaut?','Wer erkundet welchen Bereich? Wann erwartet ihr eine Rückmeldung?']);
-     body+=(d.findings||[]).map(([k,v],i)=>'<details><summary>'+e(guide?k:'Auskunft '+(i+1))+'</summary><p>'+e(v)+'</p></details>').join('')
+     title='Erkundung';body=photo(0)+task('Erkundet die Lage mündlich. Öffnet eine Auskunft erst nach der zugehörigen Frage.', ['Welchen Bereich wollt ihr zuerst prüfen?','Wen sprecht ihr an und was fragt ihr im Wortlaut?','Wer erkundet welchen Bereich? Wann erwartet ihr eine Rückmeldung?']);
    }else if(s==='work'){
      title='Erste Arbeitsphase';body=task('Führt die erste Arbeitsphase bis zur Rückmeldung durch.', ['Weist die Trupps in Lage, Gefahren und Einsatzziel ein.','Erteilt die Befehle im Wortlaut. Wer soll was, womit, wo und auf welchem Weg tun?','Gebt der Leitstelle als 05-HLF-1 eine Rückmeldung. Was liegt vor, was läuft und welche Kräfte braucht ihr?','Reicht '+(d.keyword||'THK')+' aus? Fordert eine nötige Alarmstichworterhöhung separat an.'])+'<h3>Weitere Arbeitsphasen</h3><p>Was bleibt zu tun? Fasst kurz zusammen, wer die nächsten Maßnahmen übernimmt.</p>'
    }else if(s==='medic'){
@@ -126,30 +130,61 @@
      title='Nachbesprechung';body=list(['Welche Erkenntnis war entscheidend?','Woran erkennt ihr, dass eure Maßnahmen erfolgreich sind?','Was würdet ihr beim nächsten Mal anders machen?'])
    }else{
      title=s===0?(th?'Eintreffphase':'Ausgangslage'):s===1&&d.event?'Lageänderung':th?'Erkundung':'Beurteilung';
-     body='<button type="button" class="photo z'+Number(d.zoom?.[s]||0)+'" data-b3="zoom" disabled>Bild wird geladen …</button><p class="sub">'+d.n+'.'+Number(d.nums[s])+' · Bild '+(s+1)+' von '+d.media.length+(guide?' · '+e(d.captions[s]):'')+'</p>'+
-      (s===1&&d.video?'<div id="clip">'+b('clip','Film ansehen')+'</div>':'');
+     body=photo(s);
      if(!th)body+=s===0?'<p>'+e(d.story)+'</p>'+hint('Beurteilt die Ausgangslage und formuliert euren ersten Entschluss.'):s===d.media.length-1?'<p>'+e(d.facts)+'</p>'+hint(d.task):'';
      else if(!s)body+=task('Beurteilt die Lage beim Eintreffen.', ['Ist die vorläufige Fahrzeugaufstellung geeignet? Zeigt und begründet den Standort.','Was muss sofort geschehen? Sprecht den Vorbefehl aus.','Auf welche Gefahren müsst ihr sofort reagieren?','Welche Sicherungsmaßnahmen sind nötig? Wen beauftragt ihr?']);
-     else if(s===1&&d.event)body+=hint(d.change)+(guide?'<p>Welche Aufträge ändert ihr jetzt? Was meldet ihr der Leitstelle?</p>':'');
+     else if(s===1&&d.event)body+='<div id="b3change"></div>';
      else if(guide)body+='<p>Was habt ihr hier erkannt? Was müsst ihr noch klären?</p>'
    }
-   body+=people.links(s);
+   if(exploring)body+='<div id="b3findings"></div>';
+   else if(typeof s!=='number')body+=people.links(s);
    const next=steps[step+1],gate=next===1&&d.event;
    const label=gate?'Entschluss steht':({trip:'Anfahrtsphase',explore:'Erkundung',work:'Erste Arbeitsphase',medic:'Rettungsdienst',handover:'Übergabe',end:'Einsatzende',discussion:'Nachbesprechung'}[next]||(next===undefined?'Abschließen & auswerten':next===0?'Eintreffen':'Weiter erkunden'));
    show('<div class="tag">LAGE '+num(d.n)+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><h2>'+title+'</h2>'+body+'<div class="nav">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle','Modus wechseln')));
-   if(typeof s==='number')loadImage(s)
+   if(typeof view==='number')loadImage(view,exploring,guide)
  }
  function media(file){
    return asset(sessionCall,file,{no:item.n,rev:item.rev})
  }
  function make(blob){const u=URL.createObjectURL(blob);urls.push(u);return u}
- async function loadImage(s){
-   const id=epoch,box=root.querySelector('.photo'),next=root.querySelector('[data-b3=next]');next.disabled=true;
+ function explore(view){
+   if(!preview)return call('explore',{no:item.n,rev:item.rev,view});
+   return {
+     caption:item.captions[item.nums.indexOf(view)],change:view===item.nums[1]?item.change:null,
+     findings:(item.findings||[]).filter(row=>(row[2]??item.nums.at(-1))===view),
+     people:(item.patients||[]).flatMap((p,idx)=>p.view===view?[{idx,role:p.role}]:[])
+   }
+ }
+ async function loadImage(s,exploring,guide){
+   const id=epoch,box=root.querySelector('.photo'),next=root.querySelector('[data-b3=next]');
+   const view=item.nums[s],file=item.media[s];
+   next.disabled=true;
    try{
-    const blob=await media(item.media[s]);if(epoch!==id)return;
-    const img=new Image();img.alt='Lage '+item.no+' · Ansicht '+(s+1);img.src=make(blob);await img.decode();
-    if(epoch!==id)return;box.replaceChildren(img);box.disabled=false;next.disabled=false;
-   }catch(err){if(epoch===id){box.textContent='Bild erneut laden';box.dataset.b3='reload';box.disabled=false;notice(err.message)}}
+    const blob=s===0&&overview?overview:await media(file);
+    if(epoch!==id)return;
+    const img=new Image();img.alt='Lage '+item.no+' · Ansicht '+view;img.src=make(blob);await img.decode();
+    if(epoch!==id)return;
+    if(s===0)overview=blob;
+    box.replaceChildren(img);box.disabled=false;box.nextElementSibling.hidden=false;
+    let caption=item.captions[s];
+    if(exploring){
+      const panel=$('b3findings');
+      panel.textContent='Erkundung wird geladen …';
+      const data=await explore(view);
+      if(epoch!==id)return;
+      caption=data.caption;
+      if($('b3change'))$('b3change').innerHTML=hint(data.change)+(guide?'<p>Welche Aufträge ändert ihr jetzt? Was meldet ihr der Leitstelle?</p>':'');
+      people.meet(s,data.people);
+      panel.innerHTML=data.findings.map(([k,v],i)=>'<details><summary>'+e(guide?k:'Auskunft '+(i+1))+'</summary><p>'+e(v)+'</p></details>').join('')+people.links(s)
+    }
+    if(guide&&caption)box.nextElementSibling.append(' · '+caption);
+    next.disabled=false;
+   }catch(err){
+    if(epoch!==id)return;
+    if(box.querySelector('img'))$('b3findings').innerHTML=b('reload','Erkundung erneut laden');
+    else{box.textContent='Bild erneut laden';box.dataset.b3='reload';box.disabled=false}
+    notice(err.message)
+   }
  }
  function self(f){
    const g=f.guide;
@@ -171,7 +206,7 @@
    if(action==='copy')return notice(await copy($('personal')));
    if(['guide','exam','random'].includes(action)){
      const no=action==='random'?home.cases[Math.floor(Math.random()*home.cases.length)].no:Number(v);
-     mode=action==='guide'?'guide':'exam';item=await call('case',{no});return start()
+     mode=action==='guide'?'guide':'exam';item=await call('case',{no,staged:true});return start()
    }
    if(action==='person')return people.open(Number(v));
    if(action==='zoom'){zoom.lastElementChild.className=root.querySelector('.photo').className.replace('photo','');zoom.lastElementChild.replaceChildren(root.querySelector('.photo img').cloneNode());zoom.showModal();return}

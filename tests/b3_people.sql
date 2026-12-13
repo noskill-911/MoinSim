@@ -2,7 +2,7 @@
 begin;
 do $test$
 declare key1 text:=encode(extensions.gen_random_bytes(32),'hex'); inv text; ctx jsonb; f jsonb; c jsonb;
- base jsonb; p jsonb; v jsonb; token jsonb; tm bigint; sig text; actor text; t int; check_count int:=0; m uuid; op text;
+ base jsonb; p jsonb; v jsonb; token jsonb; tm bigint; sig text; actor text; t int; check_count int:=0; d jsonb; view_no jsonb; result jsonb; expected jsonb; m uuid; op text;
 begin
  insert into moinsim_b3.courses(owner_id,label,scope,opens,enroll_until,seats)
  values((select id from auth.users limit 1),'B3 patient test','all',now()-interval '1 minute',now()+interval '10 minutes',1) returning invite into inv;
@@ -11,10 +11,32 @@ begin
  select id into m from moinsim_b3.members where key_hash=sha256(convert_to(key1,'UTF8'));
  actor:='member/'||m::text;
  for i in 1..10 loop
-  c:=public.moinsim_b3('case',ctx||jsonb_build_object('no',i));
+  c:=public.moinsim_b3('case',ctx||jsonb_build_object('no',i,'staged',true));
   base:=ctx||jsonb_build_object('no',i,'rev',c->'rev');
-  if c->'patients' is null or c->'patients'->0 ?| array['name','profile','story','injury','bleeding'] or c ? 'targets' then raise exception 'case disclosure %',i; end if;
-  for j in 0..jsonb_array_length(c->'patients')-1 loop
+  if jsonb_array_length(c->'captions')<>1 or c ?| array['patients','findings','story','title','targets','change'] then raise exception 'case disclosure %',i;end if;
+  select body into strict d from moinsim_b3.cases where no=i;
+  perform moinsim_b3.check_people(i,d);
+  for view_no in select value from jsonb_array_elements(c->'nums') loop
+   result:=public.moinsim_b3('explore',base||jsonb_build_object('view',view_no));
+   select coalesce(jsonb_agg(a-2 order by pos),'[]') into expected
+    from jsonb_array_elements(d->'findings') with ordinality as x(a,pos) where a->2=view_no;
+   if result->'findings' is distinct from expected then raise exception 'bad answers % %',i,view_no;end if;
+   select coalesce(jsonb_agg(jsonb_build_object('idx',pos-1,'role',a->'role') order by pos),'[]') into expected
+    from jsonb_array_elements(d->'patients') with ordinality as x(a,pos) where a->'view'=view_no;
+   if result->'people' is distinct from expected then raise exception 'bad roster % %',i,view_no;end if;
+   if i=10 and view_no::int<3 and result::text ~* 'Kontaktstellen|eingeklemmt|Ersthelfer|Kundin' then raise exception 'too early';end if;
+   if i=9 and ((view_no::int=1 and result->>'change' is not null) or (view_no::int=2 and result->>'change' is distinct from d->>'change')) then raise exception 'event timing';end if;
+   if i=10 and view_no::int=3 and result::text !~ 'Kontaktstellen' then raise exception 'missing answer';end if;
+  end loop;
+  begin
+   perform public.moinsim_b3('explore',base||'{"view":-1}');
+   raise exception 'invalid view accepted';
+  exception when raise_exception then if sqlerrm<>'Bildnummer prüfen.' then raise;end if;end;
+  begin
+   perform public.moinsim_b3('explore',base||'{"rev":-1,"view":1}');
+   raise exception 'outdated revision accepted';
+  exception when raise_exception then if sqlerrm not like 'Die Lage wurde aktualisiert.%' then raise;end if;end;
+  for j in 0..jsonb_array_length(d->'patients')-1 loop
    check_count:=check_count+1;
    p:=base||jsonb_build_object('idx',j);
    v:=public.moinsim_b3('person',p||'{"op":"contact"}');
@@ -57,7 +79,7 @@ begin
   f:=public.moinsim_b3('finish',base);
   if i in (7,9,10) and f->'targets'->(case when i=10 then 3 else 1 end) is distinct from '"unaffected"'::jsonb then raise exception 'missing contact-only role %',i;end if;
   if i=7 and f->'targets'->>2 is distinct from 'affected' then raise exception 'SK B missing';end if;
-  if jsonb_array_length(f->'targets') is distinct from jsonb_array_length(c->'patients') then raise exception 'missing targets'; end if;
+  if jsonb_array_length(f->'targets') is distinct from jsonb_array_length(d->'patients') then raise exception 'missing targets'; end if;
  end loop;
  if check_count<>23 then raise exception 'Persons %',check_count;end if;
  if public.moinsim_b3('case',ctx||'{"no":20}') ? 'patients' then raise exception 'tactic';end if;

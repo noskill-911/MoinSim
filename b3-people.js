@@ -36,23 +36,27 @@ window.B3People = function(dialog, request) {
     if(cmd==='confirm')refresh('care');
     if(cmd==='retry')refresh(active.ticket?'monitor':'contact')
   });
-  function reset(item){
-    close();
-    entries=(item?.group==='th'&&item.n>0&&item.n<20?item.patients||[]:[]).map((p,i)=>({
-      idx:i,role:p.role,from:item.nums.indexOf(p.view),choice:null,ticket:null
-    }))
+  function reset(){
+    close();entries=[]
+  }
+  // Results may arrive out of roster order. Keep the original index for care and review.
+  function meet(step,people){
+    for(const {idx,role} of people){
+      entries[idx]??={idx,role,from:step,choice:null,ticket:null}
+    }
   }
   function textFor(x){
     return x.ticket?(x.support?'Betreut':'Monitor öffnen'):x.choice?labels[x.choice]:'Ansprechen'
   }
   function updateLinks(){
     for(const x of entries){
+      if(!x)continue;
       const label=document.getElementById('b3person'+x.idx);
       if(label)label.textContent=textFor(x)
     }
   }
   function links(step){
-    const people=entries.filter(x=>x.from>=0&&(typeof step==='number'?step>=x.from:['work','medic','handover'].includes(step)));
+    const people=entries.filter(x=>x.from>=0&&(typeof step==='number'?step===x.from:['work','medic','handover'].includes(step)));
     if(!people.length)return '';
     return '<section class="bpLinks" aria-label="Personen vor Ort"><h3>Personen vor Ort</h3><div>'+
       people.map(x=>'<button type="button" class="action-secondary" data-b3="person:'+x.idx+'"><span>'+e(x.role)+'</span><small id="b3person'+x.idx+'">'+e(textFor(x))+'</small></button>').join('')+'</div></section>'
@@ -159,5 +163,5 @@ window.B3People = function(dialog, request) {
       '<br>Übungsvorgabe · '+e(labels[targets[x.idx]]||'Offen')+
       '<br><small>'+(targets[x.idx]==='unaffected'?'Exponiert, ohne eigenen Hilfebedarf. Keine Betreuung vorgesehen.':x.ticket?(x.support?'Betreuung übernommen':'Erstversorgung eingeleitet'):'Keine Übernahme erfasst')+'</small></div>').join('')
   }
-  return {open,close,reset,links,review,isOpen:()=>dialog.open}
+  return {open,close,reset,meet,links,review,isOpen:()=>dialog.open}
 };
