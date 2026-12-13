@@ -5,7 +5,18 @@ Modulare Onlineplattform für interaktive Notfallübungen. Mit der Patientensimu
 ## Nutzung
 
 - [MoinSim-Startseite](https://noskill-911.github.io/MoinSim/)
-- [Ausbilderansicht](https://noskill-911.github.io/MoinSim/trainer.html)
+- [Live-Training für Ausbilder](https://noskill-911.github.io/MoinSim/trainer.html?bereich=live)
+- [Selbsttraining für Ausbilder](https://noskill-911.github.io/MoinSim/trainer.html?bereich=selbsttraining)
+- [Selbsttraining für Teilnehmende](https://noskill-911.github.io/MoinSim/b3.html)
+
+## Orientierung für Ausbilder
+
+Nach der Anmeldung kannst du oben zwischen **Live-Training** und **Selbsttraining** wechseln. Die Auswahl bleibt beim Wechsel im selben Tab erhalten. Eine laufende Übung läuft weiter.
+
+- **Live-Training** öffnet die Übungsliste. Wähle **Neue Übung**, **Konfigurieren** oder **Live öffnen**. Den Beobachtungsbogen findest du in der Live-Übung.
+- Unter **Selbsttraining → Lagen & Vorschau** findest du die B3-Lagen nach Nummer, Titel oder Bereich. Unter **Lehrgänge & QR** richtest du Zugänge ein. [Anleitung für B3](docs/b3.md)
+
+## Live-Training
 
 Ausbilder legen eine Übung an und zeigen beim Briefing den Übungs-QR. Die
 Teilnehmenden speichern damit den Zugang im Browser und können die Seite

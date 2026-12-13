@@ -1,21 +1,36 @@
 window.mountB3 = function(call){
  'use strict';
  const {esc:e,number:num,date,button:b,asset,as64,download,copy}=B3;
- const $=id=>document.getElementById(id),dialog=$('b3admin'),view=$('b3view'),message=$('b3notice');
+ const $=id=>document.getElementById(id),panel=$('b3admin'),view=$('b3view'),message=$('b3notice');
  const scopes={all:'Gesamter Bestand',th:'Führungsvorgang',tactic:'Taktische Ausrichtung'};
  const levels=['Lernziel','Einspielzeitpunkt','Kriterium 1','Kriterium 2','Kriterium 3','Vertretbare Alternative','Kritischer Prüfpunkt','Reflexionsfrage'];
- let data,busy=false,tab='courses',draft,active;
- const notices=t=>{message.hidden=!t;message.textContent=t||''};
- const page=html=>{notices();view.innerHTML=html;dialog.scrollTop=0};
- async function run(fn){
-  if(busy)return;busy=true;notices('Bitte warten …');dialog.setAttribute('aria-busy','true');
-  try{await fn();if(message.textContent==='Bitte warten …')notices()}
-  catch(err){notices(err.message||'Aktion fehlgeschlagen.');dialog.scrollTop=0}
-  finally{busy=false;dialog.removeAttribute('aria-busy')}
+ let data,busy=false,tab='library',draft,active,dirty=false,session=0,searchTerm='';
+ const top=()=>{if(!panel.hidden)window.scrollTo(0,0)};
+ const beforeLeave=ev=>{ev.preventDefault();ev.returnValue=''};
+ function edited(value){
+  dirty=value;
+  if(value)window.addEventListener('beforeunload',beforeLeave);
+  else window.removeEventListener('beforeunload',beforeLeave)
  }
- const nav=()=>{ $('b3tabs').innerHTML=[['courses','Lehrgänge'],['library','Lagenbestand'],['files','Downloads']].map(([k,l])=>b(k,l,tab===k)).join('')};
+ view.addEventListener('input',ev=>{if(ev.target.form)edited(true)});
+ view.addEventListener('change',ev=>{if(ev.target.form)edited(true)});
+ view.addEventListener('click',ev=>{if(ev.target.closest('#bpAdd,[data-remove-person]'))edited(true)});
+ const notices=t=>{message.hidden=!t;message.textContent=t||''};
+ const page=html=>{edited(false);notices();view.innerHTML=html;top()};
+ async function run(fn){
+  if(busy)return;const id=session;busy=true;notices('Bitte warten …');panel.setAttribute('aria-busy','true');
+  try{await fn();if(message.textContent==='Bitte warten …')notices()}
+  catch(err){if(id===session){notices(err.message||'Aktion fehlgeschlagen.');top()}}
+  finally{if(id===session){busy=false;panel.removeAttribute('aria-busy')}}
+ }
+ const tabs=[['library','Lagen & Vorschau'],['courses','Lehrgänge & QR'],['files','Downloads']];
+ function nav(){
+  $('b3tabs').innerHTML=tabs.map(([key,label])=>'<button type="button" aria-controls="b3view" aria-pressed="'+(key===tab)+'" data-b3="'+key+'">'+e(label)+'</button>').join('');
+  $('b3title').textContent=tab==='library'?'B3 · Führungstraining TH':tab==='courses'?'Lehrgänge und Zugänge':'Unterrichtsmaterial'
+ }
  async function load(where=tab){
-  tab=where;nav();data=await call('list',{});
+  const next=await call('list',{});
+  data=next;tab=where;nav();
   if(tab==='library')return library();
   if(tab==='files')return files();
   page('<div class="line">'+b('create','Lehrgang anlegen',true)+b('courses','Aktualisieren')+'</div><p>Jeder Lehrgang greift auf den aktuellen Bestand zu. Drei Kalendermonate je Zugang ab Aktivierung. Alle Zeitangaben gelten für Hamburg.</p>'+
@@ -52,8 +67,36 @@ window.mountB3 = function(call){
   $('courseQR').innerHTML=code.createSvgTag({cellSize:8,margin:32,scalable:true});
  }
  function library(){
-  page('<div class="line">'+(data.editor?b('new','Neue Lage',true):'')+b('library','Aktualisieren')+'</div><p>Die Online-Lagen werden für alle freigegebenen Lehrgänge gemeinsam gepflegt. Nach einer Korrektur erscheint die Lage bei der nächsten Auswahl als aktualisiert.</p>'+
-   '<div class="grid">'+data.cases.map(d=>'<article class="tile"><span class="tag">LAGE '+num(d.no)+' · V'+d.rev+' · '+(d.published?'FREIGEGEBEN':'INTERN')+'</span><h3>'+e(d.title)+'</h3><small>'+date(d.modified)+'</small><div class="line"><a class="action" href="b3.html#vorschau='+d.no+'" target="_blank" rel="noopener">Vorschau</a>'+b('card:'+d.no,'Ausbilderkarte')+(data.editor?b('editor:'+d.no,'Bearbeiten')+b('publish:'+d.no,d.published?'Ausblenden':'Freigeben'):'')+'</div></article>').join('')+'</div>')
+  const filter=searchTerm;
+  const card=d=>'<article class="tile msCase" data-search="'+e('lage '+num(d.no)+' '+d.title+' '+scopes[d.group])+'"><div class="tag">LAGE '+num(d.no)+' · '+(d.published?'FREIGEGEBEN':'INTERN')+'</div><h4>'+e(d.title)+'</h4>'+
+   '<div class="line"><a class="action" href="b3.html#vorschau='+d.no+'" target="_blank" rel="noopener" aria-label="Vorschau Lage '+num(d.no)+' in neuem Tab">Vorschau ↗</a>'+b('card:'+d.no,'Ausbilderkarte')+'</div>'+
+   (data.editor?'<details><summary>Verwalten · V'+d.rev+'</summary><small>'+date(d.modified)+'</small><div class="line">'+b('editor:'+d.no,'Bearbeiten')+b('publish:'+d.no,d.published?'Ausblenden':'Freigeben')+'</div></details>':'')+'</article>';
+  const group=k=>{
+   const list=data.cases.filter(c=>c.group===k);
+   return list.length?'<section class="msGroup"><h3>'+scopes[k]+' <small>('+list.length+')</small></h3><div class="grid msCases">'+list.map(card).join('')+'</div></section>':''
+  };
+  page('<p>Die Vorschau öffnet die Lage im neuen Tab und belegt keinen Teilnehmerplatz.</p>'+
+    '<div class="line msSearch"><input type="search" aria-label="Lagen nach Nummer, Titel oder Bereich filtern" id="b3search" placeholder="Nummer oder Titel der Lage" value="'+e(filter)+'">'+(data.editor?b('new','Neue Lage',true):'')+b('library','Aktualisieren')+'</div>'+
+    '<p class="hint" id="b3empty" role="status" hidden>Keine passende Lage. Ändere oder lösche den Suchbegriff.</p>'+
+    (data.cases.length?group('th')+group('tactic'):'<p class="hint">Noch keine Lagen vorhanden.</p>'))
+  const search=$('b3search');
+  search.oninput=()=>{
+    searchTerm=search.value;
+    const terms=search.value.toLowerCase().trim().split(/\s+/);
+    let count=0;
+    for(const group of view.querySelectorAll('.msGroup')){
+      const cards=group.querySelectorAll('.msCase');
+      let shown=0;
+      for(const row of cards){
+        row.hidden=!terms.every(word=>row.dataset.search.toLowerCase().includes(word));
+        if(!row.hidden)shown++
+      }
+      group.hidden=!shown;count+=shown;
+      group.querySelector('h3 small').textContent='('+shown+(shown===cards.length?'':' von '+cards.length)+')'
+    }
+    $('b3empty').hidden=count>0||!data.cases.length
+  };
+  search.oninput()
  }
  const checklist=['Personen, Rollen und Sitzpositionen stimmen. Keine zusätzlichen Beteiligten.','Fahrzeuge, Körperhaltung, Anstoß, Spuren und Schäden passen in allen Ansichten zusammen.','Nur vorgegebene Gefahren und Befunde. Die Depesche verrät keine Personenschäden.','Erkennbarkeit auf Smartphone, Beamer und im Druck sowie Nutzungsrechte geprüft.'];
  function checks(){return '<h3>Freigabeprüfung</h3><p>Bei Verkehrsunfällen gilt der <a target="_blank" rel="noopener noreferrer" href="'+e(data.standard)+'">Bildstandard F0524 in Notion</a>.</p>'+checklist.map(t=>'<label><input type="checkbox" class="quality"> '+e(t)+'</label>').join('')}
@@ -119,7 +162,7 @@ window.mountB3 = function(call){
    '<div class="nav">'+b('library','Abbrechen')+'<button type="submit" class="action-secondary" value="draft">Intern speichern</button><button type="submit" value="publish">Online freigeben</button></div></form>');
   wirePeople(d);
   $('b3editor').onsubmit=ev=>{ev.preventDefault();const form=ev.target,live=ev.submitter?.value==='publish';
-   if(live&&![...form.querySelectorAll('.quality')].every(c=>c.checked)){notices('Bitte die Freigabeprüfung abschließen.');dialog.scrollTop=0;return}
+   if(live&&![...form.querySelectorAll('.quality')].every(c=>c.checked)){notices('Bitte die Freigabeprüfung abschließen.');top();return}
    if(!live&&x?.published&&!confirm('Mit internem Speichern wird die Lage für alle Lehrgänge ausgeblendet. Fortfahren?'))return;
    run(()=>saveCase(new FormData(form),live))}
  }
@@ -184,7 +227,7 @@ window.mountB3 = function(call){
    await Promise.all([loadNext(),loadNext(),loadNext()]);
    blob=new Blob([template.replace(/@@M:([\w.-]+)@@/g,(_,k)=>media.get(k))],{type:'text/html'})
   }
-  if(!bar.isConnected||!dialog.open)return;
+  if(!bar.isConnected)return;
   bar.textContent='Datei bereit. ';const a=document.createElement('a');a.textContent='Erneut speichern';a.href=URL.createObjectURL(blob);a.download=name;bar.append(a);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),300000)
  }
  async function act(cmd){
@@ -214,7 +257,7 @@ window.mountB3 = function(call){
   if(action==='editor'||action==='card'){
    const x=await call('read',{no:Number(v)});
    if(action==='editor')return formCase(x);
-   page('<h3>'+e(x.body.title)+'</h3><p>'+e(x.body.story)+'</p>'+(x.body.patients?.length?'<h3>Übungspersonen</h3>'+x.body.patients.map(p=>'<p><b>'+e(p.role)+'</b> · '+e(p.name)+' ('+e(p.age)+') · '+e(profiles[p.profile])+' · ab Bild '+x.no+'.'+e(p.view)+'<br>„'+e(p.story)+'“<br>'+e([p.bleeding,p.injury].filter(Boolean).join(' '))+'</p>').join('')+'<h3>Beobachtungen</h3>':'')+x.feedback.points.map(s=>'<p>'+e(s)+'</p>').join('')+levels.map((l,i)=>'<p><b>'+l+'</b><br>'+e(x.feedback.guide[i])+'</p>').join('')+b('library','Zurück'));return
+   page('<h3>'+e(x.body.title)+'</h3><p>'+e(x.body.story)+'</p>'+(x.body.patients?.length?'<h3>Übungspersonen</h3>'+x.body.patients.map(p=>'<p><b>'+e(p.role)+'</b> · '+e(p.name)+' ('+e(p.age)+') · '+e(profiles[p.profile])+' · bei Bild '+x.no+'.'+e(p.view)+'<br>„'+e(p.story)+'“<br>'+e([p.bleeding,p.injury].filter(Boolean).join(' '))+'</p>').join('')+'<h3>Beobachtungen</h3>':'')+x.feedback.points.map(s=>'<p>'+e(s)+'</p>').join('')+levels.map((l,i)=>'<p><b>'+l+'</b><br>'+e(x.feedback.guide[i])+'</p>').join('')+b('library','Zurück'));return
   }
   if(action==='publish'){
    const x=data.cases.find(x=>x.no===Number(v));
@@ -222,10 +265,19 @@ window.mountB3 = function(call){
    if(confirm('Lage für alle Lehrgänge ausblenden?')){await call('publish',{no:x.no,rev:x.rev,published:false});await load('library')}
   }
  }
- $('b3open').onclick=()=>{dialog.showModal();run(()=>load('courses'))};
- $('b3close').onclick=()=>dialog.close();
- dialog.onclick=ev=>{const btn=ev.target.closest('[data-b3]');if(btn)run(()=>act(btn.dataset.b3))};
- dialog.onclose=()=>{view.replaceChildren();active=data=draft=null;notices();document.body.classList.remove('b3print')};
+ panel.onclick=ev=>{
+  const btn=ev.target.closest('[data-b3]');
+  if(!btn||busy)return;
+  if(dirty&&!confirm('Ungespeicherte Eingaben verwerfen und die Ansicht wechseln?'))return;
+  run(()=>act(btn.dataset.b3))
+ };
  window.addEventListener('afterprint',()=>document.body.classList.remove('b3print'));
- new MutationObserver(()=>{if($('workspace').hidden&&dialog.open)dialog.close()}).observe($('workspace'),{attributes:true,attributeFilter:['hidden']});
+ return {
+  open(){if(!data){nav();run(()=>load())}},
+  canLeave(){return !dirty||confirm('Abmelden und ungespeicherte Eingaben im Selbsttraining verwerfen?')},
+  clear(){
+   session++;searchTerm='';busy=false;edited(false);panel.removeAttribute('aria-busy');
+   view.replaceChildren();active=data=draft=null;tab='library';notices();document.body.classList.remove('b3print')
+  }
+ }
 };

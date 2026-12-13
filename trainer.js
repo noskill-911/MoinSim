@@ -57,7 +57,45 @@
     el(region).textContent = text;
   }
 
+  // Keep the live workspace mounted when moving between training modes.
+  const selfRequested = () => !requestedShareToken() && new URLSearchParams(location.search).get('bereich') === 'selbsttraining';
+  function paintMode(self) {
+    const name = self ? 'Selbsttraining' : 'Live-Training';
+    document.title = 'MoinSim · Ausbilder · ' + name;
+    document.body.dataset.trainingMode = self ? 'self' : 'live';
+    el('modeTitle').textContent = 'Ausbilder · ' + name;
+    el('loginMode').hidden = !el('workspace').hidden || !el('activateTrainer').hidden || !!requestedShareToken();
+    el('loginMode').href = self ? 'trainer.html?bereich=live' : 'trainer.html?bereich=selbsttraining';
+    el('loginMode').textContent = self ? 'Zum Live-Training für Ausbilder' : 'Zum Selbsttraining für Ausbilder';
+    el('liveArea').hidden = self;
+    el('b3admin').hidden = !self;
+    el('modeLive').setAttribute('aria-pressed',String(!self));
+    el('b3open').setAttribute('aria-pressed',String(self));
+  }
+  function changeMode(self, push = true) {
+    if (el('workspace').hidden) return;
+    if (push && self !== selfRequested()) {
+      const url = new URL(location.href);
+      url.searchParams.set('bereich',self ? 'selbsttraining' : 'live');
+      url.hash = '';
+      history.pushState(null,'',url);
+    }
+    paintMode(self);
+    if (self) b3.open();
+    else if (!el('managementView').hidden && !busy) void run(refreshManagement,'managementFeedback');
+    window.scrollTo(0,0);
+  }
+  el('modeLive').onclick = () => changeMode(false);
+  el('b3open').onclick = () => changeMode(true);
+  el('pickLive').onclick = () => el('showManagement').click();
+  window.addEventListener('popstate', () => changeMode(selfRequested(),false));
+
   function showView(view) {
+    el('liveControls').hidden = view === 'management';
+    if (!exercise && view !== 'management') {
+      el('activeExerciseBody').hidden = false;
+      el('activeExerciseToggle').setAttribute('aria-expanded','true');
+    }
     if (view !== 'exercise') setPatientDetailOpen(false);
     document.body.dataset.trainerView = view;
     for (const [name, button] of [['configuration', 'showConfiguration'], ['exercise', 'showExercise'], ['management', 'showManagement']]) {
@@ -84,10 +122,11 @@
     showView('configuration');
     el('configurationTitle').focus();
   });
-  el('overviewFromConfiguration').addEventListener('click', () => {
-    el('showManagement').click();
-    chooseExerciseStart('empty');
-    el('exerciseTitle').focus();
+  el('overviewFromConfiguration').addEventListener('click', () => el('showManagement').click());
+  el('newLive').addEventListener('click', () => {
+    const title = el('newExerciseTitle');
+    title.focus({preventScroll:true});
+    title.scrollIntoView({block:'start'});
   });
 
   function chooseExerciseStart(kind) {
@@ -309,6 +348,8 @@
     const activeTitle = el('activeExerciseTitle');
     const title = next?.title ?? 'Keine Übung ausgewählt';
     if (activeTitle.textContent !== title) activeTitle.textContent = title;
+    const hint = next ? 'Ausgewählt · ' + title : 'Übungen und Patienten';
+    if (el('liveHint').textContent !== hint) el('liveHint').textContent = hint;
     if (el('configurationExerciseTitle').textContent !== title) el('configurationExerciseTitle').textContent = title;
     renderExerciseProgress();
     const option = el('exercise').selectedOptions[0];
@@ -1402,6 +1443,8 @@
     renderTemplateOptions([]);
     for (const id of ['activeExercises', 'inactiveExercises', 'exerciseTemplates']) el(id).replaceChildren();
     el('workspace').hidden = true;
+    b3.clear();
+    paintMode(selfRequested());
     el('trainerAccess').hidden = true;
     clearTrainerInvitation();
     showView('management');
@@ -1504,7 +1547,7 @@
 
     const controls = document.createElement('div');
     controls.className = 'management-actions';
-    const entries = kind === 'active' ? [['open', 'Öffnen'], ['share', 'Freigabe'], ['deactivate', 'Übung deaktivieren']]
+    const entries = kind === 'active' ? [['open', 'Live öffnen'], ['configure', 'Konfigurieren'], ['share', 'Freigabe'], ['deactivate', 'Übung deaktivieren']]
       : kind === 'inactive' ? [['report', 'Bericht ansehen'], ['reactivate', 'Reaktivieren'], ['share', 'Freigabe'], ['delete', 'Übung löschen']]
         : [['template', 'Durchlauf starten']];
     for (const [action, label] of entries) {
@@ -1512,7 +1555,7 @@
       button.type = 'button';
       button.dataset.managementAction = action;
       if (['deactivate', 'delete'].includes(action)) button.classList.add('action-danger');
-      if (['reactivate', 'share'].includes(action)) button.classList.add('action-secondary');
+      if (['reactivate', 'share', 'configure'].includes(action)) button.classList.add('action-secondary');
       button.setAttribute('aria-describedby', title.id);
       button.textContent = label;
       button.addEventListener('click', () => manageExercise(item, action, button));
@@ -1882,7 +1925,10 @@
         await refreshManagement();
         message('Übung endgültig gelöscht.', 'managementFeedback');
       } else if (item.id === exercise?.id || await confirmCarChanges()) {
-        if (action === 'open') await switchExercise(item.id);
+        if (action === 'open' || action === 'configure') {
+          await switchExercise(item.id, action === 'configure' ? 'configuration' : 'exercise');
+          if (!el('liveArea').hidden) window.scrollTo(0,0);
+        }
         else {
           const next = await changeExerciseLifecycle('reactivate', item.id);
           if (!next) return;
@@ -2048,7 +2094,10 @@
   window.addEventListener('hashchange', () => {
     const token = requestedShareToken();
     if (!token) return;
-    if (auth) void run(() => openSharedExercise(token));
+    if (auth) {
+      paintMode(false);
+      void run(() => openSharedExercise(token));
+    }
     else showSharedLogin();
   });
 
@@ -2058,19 +2107,18 @@
     el('requestTrainer').hidden = true;
     el('logout').hidden = false;
     el('workspace').hidden = false;
-    message('Als Ausbilder angemeldet.');
+    message('');
+    renderExercise(null);
+    showView('management');
+    paintMode(selfRequested());
     void refreshTrainerAccess().catch(() => {});
     const shareToken = requestedShareToken();
-    if (shareToken) {
-      await openSharedExercise(shareToken);
-    } else if (list.length) {
-      await switchExercise(list[0].id);
-    } else {
-      showView('management');
-      await refreshManagement();
+    if (selfRequested()) {
+      b3.open();
       return;
     }
-    renderTemplateOptions(await rpc({ p_action: 'list_templates' }));
+    if (shareToken) await openSharedExercise(shareToken);
+    await refreshManagement();
   }
 
   async function run(work, region) {
@@ -2078,7 +2126,7 @@
     if (region) message('', region);
     busy = true;
     actionVersion++;
-    const controls = document.querySelectorAll('form button, #logout, #exercise, #editExerciseTitle, #createCustom, #attachBus, #editCar, #editTruck, #editObject, #triageMode, #showManagement, #refreshManagement, [data-management-action]');
+    const controls = document.querySelectorAll('form:not(#b3editor, #b3course) button, #logout, #exercise, #editExerciseTitle, #createCustom, #attachBus, #editCar, #editTruck, #editObject, #triageMode, #showManagement, #refreshManagement, [data-management-action]');
     for (const control of controls) control.disabled = true;
     renderPatient();
     try {
@@ -2262,6 +2310,7 @@
   });
 
   el('logout').addEventListener('click', () => {
+    if (!b3.canLeave()) return;
     if (exercise && commandSheet.pending(exercise.id) && !confirm('Abmelden und offene Eingaben im Beobachtungsbogen verwerfen?')) return;
     if (busy) return;
     void run(async () => {
@@ -3127,13 +3176,18 @@
     message('Bitte die Ausbilderansicht neu laden oder erneut anmelden.');
   });
 
+  const b3 = window.mountB3((action, data) => rpc({action,data}, (request, token) =>
+    window.B3.rpc(request.action, request.data, token)));
+  paintMode(selfRequested());
   const saved = readSession();
   loadCarForm();
   if (enrollmentCode !== null) {
     el('login').hidden = true;
     el('requestTrainer').hidden = true;
     el('activateTrainer').hidden = false;
-    message('Ausbilderkonto einrichten.');
+    el('loginMode').hidden = true;
+    el('modeTitle').textContent = 'Ausbilderkonto einrichten';
+    message('Wähle ein Passwort für dein Konto.');
   } else if (saved) {
     auth = saved;
     persistentSession = true;
@@ -3146,9 +3200,5 @@
       message('Ausbildersitzung wird geladen …');
       void run(async () => openWorkspace(await rpc({ p_action: 'list' })));
     }
-  }
-  if (window.mountB3 && el('b3open')) {
-    window.mountB3((action, data) => rpc({action,data}, (request, token) =>
-      window.B3.rpc(request.action, request.data, token)));
   }
 })();

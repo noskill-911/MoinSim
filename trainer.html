@@ -11,15 +11,16 @@
   <link rel="stylesheet" href="leadership.css?v=runs1">
   <link rel="stylesheet" href="run-report.css?v=runs1">
   <link rel="stylesheet" href="team.css?v=runs1">
-  <link rel="stylesheet" href="b3.css?v=1">
+  <link rel="stylesheet" href="b3.css?v=5">
+  <link rel="stylesheet" href="navigation.css?v=1">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
     <div class="banner-topline">
-      <span class="banner-label muted">MOINSIM · AUSBILDER</span>
+      <a class="banner-label muted" href="./" aria-label="MoinSim Startseite">‹ MOINSIM</a>
       <button type="button" class="theme-toggle" data-theme-toggle hidden></button>
     </div>
-    <h1>Ausbilderansicht</h1>
+    <h1 id="modeTitle">Ausbilderbereich</h1>
     <p id="message" role="status">Bitte mit einem freigegebenen Ausbilderkonto anmelden.</p>
     <a id="trainerLoginLink" class="trainer-login-qr" href="trainer.html" target="_blank" rel="noopener"
       aria-label="Ausbilder-QR, Anmeldung in neuem Tab öffnen">
@@ -31,6 +32,7 @@
       <label>Passwort <input id="password" type="password" autocomplete="current-password" required></label>
       <button>Anmelden</button>
     </form>
+    <a id="loginMode" href="trainer.html?bereich=selbsttraining">Zum Selbsttraining für Ausbilder</a>
     <button id="logout" class="action-secondary" hidden>Abmelden</button>
   </section>
 
@@ -63,9 +65,28 @@
   </details>
 
   <div id="workspace" hidden>
+    <nav id="modeNav" aria-label="Trainingsbereich">
+      <button id="modeLive" type="button" aria-controls="liveArea" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M5 11h4l2-4 3 8 2-4h3M9 21h6m-3-3v3"/></svg><span>Live-Training<small id="liveHint">Übungen und Patienten</small></span></button>
+      <button id="b3open" type="button" aria-controls="b3admin" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1zm0 0v14M6 9h2m-2 4h2m8-4h2m-2 4h2"/></svg><span>Selbsttraining<small>B3-Lagen und Lehrgänge</small></span></button>
+    </nav>
+    <div id="liveArea">
     <section class="panel workspace-panel">
       <div class="workspace-header">
-        <section class="active-exercise" aria-labelledby="activeExerciseToggle">
+        <nav class="trainer-views" aria-label="Live-Training verwalten">
+          <button id="showManagement" type="button" aria-controls="managementView" aria-pressed="true">
+            <svg class="trainer-view-icon" aria-hidden="true" focusable="false"><use href="station-icons.svg?v=trainer-usability#overview"></use></svg>
+            <strong>Übungen</strong>
+          </button>
+          <button id="showConfiguration" type="button" aria-controls="configurationView" aria-pressed="false">
+            <svg class="trainer-view-icon" aria-hidden="true" focusable="false"><use href="station-icons.svg?v=trainer-usability#configuration"></use></svg>
+            <strong>Konfiguration</strong>
+          </button>
+          <button id="showExercise" type="button" aria-controls="exerciseView" aria-pressed="false">
+            <svg class="trainer-view-icon" aria-hidden="true" focusable="false"><use href="station-icons.svg?v=trainer-usability#exercise"></use></svg>
+            <strong>Live-Übung</strong>
+          </button>
+        </nav>
+        <section id="liveControls" class="active-exercise" aria-labelledby="activeExerciseToggle">
           <div class="active-exercise-header">
             <h2>
               <button id="activeExerciseToggle" type="button" aria-expanded="false" aria-controls="activeExerciseBody">
@@ -106,29 +127,15 @@
             </div>
           </div>
         </section>
-        <nav class="trainer-views" aria-label="Ausbilderbereiche">
-          <button id="showManagement" type="button" aria-controls="managementView" aria-pressed="true">
-            <svg class="trainer-view-icon" aria-hidden="true" focusable="false"><use href="station-icons.svg?v=trainer-usability#overview"></use></svg>
-            <strong>Übersicht</strong>
-          </button>
-          <button id="showConfiguration" type="button" aria-controls="configurationView" aria-pressed="false">
-            <svg class="trainer-view-icon" aria-hidden="true" focusable="false"><use href="station-icons.svg?v=trainer-usability#configuration"></use></svg>
-            <strong>Konfiguration</strong>
-          </button>
-          <button id="showExercise" type="button" aria-controls="exerciseView" aria-pressed="false">
-            <svg class="trainer-view-icon" aria-hidden="true" focusable="false"><use href="station-icons.svg?v=trainer-usability#exercise"></use></svg>
-            <strong>Live-Übung</strong>
-          </button>
-        </nav>
       </div>
     </section>
     <div id="managementView">
       <section class="panel" aria-labelledby="managementTitle">
         <div class="management-heading">
-          <h2 id="managementTitle">Übungsübersicht</h2>
-          <button id="b3open" type="button" aria-haspopup="dialog">B3 – Führungstraining TH</button>
+          <h2 id="managementTitle">Live-Übungen</h2>
+          <button id="newLive" type="button" aria-controls="newExerciseTitle">Neue Übung</button>
           <button id="openTeam" class="action-secondary" type="button" aria-haspopup="dialog">Teamübungen</button>
-          <button id="refreshManagement" class="action-secondary" type="button">Übersicht aktualisieren</button>
+          <button id="refreshManagement" class="action-secondary" type="button">Aktualisieren</button>
         </div>
         <p id="managementFeedback" class="trainer-feedback" role="status"></p>
         <p id="managementStatus" class="muted small" role="status" hidden></p>
@@ -139,7 +146,7 @@
             <ul id="activeExercises" class="management-list"></ul>
           </section>
           <section class="exercise-creation" aria-labelledby="newExerciseTitle">
-            <h3 id="newExerciseTitle">Neue Übung</h3>
+            <h3 id="newExerciseTitle" tabindex="-1">Neue Übung</h3>
             <fieldset class="exercise-start-choices">
               <legend>Startpunkt wählen</legend>
               <label><input type="radio" name="exerciseStart" value="empty" checked>Leere Übung</label>
@@ -199,8 +206,8 @@
     <div id="configurationView" hidden>
       <section id="noConfigurationExercise" class="panel">
         <h2>Keine Übung ausgewählt</h2>
-        <p>Wähle eine aktive Übung oder lege in der Übersicht eine neue an.</p>
-        <button id="overviewFromConfiguration" class="action-secondary" type="button">Zur Übersicht</button>
+        <p>Wähle unter „Übungen“ eine aktive Übung aus oder lege eine neue an.</p>
+        <button id="overviewFromConfiguration" class="action-secondary" type="button">Zu den Übungen</button>
       </section>
       <div id="configurationEditor" hidden>
         <section class="panel configuration-name">
@@ -378,7 +385,8 @@
     <div id="exerciseView" hidden>
       <section id="noExercise" class="panel">
         <h2 id="noExercisePatientsTitle" tabindex="-1">Patientenübersicht</h2>
-        <p>Öffne die Übersicht, um eine aktive Übung auszuwählen oder eine neue anzulegen.</p>
+        <p>Wähle eine aktive Übung aus oder lege eine neue an.</p>
+        <button id="pickLive" type="button">Zu den Übungen</button>
       </section>
       <nav id="commandNavigation" class="command-nav" aria-label="Ansicht in der Live-Übung" hidden>
         <button id="showLivePatients" class="action-secondary" type="button" aria-controls="patientWorkspace" aria-pressed="true">Patienten</button>
@@ -626,6 +634,12 @@
         </dialog>
       </div>
     </div>
+    </div>
+    <section class="b3 panel" id="b3admin" aria-labelledby="b3title" hidden>
+      <nav id="b3tabs" aria-label="Selbsttraining verwalten"></nav>
+      <h2 id="b3title">B3 · Führungstraining TH</h2>
+      <p role="status" id="b3notice" hidden></p><div id="b3view"></div>
+    </section>
   </div>
 </main>
 <dialog id="exerciseJoin" class="share-dialog" aria-labelledby="exerciseJoinTitle">
@@ -764,12 +778,8 @@
 <script src="run-report.js?v=runs1"></script>
 <script src="team.js?v=runs1"></script>
 <script src="observation.js?v=runs1"></script>
-<dialog class="b3" id="b3admin" aria-labelledby="b3title">
-  <div class="b3top"><h2 id="b3title">B3 – Führungstraining TH</h2><button id="b3close" type="button" class="action-secondary">Schließen ×</button></div>
-  <div class="line" id="b3tabs"></div><p role="status" id="b3notice" hidden></p><div id="b3view"></div>
-</dialog>
 <script src="b3-common.js?v=1"></script>
-<script src="b3-admin.js?v=5"></script>
-<script src="trainer.js?v=runs1-b3"></script>
+<script src="b3-admin.js?v=6"></script>
+<script src="trainer.js?v=bereiche1"></script>
 </body>
 </html>

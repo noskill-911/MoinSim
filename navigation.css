@@ -1,0 +1,88 @@
+/* MoinSim entry points and trainer workspace */
+.msHome{max-width:60rem}
+.msHome h2{font-size:1.3rem;margin:1.5rem 0 .75rem}
+.msHome h3{margin:0;color:var(--navy);font-size:1.15rem}
+.msHome p{margin:.45rem 0 .85rem}
+.msHome .page-banner p{margin-bottom:0;color:#d6e7f6}
+.msHome svg,#modeNav svg{width:1.3em;height:1.3em;flex:none}
+.msChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.msChoice,#modeLive{--accent:var(--button-bg);--tint:var(--active-surface);--label:var(--blue)}
+.msSelf,#b3open{--accent:#09685e;--tint:#e7f6f3;--label:#066358}
+:root[data-theme=dark] :is(.msSelf,#b3open){--accent:#106a62;--tint:#163f3f;--label:#89e5d7}
+.msChoice{display:flex;flex-direction:column;align-items:flex-start;padding:clamp(1rem,3vw,1.5rem);color:var(--ink);background:var(--surface);text-decoration:none;border:1px solid var(--line);border-radius:.7rem;box-shadow:0 3px 8px #082a4510}
+.msChoice>svg{width:2.9rem;height:2.9rem;padding:.52rem;border-radius:.65rem;background:var(--tint);color:var(--label);margin-bottom:.85rem}
+.msChoice h3{font-size:1.45rem}
+.msChoice p{margin-bottom:1.35rem}
+.msChoice strong,.msStudents a{display:inline-flex;align-items:center;gap:.45rem}
+.msChoice strong{margin-top:auto;background:var(--accent);color:white;padding:.65rem 1rem;border-radius:var(--radius)}
+.msChoice:hover,.msChoice:focus-visible{border-color:var(--label);box-shadow:0 4px 14px #082a4520}
+.msStudents{margin-top:1.6rem}
+.msStudents h2{margin-top:0}
+.msStudents a{font-weight:650;color:var(--blue)}
+.msStudents .msChoices>div+div{padding-left:1rem;border-left:1px solid var(--line)}
+#loginMode{grid-column:1/-1;margin-top:.7rem;justify-self:start}
+.trainer-banner .banner-label{text-decoration:none}
+.trainer-banner .banner-label:hover{text-decoration:underline}
+.trainer-banner #message:empty{display:none}
+.trainer-shell:has(#workspace:not([hidden])) .trainer-banner{margin-bottom:0}
+.trainer-shell:has(#workspace:not([hidden])) .trainer-banner h1{font-size:clamp(1.05rem,3.8vw,1.55rem)}
+body[data-training-mode=self] .trainer-banner{border-top-color:#209a88}
+#modeNav{position:sticky;top:0;z-index:4;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;background:var(--page-bg);padding:.6rem 0}
+#modeNav button{display:flex;align-items:center;justify-content:center;gap:.8rem;background:var(--surface);border:1px solid var(--line);border-radius:.55rem;color:var(--label);font-size:1.1rem;font-weight:700;line-height:1.25;text-align:left;min-width:0;margin:0;padding:.6rem}
+#modeNav button:hover{border-color:var(--label);background:var(--tint)}
+#modeNav button[aria-pressed=true]{color:white;background:var(--accent);border-color:var(--accent)}
+#modeNav small{color:inherit;display:block;font-weight:400;font-size:.86rem;margin-top:.12rem}
+#modeNav svg{width:1.55em;height:1.55em}
+#liveArea .workspace-panel,#b3admin{margin-top:0}
+#liveArea .workspace-panel{padding:.65rem}
+#liveArea .command-jumps{top:5.6rem}
+.trainer-shell{scroll-padding-top:6rem}
+#workspace :is(button,input,textarea,select,summary,a,[tabindex]){scroll-margin-top:6rem}
+#b3tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;border-bottom:1px solid var(--line);margin:0 0 1.2rem;padding-bottom:.8rem}
+#b3tabs button{background:var(--surface-soft);border-color:var(--nav-line);color:var(--navy);font-size:1rem;line-height:1.25;padding:.5rem .3rem}
+#b3tabs button:hover{background:var(--hover-surface)}
+#b3tabs button[aria-pressed=true]{background:var(--nav-active);color:white;border-color:var(--nav-active)}
+#b3admin .msCases{grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));margin-bottom:1.6rem}
+.msCase{display:flex;flex-direction:column}
+.msCase h4{font-size:1.12rem;line-height:1.3;margin:.35rem 0 .85rem}
+.msCase a.action{text-decoration:none;display:inline-flex;align-items:center}
+#b3admin .msCase>.line{margin:auto 0 0;align-items:stretch}
+#b3admin .msCase>.line>*{flex:1 1 auto;padding:.45rem .6rem;font-size:.92rem;justify-content:center}
+#b3admin .msCase details{margin:.65rem 0 0;border:none;border-top:1px solid var(--line);border-radius:0;padding:.5rem 0 0}
+.msCase summary{font-size:.87rem;color:var(--muted)}
+@media(max-width:640px){
+ .msChoices{grid-template-columns:1fr;gap:.7rem}
+ .msStudents .msChoices>div+div{padding:1rem 0 0;border:0;border-top:1px solid var(--line)}
+ .msChoice{display:grid;grid-template-columns:auto 1fr;gap:0 .7rem;align-items:center}
+ .msChoice>svg{width:2.3rem;height:2.3rem;margin:0;padding:.4rem}
+ .msChoice h3{font-size:1.25rem}
+ .msChoice p,.msChoice strong{grid-column:1/-1;font-size:.94rem}
+ .msChoice p{margin:.65rem 0}
+ .msChoice strong{justify-content:space-between}
+ #modeNav{gap:.35rem;padding:.45rem 0}
+ #modeNav button{gap:.35rem;padding:.65rem .15rem;font-size:clamp(.83rem,3.6vw,1rem)}
+ #modeNav small{display:none}
+ #modeNav svg{width:1.2em;height:1.2em}
+ #b3tabs button{font-size:clamp(.75rem,3.4vw,1rem)}
+ #liveArea .command-jumps{top:3.85rem}
+}
+@media(max-width:355px){#modeNav svg{display:none}}
+#trainerAccess:not([open]){padding:.52rem .9rem;margin:.5rem 0 0;font-size:.9rem}
+#modeNav span{min-width:0}
+#liveHint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(34vw,23rem)}
+#b3admin .msSearch{margin-bottom:1.15rem;gap:.55rem}
+#b3admin .msSearch input{margin:0;flex:1 1 17rem;min-height:44px}
+#b3admin .msSearch button{flex:0 1 auto}
+@media(max-width:640px){
+ #b3admin .msSearch input{flex:1 0 100%}
+ #b3admin .msSearch button{flex:1 1 7rem}
+ .trainer-shell:has(#workspace:not([hidden])) .trainer-login-qr{width:3.85rem}
+ .trainer-shell:has(#workspace:not([hidden])) .trainer-banner{padding:.65rem .8rem}
+ .trainer-shell:has(#workspace:not([hidden])) .trainer-banner #logout{grid-area:3/1;min-height:2.4rem}
+ .trainer-shell:has(#workspace:not([hidden])) .trainer-banner #message{grid-area:4/1/5/3;margin-top:.4rem}
+ .trainer-shell:has(#workspace:not([hidden])) .trainer-login-qr{grid-area:1/2/4/3;align-self:center}
+ .trainer-shell:has(#workspace:not([hidden])) .trainer-banner{grid-template-columns:minmax(0,1fr) auto}
+}
+body[data-training-mode=self] main.trainer-shell:has(#workspace){max-width:66rem}
+#b3admin .msSearch button{min-width:min(100%,7rem)}
+@media(max-width:365px){#b3admin .msCase>.line>*{flex-basis:100%}}

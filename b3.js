@@ -3,6 +3,12 @@
  const {esc:e,number:num,date,button:b,rpc,hex,asset,copy}=B3;
  const $=id=>document.getElementById(id),root=$('b3main'),msg=$('b3msg'),state=$('b3state'),zoom=$('b3zoom');
  const params=new URLSearchParams(location.hash.slice(1)),invite=params.get('kurs'),preview=params.get('vorschau');
+ if(preview){
+   $('b3back').href='trainer.html?bereich=selbsttraining';
+   $('b3back').textContent='‹ ZU DEN B3-LAGEN';
+   $('b3mode').textContent='Ausbildervorschau · B3';
+   document.title='MoinSim · Ausbildervorschau · Lage '+num(preview)
+ }
  const storage='moinsim:b3:v1';
  function read(k){try{return localStorage.getItem(k)}catch{return null}}
  function write(k,v){try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k)}catch{}}
@@ -44,7 +50,7 @@
      const t=JSON.parse(read('traumasim:trainer-session')||'null');
      if(!t?.access_token||Date.now()>=t.until)return cleanup('Bitte zuerst die Ausbilderansicht öffnen.');
      const data=await rpc('read',{no:Number(preview)},t.access_token);
-     item={...data.body,rev:data.rev};review={...data.feedback,targets:data.targets};state.textContent='Ausbildervorschau · kein Teilnehmerplatz';
+     item={...data.body,rev:data.rev};review={...data.feedback,targets:data.targets};state.textContent='Selbsttraining · kein Teilnehmerplatz belegt';
      start();return;
    }
    if(invite&&!params.has('zugang')){
@@ -75,7 +81,7 @@
      return '<section class="tile"><span class="tag">LAGE '+num(c.no)+' · STAND '+c.rev+'</span><h3>'+e(c.label)+'</h3><p><span class="'+({safe:'good',again:'caution',practice:'bad'}[rating]||'sub')+'">'+(updated?'Aktualisiert':labels[rating]||'Noch offen')+'</span></p><div class="line">'+b('guide:'+c.no,'Geführt',true)+b('exam:'+c.no,'Prüfung')+'</div></section>'
    };
    const group=(title,list)=>list.length?'<h3>'+title+'</h3><div class="grid">'+list.map(tile).join('')+'</div>':'';
-   show('<h2>Mein Training</h2><p>'+done+' von '+home.cases.length+' Lagen im aktuellen Stand bearbeitet</p><progress value="'+done+'" max="'+Math.max(home.cases.length,1)+'"></progress>'+linkBox()+
+   show('<h2>Meine Selbsttrainingslagen</h2><p>'+done+' von '+home.cases.length+' Lagen im aktuellen Stand bearbeitet</p><progress value="'+done+'" max="'+Math.max(home.cases.length,1)+'"></progress>'+linkBox()+
     '<p>Geführt übt ihr mit Leitfragen. In der Prüfungssimulation bearbeitet ihr dieselbe Lage selbstständig. Die Selbstkontrolle folgt jeweils am Ende.</p><div class="line">'+(home.cases.length?b('random','Zufällige Prüfung',true):'')+b('home','Aktualisieren')+'</div>'+
     (picks.length?'<details><summary>Zum Wiederholen · '+picks.length+'</summary><div class="grid">'+picks.map(tile).join('')+'</div></details>':'')+
     group('Führungsvorgang',home.cases.filter(c=>c.group==='th'))+group('Taktische Ausrichtung',home.cases.filter(c=>c.group==='tactic'))+
@@ -142,7 +148,7 @@
    else if(typeof s!=='number')body+=people.links(s);
    const next=steps[step+1],gate=next===1&&d.event;
    const label=gate?'Entschluss steht':({trip:'Anfahrtsphase',explore:'Erkundung',work:'Erste Arbeitsphase',medic:'Rettungsdienst',handover:'Übergabe',end:'Einsatzende',discussion:'Nachbesprechung'}[next]||(next===undefined?'Abschließen & auswerten':next===0?'Eintreffen':'Weiter erkunden'));
-   show('<div class="tag">LAGE '+num(d.n)+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><h2>'+title+'</h2>'+body+'<div class="nav">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle','Modus wechseln')));
+   show('<div class="tag">LAGE '+num(d.n)+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><h2>'+title+'</h2>'+body+'<div class="nav">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle',guide?'Zur Prüfungssimulation':'Zur geführten Ansicht')));
    if(typeof view==='number')loadImage(view,exploring,guide,title);
    else if(s!=='discussion')attempt.mark('step:'+step,title)
  }
