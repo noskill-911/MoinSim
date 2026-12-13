@@ -3147,4 +3147,8 @@
       void run(async () => openWorkspace(await rpc({ p_action: 'list' })));
     }
   }
+  if (window.mountB3 && el('b3open')) {
+    window.mountB3((action, data) => rpc({action,data}, (request, token) =>
+      window.B3.rpc(request.action, request.data, token)));
+  }
 })();

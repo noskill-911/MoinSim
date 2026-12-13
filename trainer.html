@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="leadership.css?v=runs1">
   <link rel="stylesheet" href="run-report.css?v=runs1">
   <link rel="stylesheet" href="team.css?v=runs1">
+  <link rel="stylesheet" href="b3.css?v=1">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -125,6 +126,7 @@
       <section class="panel" aria-labelledby="managementTitle">
         <div class="management-heading">
           <h2 id="managementTitle">Übungsübersicht</h2>
+          <button id="b3open" type="button" aria-haspopup="dialog">B3 – Führungstraining TH</button>
           <button id="openTeam" class="action-secondary" type="button" aria-haspopup="dialog">Teamübungen</button>
           <button id="refreshManagement" class="action-secondary" type="button">Übersicht aktualisieren</button>
         </div>
@@ -762,6 +764,12 @@
 <script src="run-report.js?v=runs1"></script>
 <script src="team.js?v=runs1"></script>
 <script src="observation.js?v=runs1"></script>
-<script src="trainer.js?v=runs1"></script>
+<dialog class="b3" id="b3admin" aria-labelledby="b3title">
+  <div class="b3top"><h2 id="b3title">B3 – Führungstraining TH</h2><button id="b3close" type="button" class="action-secondary">Schließen ×</button></div>
+  <div class="line" id="b3tabs"></div><p role="status" id="b3notice" hidden></p><div id="b3view"></div>
+</dialog>
+<script src="b3-common.js?v=1"></script>
+<script src="b3-admin.js?v=1"></script>
+<script src="trainer.js?v=runs1-b3"></script>
 </body>
 </html>

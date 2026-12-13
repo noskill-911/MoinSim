@@ -1,0 +1,34 @@
+begin;
+do $$
+declare cid uuid; iv text; k text:=encode(extensions.gen_random_bytes(32),'hex'); p jsonb; r jsonb; ok boolean; m uuid;
+begin
+ insert into moinsim_b3.courses(label,owner_id,opens,enroll_until,seats,scope) select 'Transaktionstest B3',u.id,now()-interval '1 minute',now()+interval '1 hour',1,'all' from auth.users u join traumasim_private.trainers t on t.email=lower(u.email) limit 1 returning id,invite into cid,iv;
+ if cid is null then raise exception 'Kein Testeigentümer';end if;
+ p:=jsonb_build_object('invite',iv,'key',k,'no',1,'rev',1);
+ perform public.moinsim_b3('preview',p);
+ r:=public.moinsim_b3('activate',p);
+ if jsonb_array_length(r->'cases')<>13 or (r->>'until')::timestamptz is distinct from ((now() at time zone 'Europe/Berlin') +interval '3 months') at time zone 'Europe/Berlin' then raise exception 'Laufzeit oder Bestand';end if;
+ perform public.moinsim_b3('activate',p);
+ ok:=false;begin perform public.moinsim_b3('activate',p||jsonb_build_object('key',repeat('1',64)));exception when others then ok:=sqlerrm like 'Alle Plätze%';end;
+ if not ok then raise exception 'Limit';end if;
+ r:=public.moinsim_b3('case',p);if r ? 'feedback' then raise exception 'Lösungen';end if;
+ r:=public.moinsim_b3('asset',p||'{"file":"01-1.jpg","seq":0}'::jsonb);
+ if length(r->>'data')<>421920 then raise exception 'Medien';end if;
+ ok:=false;begin perform public.moinsim_b3('asset',p||'{"file":"F0524_Ausbilderkarten.pdf","seq":0}'::jsonb);exception when others then ok:=sqlerrm like 'Medium nicht%';end;
+ if not ok then raise exception 'Dateischutz';end if;
+ r:=public.moinsim_b3('finish',p);if jsonb_array_length(r->'guide')<>8 then raise exception 'Auswertung';end if;
+ perform public.moinsim_b3('rate',p||'{"rating":"safe"}'::jsonb);
+ if public.moinsim_b3('home',p)#>>'{progress,1,rating}' is distinct from 'safe' then raise exception 'Fortschritt';end if;
+ update moinsim_b3.courses set enroll_until=now()-interval '5 seconds' where id=cid;
+ perform public.moinsim_b3('home',p);
+ update moinsim_b3.courses set enabled=false where id=cid;
+ ok:=false;begin perform public.moinsim_b3('home',p);exception when others then ok:=sqlerrm like 'Lehrgang zurzeit%';end;
+ if not ok then raise exception 'Sperre';end if;
+ update moinsim_b3.courses set enabled=true where id=cid;
+ update moinsim_b3.members set expires=now()-interval '1 second' where course=cid;
+ ok:=false;begin perform public.moinsim_b3('home',p);exception when others then ok:=sqlerrm like 'Zugang abgelaufen%';end;
+ if not ok then raise exception 'Ablauf';end if;
+ if has_function_privilege('anon','public.moinsim_b3_trainer(text,jsonb)','execute') or has_table_privilege('anon','moinsim_b3.files','select') then raise exception 'Berechtigungen';end if;
+end $$;
+select 'OK' as result;
+rollback;

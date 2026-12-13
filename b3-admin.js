@@ -1,0 +1,175 @@
+window.mountB3 = function(call){
+ 'use strict';
+ const {esc:e,number:num,date,button:b,asset,as64,download,copy}=B3;
+ const $=id=>document.getElementById(id),dialog=$('b3admin'),view=$('b3view'),message=$('b3notice');
+ const scopes={all:'Gesamter Bestand',th:'Führungsvorgang',tactic:'Taktische Ausrichtung'};
+ const levels=['Lernziel','Einspielzeitpunkt','Kriterium 1','Kriterium 2','Kriterium 3','Vertretbare Alternative','Kritischer Prüfpunkt','Reflexionsfrage'];
+ let data,busy=false,tab='courses',draft,active;
+ const notices=t=>{message.hidden=!t;message.textContent=t||''};
+ const page=html=>{notices();view.innerHTML=html;dialog.scrollTop=0};
+ async function run(fn){
+  if(busy)return;busy=true;notices('Bitte warten …');dialog.setAttribute('aria-busy','true');
+  try{await fn();if(message.textContent==='Bitte warten …')notices()}
+  catch(err){notices(err.message||'Aktion fehlgeschlagen.');dialog.scrollTop=0}
+  finally{busy=false;dialog.removeAttribute('aria-busy')}
+ }
+ const nav=()=>{ $('b3tabs').innerHTML=[['courses','Lehrgänge'],['library','Lagenbestand'],['files','Downloads']].map(([k,l])=>b(k,l,tab===k)).join('')};
+ async function load(where=tab){
+  tab=where;nav();data=await call('list',{});
+  if(tab==='library')return library();
+  if(tab==='files')return files();
+  page('<div class="line">'+b('create','Lehrgang anlegen',true)+b('courses','Aktualisieren')+'</div><p>Jeder Lehrgang greift auf den aktuellen Bestand zu. Drei Kalendermonate je Zugang ab Aktivierung. Alle Zeitangaben gelten für Hamburg.</p>'+
+   (data.courses.length?data.courses.map(c=>{
+    const now=Date.now(),state=!c.enabled?'Deaktiviert':now<Date.parse(c.opens)?'Geplant':c.stops&&now>=Date.parse(c.stops)?'Beendet':now>=Date.parse(c.enroll_until)?'Anmeldung beendet':'Freigeschaltet';
+    return '<article class="tile"><span class="tag">'+state+' · '+e(scopes[c.scope])+'</span><h3>'+e(c.label)+'</h3><div>'+c.used+' / '+c.seats+' Plätze belegt</div><p>Anmeldung vom '+date(c.opens)+' bis '+date(c.enroll_until)+' Uhr'+(c.stops?'<br>Lehrgangsende am '+date(c.stops)+' Uhr':'')+'</p><div class="line">'+b('qr:'+c.id,'Lehrgangs-QR',true)+b('edit:'+c.id,'Bearbeiten')+b('members:'+c.id,'Zugänge')+b('switch:'+c.id,c.enabled?'Deaktivieren':'Aktivieren')+'</div></article>'
+   }).join('<br>'):'<p class="hint">Legt euren ersten Lehrgang an und zeigt den QR-Code am Ende des Unterrichts.</p>'))
+ }
+ function stamp(v){
+  if(!v)return '';
+  const d=Object.fromEntries(new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(v)).map(x=>[x.type,x.value]));
+  return d.year+'-'+d.month+'-'+d.day+'T'+d.hour+':'+d.minute
+ }
+ const field=(k,l,v='',type='text',more='')=>'<label>'+e(l)+(type==='area'?'<textarea name="'+k+'" '+more+'>'+e(v)+'</textarea>':'<input type="'+type+'" name="'+k+'" value="'+e(v)+'" '+more+'>')+'</label>';
+ const options=(k,l,values,v)=>'<label>'+l+'<select name="'+k+'">'+Object.entries(values).map(([id,t])=>'<option value="'+id+'" '+(v===id?'selected':'')+'>'+e(t)+'</option>').join('')+'</select></label>';
+ function form(c){
+  active=c;
+  page('<h3>'+(c?'Lehrgang bearbeiten':'Neuer Lehrgang')+'</h3><form id="b3course">'+field('label','Lehrgang',c?.label,'text','required maxlength="90" placeholder="z. B. 18. LLG 2.1"')+
+   '<div class="grid">'+options('scope','Freigegebene Lagen',scopes,c?.scope)+field('seats','Plätze',c?.seats||24,'number','min="1" max="500" required')+
+   field('opens','Freigabe ab',stamp(c?.opens||Date.now()),'datetime-local','required')+field('enroll_until','Neue Aktivierungen bis',stamp(c?.enroll_until||Date.now()+604800000),'datetime-local','required')+'</div>'+
+   field('stops','Festes Lehrgangsende (optional)',stamp(c?.stops),'datetime-local')+
+   '<p>Hamburger Ortszeit. Der Anmeldeschluss betrifft nur neue Plätze. Ein festes Ende verkürzt auch laufende Zugänge. Ohne Enddatum bleiben sie drei Monate ab Aktivierung gültig.</p><div class="line">'+b('courses','Abbrechen')+'<button type="submit">'+(c?'Änderungen speichern':'Anlegen und QR anzeigen')+'</button></div></form>');
+  $('b3course').onsubmit=ev=>{
+   ev.preventDefault();const p=Object.fromEntries(new FormData(ev.target));
+   if(!p.label.trim()||p.opens>=p.enroll_until||(p.stops&&p.stops<p.enroll_until))return notices('Bitte Namen, Freigabe und Fristen prüfen.');
+   run(async()=>{if(c)p.id=c.id;const result=await call(c?'edit':'create',p);await load('courses');if(!c)qr(data.courses.find(x=>x.id===result.id))})
+  }
+ }
+ function qr(c){
+  active=c;
+  const u=new URL('b3.html',location.href);u.hash='kurs='+c.invite;
+  page('<section class="qr"><div class="tag">MOINSIM · B3 – FÜHRUNGSTRAINING TH</div><h2>'+e(c.label)+'</h2><p>'+(c.enabled?'':'Deaktiviert · ')+'Anmeldung vom '+date(c.opens)+' bis '+date(c.enroll_until)+' Uhr</p><div id="courseQR"></div><p>Mit der Kamera scannen, Zugang aktivieren und persönlichen Link speichern.</p><small>Drei Monate ab Aktivierung'+(c.stops?', längstens bis '+date(c.stops)+' Uhr':'')+'</small><input id="courseURL" aria-label="Lehrgangslink" readonly value="'+e(u.href)+'"></section><div class="line">'+b('copy','Link kopieren')+b('svg','QR für Präsentation ↓',true)+b('print','Drucken')+b('rotate:'+c.id,'QR erneuern')+b('courses','Zur Übersicht')+'</div>');
+  const code=window.qrcode(0,'M');code.addData(u.href);code.make();
+  $('courseQR').innerHTML=code.createSvgTag({cellSize:8,margin:32,scalable:true});
+ }
+ function library(){
+  page('<div class="line">'+(data.editor?b('new','Neue Lage',true):'')+b('library','Aktualisieren')+'</div><p>Die Online-Lagen werden für alle freigegebenen Lehrgänge gemeinsam gepflegt. Nach einer Korrektur erscheint die Lage bei der nächsten Auswahl als aktualisiert.</p>'+
+   '<div class="grid">'+data.cases.map(d=>'<article class="tile"><span class="tag">LAGE '+num(d.no)+' · V'+d.rev+' · '+(d.published?'FREIGEGEBEN':'INTERN')+'</span><h3>'+e(d.title)+'</h3><small>'+date(d.modified)+'</small><div class="line"><a class="action" href="b3.html#vorschau='+d.no+'" target="_blank" rel="noopener">Vorschau</a>'+b('card:'+d.no,'Ausbilderkarte')+(data.editor?b('editor:'+d.no,'Bearbeiten')+b('publish:'+d.no,d.published?'Ausblenden':'Freigeben'):'')+'</div></article>').join('')+'</div>')
+ }
+ const checklist=['Personen, Rollen und Sitzpositionen stimmen. Keine zusätzlichen Beteiligten.','Fahrzeuge, Körperhaltung, Anstoß, Spuren und Schäden passen in allen Ansichten zusammen.','Nur vorgegebene Gefahren und Befunde. Die Depesche verrät keine Personenschäden.','Erkennbarkeit auf Smartphone, Beamer und im Druck sowie Nutzungsrechte geprüft.'];
+ function checks(){return '<h3>Freigabeprüfung</h3><p>Bei Verkehrsunfällen gilt der <a target="_blank" rel="noopener noreferrer" href="'+e(data.standard)+'">Bildstandard F0524 in Notion</a>.</p>'+checklist.map(t=>'<label><input type="checkbox" class="quality"> '+e(t)+'</label>').join('')}
+ function formCase(x){
+  draft=x;
+  const d=x?.body||{group:'th',media:[],nums:[],captions:[],findings:[]},f=x?.feedback||{guide:[],points:[]};
+  const text=(k,l,required=false,type='text')=>field(k,l,d[k],type,required?'required':'');
+  page('<form id="b3editor"><h3>'+(x?'Lage '+num(x.no)+' · Stand '+x.rev:'Neue Lage')+'</h3>'+
+   '<p class="hint">Änderungen werden zentral gespeichert. Eine interne Lage ist für alle Teilnehmenden ausgeblendet. „Online freigeben“ ersetzt nach der Prüfung die aktuelle Fassung.</p>'+
+   '<div class="grid">'+field('n','Nummer',x?.no??'','number','required min="1" max="999" '+(x?'readonly':''))+options('group','Bereich',{th:scopes.th,tactic:scopes.tactic},d.group)+'</div>'+text('title','Titel für Ausbilder',true)+
+   '<h3>Depesche · THK · 05-HLF-1</h3><div class="grid">'+[['id','Einsatznummer'],['start','Einsatzbeginn'],['alarm','Alarmzeit'],['obj','Adressobjekt'],['street','Straße'],['city','PLZ und Ort'],['area','Stadtteil'],['route','Anfahrt'],['building','Gebäude'],['floor','Etage']].map(([k,l],i)=>text(k,l,i<6)).join('')+'</div>'+
+   text('info','Zusatzinformationen ohne Personenschäden',true,'area')+text('approach','Leitfrage auf der Anfahrt')+
+   '<h3>Ansichten</h3><p>Zwei bis vier Bilder in der gewünschten Reihenfolge. Ohne Upload bleibt das jeweilige Bild erhalten. JPEG, PNG, WebP oder MP4 bis je 12 MB.</p>'+
+   [0,1,2,3].map(i=>'<div class="tile"><div class="grid">'+field('num'+i,'Bildnummer',d.nums[i]||i+1,'number','min="1" max="99"')+field('cap'+i,'Bildunterschrift',d.captions[i])+'</div><label>'+(d.media[i]?'Bild '+(i+1)+' ersetzen':'Bild '+(i+1)+' hinzufügen')+'<input type="file" name="img'+i+'" accept="image/jpeg,image/png,image/webp"></label>'+(i>=2&&d.media[i]?'<label><input type="checkbox" name="remove'+i+'"> Ansicht entfernen</label>':'')+'</div>').join('')+
+   '<label>Video in Ansicht 2<input type="file" name="video" accept="video/mp4"></label>'+(d.video?'<label><input type="checkbox" name="removevideo"> Vorhandenes Video entfernen</label>':'')+
+   '<label><input type="checkbox" name="event" '+(d.event?'checked':'')+'> Ersten Entschluss vor Bild 2 abwarten</label>'+
+   text('change','Lageänderung bei Bild 2')+text('story','Ausgangslage für die Übungsleitung und Taktiklagen',true,'area')+
+   text('facts','Zusatzbefund der Taktiklage',false,'area')+text('task','Aufgabe der Taktiklage',false,'area')+
+   field('findings','Erkundung · je Zeile Fragebereich | Antwort',d.findings.map(row=>row.join(' | ')).join('\n'),'area')+
+   '<h3>Selbstkontrolle und Ausbilderkarte</h3>'+field('points','Befunde und Lösung · ein Punkt je Zeile',f.points.join('\n'),'area','required')+
+   levels.map((l,i)=>field('g'+i,l,f.guide[i],'area','required')).join('')+checks()+
+   '<div class="nav">'+b('library','Abbrechen')+'<button type="submit" class="action-secondary" value="draft">Intern speichern</button><button type="submit" value="publish">Online freigeben</button></div></form>');
+  $('b3editor').onsubmit=ev=>{ev.preventDefault();const form=ev.target,live=ev.submitter?.value==='publish';
+   if(live&&![...form.querySelectorAll('.quality')].every(c=>c.checked)){notices('Bitte die Freigabeprüfung abschließen.');dialog.scrollTop=0;return}
+   if(!live&&x?.published&&!confirm('Mit internem Speichern wird die Lage für alle Lehrgänge ausgeblendet. Fortfahren?'))return;
+   run(()=>saveCase(new FormData(form),live))}
+ }
+ async function saveCase(form,live){
+  const get=k=>String(form.get(k)||'').trim();
+  const lines=k=>get(k).split('\n').map(l=>l.trim()).filter(Boolean);
+  const old=draft?.body,d={media:[],nums:[],zoom:[],captions:[],findings:[],event:!!form.get('event')};
+  for(const name of ['title','group','id','start','alarm','obj','street','city','area','route','building','floor','info','approach','story','change','facts','task'])d[name]=get(name);
+  if(d.group==='tactic'&&(!d.task||!d.facts))throw new Error('Bitte Taktikaufgabe und Zusatzbefund ergänzen.');
+  if(d.group==='th'&&d.event&&!d.change)throw new Error('Die Lageänderung fehlt.');
+  for(const row of lines('findings')){
+   const i=row.indexOf('|');if(i<=0||!row.slice(i+1).trim())throw new Error('Erkundung bitte als Fragebereich | Antwort eingeben.');
+   d.findings.push([row.slice(0,i).trim(),row.slice(i+1).trim()])
+  }
+  async function upload(f){
+   if(f.size>12582912)throw new Error('Die Datei überschreitet 12 MB.');
+   notices('Übertrage '+f.name+' …');
+   return (await call('upload',{data:await as64(f),type:f.type})).id
+  }
+  for(let i=0;i<4;i++){
+   if(form.has('remove'+i))continue;
+   const f=form.get('img'+i),oldID=old?.media[i];
+   if(!f?.size&&!oldID)continue;
+   const n=Number(get('num'+i));
+   if(!get('cap'+i)||!n||d.nums.includes(n))throw new Error('Bildnummer und Bildunterschrift prüfen.');
+   const ref=f?.size?await upload(f):i>0&&oldID===old.media[0]?d.media[0]:oldID;
+   d.media.push(ref);d.nums.push(n);d.zoom.push(f?.size?0:old?.zoom[i]||0);d.captions.push(get('cap'+i))
+  }
+  if(d.media.length<2)throw new Error('Mindestens zwei Ansichten ergänzen.');
+  const clip=form.get('video');
+  if(clip?.size)d.video=await upload(clip);else if(!form.has('removevideo')&&old?.video)d.video=old.video;
+  await call('save',{no:Number(get('n')),rev:draft?.rev||0,body:d,published:live,feedback:{points:lines('points'),guide:levels.map((_,i)=>get('g'+i))}});
+  await load('library');notices(live?'Die neue Fassung ist online.':'Die Lage ist intern gespeichert.')
+ }
+ function files(){
+  page('<h3>Downloadarchiv · F0524 · V10</h3><p>Offline-Stand vom 13.12.2026. Spätere Änderungen stehen im Online-Training bereit. Heruntergeladene Kopien bleiben auch nach Kursende verwendbar.</p><p class="hint">Für befristetes Training nur den Lehrgangs-QR verteilen. Ausbilderkarten, Übungsleitung und Quellen bleiben intern.</p>'+
+   data.files.map((file,i)=>'<div class="nav"><strong>'+e(file)+'</strong>'+b('file:'+i,'Herunterladen ↓')+'</div>').join('')+'<div id="saveFile"></div>')
+ }
+ async function fileDownload(name){
+  const bar=$('saveFile');bar.textContent='Datei wird geladen …';bar.scrollIntoView({block:'nearest'});
+  let blob=await asset(call,name,{},(i,n)=>{bar.textContent='Lade '+i+' / '+n});
+  if(name.endsWith('.html')){
+   const template=await blob.text(),keys=Array.from(new Set([...template.matchAll(/@@M:([\w.-]+)@@/g)].map(m=>m[1]))),media=new Map();
+   let index=0;
+   async function loadNext(){while(index<keys.length){
+    const k=keys[index++];media.set(k,await as64(await asset(call,k)));bar.textContent='Offline-Medien · '+media.size+' / '+keys.length
+   }}
+   await Promise.all([loadNext(),loadNext(),loadNext()]);
+   blob=new Blob([template.replace(/@@M:([\w.-]+)@@/g,(_,k)=>media.get(k))],{type:'text/html'})
+  }
+  if(!bar.isConnected||!dialog.open)return;
+  bar.textContent='Datei bereit. ';const a=document.createElement('a');a.textContent='Erneut speichern';a.href=URL.createObjectURL(blob);a.download=name;bar.append(a);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),300000)
+ }
+ async function act(cmd){
+  const [action,v,id]=cmd.split(':'),c=data?.courses.find(x=>x.id===v);
+  if(['courses','files','library'].includes(action))return load(action);
+  if(action==='file')return fileDownload(data.files[Number(v)]);
+  if(action==='create'||action==='edit')return form(c);
+  if(action==='qr')return qr(c);
+  if(action==='copy')return notices(await copy($('courseURL')));
+  if(action==='print'){document.body.classList.add('b3print');window.print();return}
+  if(action==='svg'){
+   const svg=$('courseQR').firstElementChild.cloneNode(true);svg.setAttribute('width','1200');svg.setAttribute('height','1200');
+   download(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}),'MoinSim_B3_'+active.label.replace(/[^\w-]/g,'_')+'.svg');return
+  }
+  if(action==='members'){
+    const members=await call('members',{id:v});
+    page('<h3>'+e(c.label)+' · Zugänge</h3><p>Die Kennung steht im persönlichen Zugang. Leistungen bleiben privat.</p>'+members.map(m=>'<div class="nav"><b>'+e(m.id.slice(0,8))+'</b><span>'+date(m.activated)+' bis '+date(m.expires)+'</span>'+(m.revoked?'Widerrufen':b('revoke:'+v+':'+m.id,'Widerrufen'))+'</div>').join('')+b('courses','Zurück'));return
+  }
+  if(['switch','rotate','revoke'].includes(action)){
+    if(action==='switch'&&c.enabled&&!confirm('Diesen Lehrgang einschließlich bestehender Zugänge vorübergehend sperren?'))return;
+    if(action==='rotate'&&!confirm('Bisherigen QR-Code ersetzen? Persönliche Zugänge bleiben gültig.'))return;
+    if(action==='revoke'&&!confirm('Diesen persönlichen Zugang dauerhaft widerrufen?'))return;
+    await call(action,{id:v,enabled:!c.enabled,member:id});await load('courses');
+    if(action==='rotate')qr(data.courses.find(x=>x.id===v));return
+  }
+  if(action==='new')return formCase(null);
+  if(action==='editor'||action==='card'){
+   const x=await call('read',{no:Number(v)});
+   if(action==='editor')return formCase(x);
+   page('<h3>'+e(x.body.title)+'</h3><p>'+e(x.body.story)+'</p>'+x.feedback.points.map(s=>'<p>'+e(s)+'</p>').join('')+levels.map((l,i)=>'<p><b>'+l+'</b><br>'+e(x.feedback.guide[i])+'</p>').join('')+b('library','Zurück'));return
+  }
+  if(action==='publish'){
+   const x=data.cases.find(x=>x.no===Number(v));
+   if(!x.published)return formCase(await call('read',{no:x.no}));
+   if(confirm('Lage für alle Lehrgänge ausblenden?')){await call('publish',{no:x.no,rev:x.rev,published:false});await load('library')}
+  }
+ }
+ $('b3open').onclick=()=>{dialog.showModal();run(()=>load('courses'))};
+ $('b3close').onclick=()=>dialog.close();
+ dialog.onclick=ev=>{const btn=ev.target.closest('[data-b3]');if(btn)run(()=>act(btn.dataset.b3))};
+ dialog.onclose=()=>{view.replaceChildren();active=data=draft=null;notices();document.body.classList.remove('b3print')};
+ window.addEventListener('afterprint',()=>document.body.classList.remove('b3print'));
+ new MutationObserver(()=>{if($('workspace').hidden&&dialog.open)dialog.close()}).observe($('workspace'),{attributes:true,attributeFilter:['hidden']});
+};
