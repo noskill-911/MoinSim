@@ -1,0 +1,26 @@
+/* Trainer library and release history. */
+#b3admin #bvFilter{width:auto;flex:0 1 11rem;min-height:44px;margin:0}
+#b3admin .bvHeading,.bvHistory li,.bvBadges,.bvSub{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+#b3admin .bvHeading,.bvHistory li,.bvBadges{justify-content:space-between}
+#b3admin .bvHeading h3{margin:.5rem 0}
+#b3admin .bvBadges{margin-bottom:.55rem}
+#b3admin .bvSub{margin:-.2rem 0 .85rem}
+#b3admin .bvBadge{display:inline-block;font-size:.84rem;font-weight:650;line-height:1.35;padding:.22rem .55rem;border-radius:.4rem;background:var(--line);color:var(--ink)}
+#b3admin .bvLive{background:var(--green-bg);color:var(--green-ink)}
+#b3admin .bvDraft{background:var(--active-surface);color:var(--blue)}
+#b3admin .bvReview{background:var(--yellow-bg);color:var(--yellow-ink)}
+#b3admin .msCase details .line{margin-bottom:0}
+#b3admin .msCase details .line>*{flex:1 1 auto;padding:.45rem .6rem;font-size:.92rem;justify-content:center}
+#b3admin .tile .action{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+#b3admin .bvHistory{padding:0;list-style:none}
+#b3admin .bvHistory li{border-top:1px solid var(--line);padding:.8rem 0}
+#b3admin .bvHistory small{display:block}
+#b3admin .bvSave{justify-content:flex-end}
+#b3admin .bvSave button:first-child{margin-right:auto}
+#b3editor label:has(input.quality){padding:.55rem 0}
+#b3editor input.quality{margin:0 .4rem 0 0}
+#b3editor input.quality:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+@media (max-width:640px){
+ #b3admin #bvFilter{flex:1 0 100%}
+ #b3admin .bvHistory button,#b3admin .bvSave button{flex:1 0 100%}
+}

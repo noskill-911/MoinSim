@@ -1,4 +1,4 @@
-// A single attempt lives in this tab. The progress API receives only the rating.
+// Notes and step timings stay in this tab. Completion and optional self-rating are separate.
 window.B3Review = function(no) {
   'use strict';
   const {esc:e,number:num,button:b,download}=B3;
@@ -51,7 +51,7 @@ window.B3Review = function(no) {
   function rating(preview){
     return reflect(true)+'<fieldset class="brRating"><legend>Wie sicher beherrschst du diese Lage?</legend>'+
       '<div class="grid">'+choices.map(([key,label,detail])=>'<label class="tile"><input type="radio" name="brRating" value="'+key+'"><span>'+label+'<small>'+detail+'</small></span></label>').join('')+'</div></fieldset>'+
-      '<p class="sub">'+(preview?'Ausbildervorschau · Deine Auswahl wird nicht gespeichert.':'Deine Notizen und Zeiten werden beim Verlassen gelöscht. Lade sie vor dem Speichern deiner Einschätzung herunter, wenn du sie behalten möchtest.')+'</p>'+
+      '<p class="sub">'+(preview?'Ausbildervorschau · Deine Auswahl wird nicht gespeichert.':'Dein Abschluss ist gespeichert. Ohne neue Einschätzung bleibt dieser Versuch unbewertet. Notizen und Schrittzeiten kannst du vor dem Verlassen herunterladen.')+'</p>'+
       b('report','Zeitverlauf und Reflexion herunterladen')+
       '<div class="nav">'+(preview?b('reloadcase','Vorschau wiederholen'):b('home','Ohne neue Einschätzung zurück')+b('rate','Einschätzung speichern',true))+'</div>'
   }

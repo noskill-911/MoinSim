@@ -2,7 +2,7 @@
 begin;
 do $test$
 declare key1 text:=encode(extensions.gen_random_bytes(32),'hex'); inv text; ctx jsonb; f jsonb; c jsonb;
- base jsonb; p jsonb; v jsonb; token jsonb; tm bigint; sig text; actor text; t int; check_count int:=0; d jsonb; view_no jsonb; result jsonb; expected jsonb; m uuid; op text;
+ base jsonb; p jsonb; v jsonb; token jsonb; tm bigint; sig text; actor text; t int; check_count int:=0; d jsonb; view_no jsonb; result jsonb; expected jsonb; m uuid; op text; i integer;
 begin
  insert into moinsim_b3.courses(owner_id,label,scope,opens,enroll_until,seats)
  values((select id from auth.users limit 1),'B3 patient test','all',now()-interval '1 minute',now()+interval '10 minutes',1) returning invite into inv;
@@ -10,7 +10,7 @@ begin
  perform public.moinsim_b3('activate',ctx);
  select id into m from moinsim_b3.members where key_hash=sha256(convert_to(key1,'UTF8'));
  actor:='member/'||m::text;
- for i in 1..10 loop
+ for i in select no from moinsim_b3.cases where published and body->>'group'='th' order by no loop
   c:=public.moinsim_b3('case',ctx||jsonb_build_object('no',i,'staged',true));
   base:=ctx||jsonb_build_object('no',i,'rev',c->'rev');
   if jsonb_array_length(c->'captions')<>1 or c ?| array['patients','findings','story','title','targets','change'] then raise exception 'case disclosure %',i;end if;
@@ -36,7 +36,7 @@ begin
    perform public.moinsim_b3('explore',base||'{"rev":-1,"view":1}');
    raise exception 'outdated revision accepted';
   exception when raise_exception then if sqlerrm not like 'Die Lage wurde aktualisiert.%' then raise;end if;end;
-  for j in 0..jsonb_array_length(d->'patients')-1 loop
+  for j in 0..coalesce(jsonb_array_length(d->'patients'),0)-1 loop
    check_count:=check_count+1;
    p:=base||jsonb_build_object('idx',j);
    -- The same three actions must be possible for every role, independently of the answer key.
@@ -102,11 +102,13 @@ begin
   f:=public.moinsim_b3('finish',base);
   if i in (7,9,10) and f->'targets'->(case when i=10 then 3 else 1 end) is distinct from '"unaffected"'::jsonb then raise exception 'missing contact-only role %',i;end if;
   if i=7 and f->'targets'->>2 is distinct from 'affected' then raise exception 'SK B missing';end if;
-  if jsonb_array_length(f->'targets') is distinct from jsonb_array_length(d->'patients') then raise exception 'missing targets'; end if;
+  if jsonb_array_length(f->'targets') is distinct from coalesce(jsonb_array_length(d->'patients'),0) then raise exception 'missing targets'; end if;
  end loop;
- if check_count<>23 then raise exception 'Persons %',check_count;end if;
- if public.moinsim_b3('case',ctx||'{"no":20}') ? 'patients' then raise exception 'tactic';end if;
+ if check_count<>(select coalesce(sum(jsonb_array_length(body->'patients')),0) from moinsim_b3.cases where published and body->>'group'='th') then raise exception 'Persons %',check_count;end if;
+ for i in select no from moinsim_b3.cases where published and body->>'group'='tactic' loop
+   if public.moinsim_b3('case',ctx||jsonb_build_object('no',i)) ? 'patients' then raise exception 'tactic %',i;end if;
+ end loop;
  if has_table_privilege('anon','moinsim_b3.clock_key','SELECT') or has_function_privilege('authenticated','moinsim_b3.person_frame(moinsim_b3.cases,text,jsonb)','EXECUTE') then raise exception 'privilege';end if;
 end $test$;
-select count(*) tested_cases, sum(jsonb_array_length(body->'patients')) people from moinsim_b3.cases where no between 1 and 10;
+select count(*) tested_cases, sum(jsonb_array_length(body->'patients')) people from moinsim_b3.cases where published and body->>'group'='th';
 rollback;

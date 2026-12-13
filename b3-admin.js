@@ -4,7 +4,7 @@ window.mountB3 = function(call){
  const $=id=>document.getElementById(id),panel=$('b3admin'),view=$('b3view'),message=$('b3notice');
  const scopes={all:'Gesamter Bestand',th:'Führungsvorgang',tactic:'Taktische Ausrichtung'};
  const levels=['Lernziel','Einspielzeitpunkt','Kriterium 1','Kriterium 2','Kriterium 3','Vertretbare Alternative','Kritischer Prüfpunkt','Reflexionsfrage'];
- let data,busy=false,tab='library',draft,active,dirty=false,session=0,searchTerm='';
+ let data,busy=false,tab='library',draft,active,dirty=false,session=0,searchTerm='',versionFilter='all';
  const top=()=>{if(!panel.hidden)window.scrollTo(0,0)};
  const beforeLeave=ev=>{ev.preventDefault();ev.returnValue=''};
  function edited(value){
@@ -33,7 +33,7 @@ window.mountB3 = function(call){
   data=next;tab=where;nav();
   if(tab==='library')return library();
   if(tab==='files')return files();
-  page('<div class="line">'+b('create','Lehrgang anlegen',true)+b('courses','Aktualisieren')+'</div><p>Jeder Lehrgang greift auf den aktuellen Bestand zu. Drei Kalendermonate je Zugang ab Aktivierung. Alle Zeitangaben gelten für Hamburg.</p>'+
+  page('<div class="line">'+b('create','Lehrgang anlegen',true)+b('courses','Aktualisieren')+'</div><p>Neue Durchläufe verwenden die aktuelle Freigabe. Begonnene Durchläufe behalten ihren Stand. Drei Kalendermonate je Zugang ab Aktivierung. Alle Zeitangaben gelten für Hamburg.</p>'+
    (data.courses.length?data.courses.map(c=>{
     const now=Date.now(),state=!c.enabled?'Deaktiviert':now<Date.parse(c.opens)?'Geplant':c.stops&&now>=Date.parse(c.stops)?'Beendet':now>=Date.parse(c.enroll_until)?'Anmeldung beendet':'Freigeschaltet';
     return '<article class="tile"><span class="tag">'+state+' · '+e(scopes[c.scope])+'</span><h3>'+e(c.label)+'</h3><div>'+c.used+' / '+c.seats+' Plätze belegt</div><p>Anmeldung vom '+date(c.opens)+' bis '+date(c.enroll_until)+' Uhr'+(c.stops?'<br>Lehrgangsende am '+date(c.stops)+' Uhr':'')+'</p><div class="line">'+b('qr:'+c.id,'Lehrgangs-QR',true)+b('edit:'+c.id,'Bearbeiten')+b('members:'+c.id,'Zugänge')+b('switch:'+c.id,c.enabled?'Deaktivieren':'Aktivieren')+'</div></article>'
@@ -66,29 +66,46 @@ window.mountB3 = function(call){
   const code=window.qrcode(0,'M');code.addData(u.href);code.make();
   $('courseQR').innerHTML=code.createSvgTag({cellSize:8,margin:32,scalable:true});
  }
+ const stage=d=>d.review?'Zur Prüfung':'In Bearbeitung';
+ const status=(text,kind='')=>'<span class="bvBadge '+kind+'">'+e(text)+'</span>';
+ const released=x=>status((x.published?'Online':'Archiviert')+' · V'+x.rev,x.published?'bvLive':'');
+ const draftStatus=d=>status(stage(d)+' · V'+d.rev,d.review?'bvReview':'bvDraft');
+ const previewLink=(no,isDraft=false,label='Vorschau')=>'<a class="action" href="b3.html#vorschau='+no+(isDraft?'&amp;draft=1':'')+'" target="_blank" rel="noopener" aria-label="'+e(label)+' für Lage '+num(no)+' in neuem Tab">'+e(label)+' ↗</a>';
+ const editLabel=x=>x.draft?(x.draft.review?'Prüfen und bearbeiten':'Entwurf bearbeiten'):x.published?'Neue Fassung':'Bearbeiten';
+ const versionArgs=x=>({no:x.no,rev:x.live_rev??x.rev,token:x.draft?.token??null});
+ function caseCard(x){
+  const current=x.rev>0,d=data.editor&&x.draft;
+  const tags=[x.published?'online':current?'archived':'',d?(d.review?'review':'draft'):''].filter(Boolean).join(' ');
+  const info=['Lage '+num(x.no),x.title,scopes[x.group],d?.title,scopes[d?.group]].join(' ');
+  return '<article class="tile msCase" data-search="'+e(info)+'" data-versions="'+tags+'">'+
+   '<div class="bvBadges"><span class="tag">LAGE '+num(x.no)+'</span>'+(current?released(x):'')+'</div><h4>'+e(x.title)+'</h4>'+
+   (d?'<div class="bvSub">'+draftStatus(d)+(d.title!==x.title?'<small>'+e(d.title)+'</small>':'')+'</div>':'')+
+   '<div class="line">'+previewLink(x.no,!current,!current?'Entwurf':d?'Vorschau V'+x.rev:'Vorschau')+b('card:'+x.no,'Ausbilderkarte')+'</div>'+
+   (data.editor?'<details><summary>Verwalten</summary><div class="line">'+b('editor:'+x.no,editLabel(x),true)+b('versions:'+x.no,'Versionen')+
+    (d&&current?previewLink(x.no,true,'Entwurf'):'')+'</div></details>':'')+'</article>'
+ }
  function library(){
-  const filter=searchTerm;
-  const card=d=>'<article class="tile msCase" data-search="'+e('lage '+num(d.no)+' '+d.title+' '+scopes[d.group])+'"><div class="tag">LAGE '+num(d.no)+' · '+(d.published?'FREIGEGEBEN':'INTERN')+'</div><h4>'+e(d.title)+'</h4>'+
-   '<div class="line"><a class="action" href="b3.html#vorschau='+d.no+'" target="_blank" rel="noopener" aria-label="Vorschau Lage '+num(d.no)+' in neuem Tab">Vorschau ↗</a>'+b('card:'+d.no,'Ausbilderkarte')+'</div>'+
-   (data.editor?'<details><summary>Verwalten · V'+d.rev+'</summary><small>'+date(d.modified)+'</small><div class="line">'+b('editor:'+d.no,'Bearbeiten')+b('publish:'+d.no,d.published?'Ausblenden':'Freigeben')+'</div></details>':'')+'</article>';
   const group=k=>{
    const list=data.cases.filter(c=>c.group===k);
-   return list.length?'<section class="msGroup"><h3>'+scopes[k]+' <small>('+list.length+')</small></h3><div class="grid msCases">'+list.map(card).join('')+'</div></section>':''
+   return list.length?'<section class="msGroup"><h3>'+scopes[k]+' <small>('+list.length+')</small></h3><div class="grid msCases">'+list.map(caseCard).join('')+'</div></section>':''
   };
+  const filter=data.editor?'<select id="bvFilter" aria-label="Lagen nach Status filtern">'+
+    Object.entries({all:'Alle Stände',online:'Online',draft:'In Bearbeitung',review:'Zur Prüfung',archived:'Archiviert'}).map(([v,label])=>'<option value="'+v+'" '+(v===versionFilter?'selected':'')+'>'+label+'</option>').join('')+'</select>':'';
   page('<p>Die Vorschau öffnet die Lage im neuen Tab und belegt keinen Teilnehmerplatz.</p>'+
-    '<div class="line msSearch"><input type="search" aria-label="Lagen nach Nummer, Titel oder Bereich filtern" id="b3search" placeholder="Nummer oder Titel der Lage" value="'+e(filter)+'">'+(data.editor?b('new','Neue Lage',true):'')+b('library','Aktualisieren')+'</div>'+
-    '<p class="hint" id="b3empty" role="status" hidden>Keine passende Lage. Ändere oder lösche den Suchbegriff.</p>'+
+    '<div class="line msSearch"><input type="search" aria-label="Lagen nach Nummer, Titel oder Bereich filtern" id="b3search" placeholder="Nummer oder Titel der Lage" value="'+e(searchTerm)+'">'+filter+(data.editor?b('new','Neue Lage',true):'')+b('library','Aktualisieren')+'</div>'+
+    '<p class="hint" id="b3empty" role="status" hidden>Keine passende Lage. Prüfe Suchbegriff und Filter.</p>'+
     (data.cases.length?group('th')+group('tactic'):'<p class="hint">Noch keine Lagen vorhanden.</p>'))
   const search=$('b3search');
   search.oninput=()=>{
     searchTerm=search.value;
+    versionFilter=$('bvFilter')?.value||'all';
     const terms=search.value.toLowerCase().trim().split(/\s+/);
     let count=0;
     for(const group of view.querySelectorAll('.msGroup')){
       const cards=group.querySelectorAll('.msCase');
       let shown=0;
       for(const row of cards){
-        row.hidden=!terms.every(word=>row.dataset.search.toLowerCase().includes(word));
+        row.hidden=!(versionFilter==='all'||row.dataset.versions.split(' ').includes(versionFilter))||!terms.every(word=>row.dataset.search.toLowerCase().includes(word));
         if(!row.hidden)shown++
       }
       group.hidden=!shown;count+=shown;
@@ -96,7 +113,43 @@ window.mountB3 = function(call){
     }
     $('b3empty').hidden=count>0||!data.cases.length
   };
+  if($('bvFilter'))$('bvFilter').onchange=search.oninput;
   search.oninput()
+ }
+ const danger=(cmd,label)=>'<button type="button" class="action-danger" data-b3="'+e(cmd)+'">'+e(label)+'</button>';
+ async function versions(x){
+  const d=x.draft,history=x.rev?await call('history',{no:x.no}):[];
+  page('<div class="bvHeading"><h3>Lage '+num(x.no)+' · Versionen</h3>'+b('library','Zur Lagenübersicht')+'</div>'+
+    '<div class="grid">'+
+    (x.rev?'<article class="tile">'+released(x)+'<h4>'+e(x.title)+'</h4><small>'+date(x.modified)+' Uhr</small>'+
+      '<p>'+(x.published?'Neue Durchläufe starten mit dieser Fassung.':'Für Lehrgänge gesperrt. Du kannst die Lage im Editor erneut prüfen und freigeben.')+'</p>'+
+      '<div class="line">'+previewLink(x.no)+(!d?b('editor:'+x.no,editLabel(x),true):'')+'</div></article>':'')+
+    (d?'<article class="tile">'+draftStatus(d)+'<h4>'+e(d.title)+'</h4><small>'+date(d.modified)+' Uhr</small>'+
+      '<p>Nur für die Redaktion. '+(d.review?'Die fachliche Prüfung steht aus.':'Du kannst weiterarbeiten oder die Fassung zur Prüfung vormerken.')+'</p>'+
+      '<div class="line">'+previewLink(x.no,true,'Entwurf')+b('editor:'+x.no,editLabel(x),true)+'</div></article>':'')+'</div>'+
+    '<h3>Frühere Versionen</h3>'+(history.length?'<p>Eine frühere Version lässt sich als Entwurf wiederherstellen. Die Freigabe erfolgt anschließend im Editor.</p>'+
+      '<ul class="bvHistory">'+history.map(v=>'<li><div><strong>V'+v.rev+' · '+e(v.title)+'</strong><small>'+date(v.modified)+' Uhr</small></div>'+b('restore:'+x.no+':'+v.rev,'V'+v.rev+' als Entwurf übernehmen')+'</li>').join('')+'</ul>':'<p>Es gibt noch keine früheren Versionen.</p>')+
+    (d||x.published?'<details><summary>Weitere Aktionen</summary>'+
+      (d?'<p>Beim Verwerfen geht der gespeicherte Entwurf verloren.</p>'+danger('discard:'+x.no,'Entwurf verwerfen'):'')+
+      (x.published?'<p>Archivieren sperrt die Lage für alle Lehrgänge, auch für laufende Durchläufe.</p>'+danger('archive:'+x.no,'Lage archivieren'):'')+'</details>':''))
+ }
+ async function mutateVersion(action,x,source){
+  const args=versionArgs(x),title='Lage '+num(x.no);
+  let result;
+  if(action==='restore'){
+    if(!confirm(title+' · V'+source+' als Entwurf übernehmen?'+(x.draft?' Der bisherige Entwurf wird ersetzt.':'')+(x.published?' V'+x.rev+' bleibt online.':'')))return;
+    await call('restore',{...args,source});
+    result='V'+source+' ist als Entwurf gespeichert. Bitte vor der Freigabe die Erkundung je Bild und die Personen prüfen.'
+  }else if(action==='archive'){
+    if(!confirm(title+' für alle Lehrgänge archivieren? Auch laufende Durchläufe werden gesperrt.'))return;
+    await call('publish',{...args,published:false});
+    result=title+' ist archiviert.'
+  }else{
+    if(!confirm(title+' · Entwurf V'+x.draft.rev+' endgültig verwerfen?'+(x.published?' V'+x.rev+' bleibt online.':'')))return;
+    await call('discard',args);
+    result='Entwurf verworfen.'
+  }
+  await load('library');notices(result)
  }
  const checklist=['Personen, Rollen und Sitzpositionen stimmen. Keine zusätzlichen Beteiligten.','Fahrzeuge, Körperhaltung, Anstoß, Spuren und Schäden passen in allen Ansichten zusammen.','Nur vorgegebene Gefahren und Befunde. Die Depesche verrät keine Personenschäden.','Erkennbarkeit auf Smartphone, Beamer und im Druck sowie Nutzungsrechte geprüft.'];
  function checks(){return '<h3>Freigabeprüfung</h3><p>Bei Verkehrsunfällen gilt der <a target="_blank" rel="noopener noreferrer" href="'+e(data.standard)+'">Bildstandard F0524 in Notion</a>.</p>'+checklist.map(t=>'<label><input type="checkbox" class="quality"> '+e(t)+'</label>').join('')}
@@ -139,8 +192,11 @@ window.mountB3 = function(call){
   draft=x;
   const d=x?.body||{group:'th',media:[],nums:[],captions:[],findings:[]},f=x?.feedback||{guide:[],points:[]};
   const text=(k,l,required=false,type='text')=>field(k,l,d[k],type,required?'required':'');
-  page('<form id="b3editor"><h3>'+(x?'Lage '+num(x.no)+' · Stand '+x.rev:'Neue Lage')+'</h3>'+
-   '<p class="hint">Änderungen werden zentral gespeichert. Eine interne Lage ist für alle Teilnehmenden ausgeblendet. „Online freigeben“ ersetzt nach der Prüfung die aktuelle Fassung.</p>'+
+  const liveRev=x?.live_rev??x?.rev??0;
+  page('<form id="b3editor"><div class="bvHeading"><h3>'+(x?'Lage '+num(x.no)+' · Entwurf V'+(liveRev+1):'Neue Lage · Entwurf V1')+'</h3>'+
+   (x?.draft?draftStatus(x.draft):'')+'</div>'+
+   '<p class="hint">'+(x?.published?'V'+liveRev+' bleibt online, während du am Entwurf arbeitest. ':'Erst nach der Freigabe ist die Lage für Lehrgänge verfügbar. ')+
+   '„Zur Prüfung“ markiert den Entwurf für die Redaktion. „Online freigeben“ gilt für neue Durchläufe.</p>'+
    '<div class="grid">'+field('n','Nummer',x?.no??'','number','required min="1" max="999" '+(x?'readonly':''))+options('group','Bereich',{th:scopes.th,tactic:scopes.tactic},d.group)+'</div>'+text('title','Titel für Ausbilder',true)+
    '<h3>Depesche · 05-HLF-1</h3><div class="grid">'+options('keyword','Einsatzstichwort',{THK:'THK',THY:'THY'},d.keyword||'THK')+text('units','Mitalarmierte Kräfte')+[['id','Einsatznummer'],['start','Einsatzbeginn'],['alarm','Alarmzeit'],['obj','Adressobjekt'],['street','Straße'],['city','PLZ und Ort'],['area','Stadtteil'],['route','Anfahrt'],['building','Gebäude'],['floor','Etage']].map(([k,l],i)=>text(k,l,i<6)).join('')+'</div>'+
    text('info','Zusatzinformationen ohne Personenschäden',true,'area')+text('approach','Leitfrage auf der Anfahrt')+
@@ -159,14 +215,27 @@ window.mountB3 = function(call){
    text('facts','Zusatzbefund der Taktiklage',false,'area')+text('task','Aufgabe der Taktiklage',false,'area')+
    personSection(d)+'<h3>Selbstkontrolle und Ausbilderkarte</h3>'+field('points','Befunde und Lösung · ein Punkt je Zeile',f.points.join('\n'),'area','required')+
    levels.map((l,i)=>field('g'+i,l,f.guide[i],'area','required')).join('')+checks()+
-   '<div class="nav">'+b('library','Abbrechen')+'<button type="submit" class="action-secondary" value="draft">Intern speichern</button><button type="submit" value="publish">Online freigeben</button></div></form>');
+   '<div class="nav bvSave">'+b('library','Abbrechen')+
+    '<button type="submit" class="action-secondary" value="draft">Entwurf speichern</button>'+
+    '<button type="submit" class="action-secondary" value="review">Zur Prüfung</button>'+
+    '<button type="submit" value="publish">Online freigeben</button></div></form>');
   wirePeople(d);
-  $('b3editor').onsubmit=ev=>{ev.preventDefault();const form=ev.target,live=ev.submitter?.value==='publish';
-   if(live&&![...form.querySelectorAll('.quality')].every(c=>c.checked)){notices('Bitte die Freigabeprüfung abschließen.');top();return}
-   if(!live&&x?.published&&!confirm('Mit internem Speichern wird die Lage für alle Lehrgänge ausgeblendet. Fortfahren?'))return;
-   run(()=>saveCase(new FormData(form),live))}
+  $('b3editor').onsubmit=ev=>{
+   ev.preventDefault();
+   const form=ev.target,mode=ev.submitter?.value||'draft';
+   if(mode==='publish'){
+    const missing=form.querySelector('.quality:not(:checked)');
+    if(missing){notices('Bitte die Freigabeprüfung abschließen.');missing.focus();return}
+    if(!confirm('Lage '+num(form.elements.n.value)+' · V'+(liveRev+1)+' jetzt für neue Durchläufe freigeben?'+(x?.published?' Begonnene Durchläufe behalten ihre bisherige Version.':'')))return
+   }
+   run(async()=>{
+    form.inert=true;
+    try{await saveCase(new FormData(form),mode)}
+    finally{form.inert=false}
+   })
+  }
  }
- async function saveCase(form,live){
+ async function saveCase(form,mode){
   const get=k=>String(form.get(k)||'').trim();
   const lines=k=>get(k).split('\n').map(l=>l.trim()).filter(Boolean);
   const old=draft?.body,d={media:[],nums:[],zoom:[],captions:[],findings:[],event:!!form.get('event')};
@@ -202,14 +271,20 @@ window.mountB3 = function(call){
      d.findings.push([row.slice(0,j).trim(),row.slice(j+1).trim(),n])
    }
    const ref=f?.size?await upload(f):i>0&&oldID===old.media[0]?d.media[0]:oldID;
-   d.media.push(ref);d.nums.push(n);d.zoom.push(f?.size?0:old?.zoom[i]||0);d.captions.push(get('cap'+i))
+   d.media.push(ref);d.nums.push(n);d.zoom.push(f?.size?0:old?.zoom?.[i]||0);d.captions.push(get('cap'+i))
   }
   if(d.media.length<2)throw new Error('Mindestens zwei Ansichten ergänzen.');
   if(d.patients?.some(p=>!d.nums.includes(p.view)))throw new Error('Jede Person braucht eine vorhandene Bildnummer.');
   const clip=form.get('video');
   if(clip?.size)d.video=await upload(clip);else if(!form.has('removevideo')&&old?.video)d.video=old.video;
-  await call('save',{no:Number(get('n')),rev:draft?.rev||0,body:d,published:live,feedback:{points:lines('points'),guide:levels.map((_,i)=>get('g'+i))}});
-  await load('library');notices(live?'Die neue Fassung ist online.':'Die Lage ist intern gespeichert.')
+  const no=Number(get('n')),live=mode==='publish',review=mode==='review';
+  const base=draft?versionArgs(draft):{no,rev:0,token:null};
+  await call('save',{...base,body:d,published:live,review,feedback:{points:lines('points'),guide:levels.map((_,i)=>get('g'+i))}});
+  const title='Lage '+num(no)+' · V'+(base.rev+1);
+  const result=title+(live?' ist online.':review?' steht zur Prüfung bereit.':' ist als Entwurf gespeichert.')+
+    (!live&&draft?.published?' V'+base.rev+' bleibt online.':'');
+  page('<p class="hint">'+e(result)+'</p>'+b('library','Zur Lagenübersicht'));
+  await load('library');notices(result)
  }
  function files(){
   page('<h3>Downloadarchiv · F0524 · V10</h3><p>Offline-Stand vom 13.12.2026. Spätere Änderungen stehen im Online-Training bereit. Heruntergeladene Kopien bleiben auch nach Kursende verwendbar.</p><p class="hint">Für befristetes Training nur den Lehrgangs-QR verteilen. Ausbilderkarten, Übungsleitung und Quellen bleiben intern.</p>'+
@@ -254,15 +329,17 @@ window.mountB3 = function(call){
     if(action==='rotate')qr(data.courses.find(x=>x.id===v));return
   }
   if(action==='new')return formCase(null);
+  const item=data.cases.find(x=>x.no===Number(v));
+  if(action==='versions'&&data.editor)return versions(item);
+  if(['archive','restore','discard'].includes(action)&&data.editor)return mutateVersion(action,item,Number(id));
   if(action==='editor'||action==='card'){
-   const x=await call('read',{no:Number(v)});
-   if(action==='editor')return formCase(x);
-   page('<h3>'+e(x.body.title)+'</h3><p>'+e(x.body.story)+'</p>'+(x.body.patients?.length?'<h3>Übungspersonen</h3>'+x.body.patients.map(p=>'<p><b>'+e(p.role)+'</b> · '+e(p.name)+' ('+e(p.age)+') · '+e(profiles[p.profile])+' · bei Bild '+x.no+'.'+e(p.view)+'<br>„'+e(p.story)+'“<br>'+e([p.bleeding,p.injury].filter(Boolean).join(' '))+'</p>').join('')+'<h3>Beobachtungen</h3>':'')+x.feedback.points.map(s=>'<p>'+e(s)+'</p>').join('')+levels.map((l,i)=>'<p><b>'+l+'</b><br>'+e(x.feedback.guide[i])+'</p>').join('')+b('library','Zurück'));return
-  }
-  if(action==='publish'){
-   const x=data.cases.find(x=>x.no===Number(v));
-   if(!x.published)return formCase(await call('read',{no:x.no}));
-   if(confirm('Lage für alle Lehrgänge ausblenden?')){await call('publish',{no:x.no,rev:x.rev,published:false});await load('library')}
+   const useDraft=Boolean(item.draft&&(action==='editor'||!item.rev));
+   const x=await call('read',{no:item.no,...(useDraft?{draft:true}:{})});
+   if(action==='editor'){
+    if((x.draft?.token??null)!==(item.draft?.token??null))throw new Error('Der Entwurf wurde inzwischen geändert. Bitte die Lagenübersicht aktualisieren.');
+    return formCase(x)
+   }
+   page('<div class="bvBadges">'+(useDraft?draftStatus(x.draft):released(x))+'</div><h3>'+e(x.body.title)+'</h3><p>'+e(x.body.story)+'</p>'+(x.body.patients?.length?'<h3>Übungspersonen</h3>'+x.body.patients.map(p=>'<p><b>'+e(p.role)+'</b> · '+e(p.name)+' ('+e(p.age)+') · '+e(profiles[p.profile])+' · bei Bild '+x.no+'.'+e(p.view)+'<br>„'+e(p.story)+'“<br>'+e([p.bleeding,p.injury].filter(Boolean).join(' '))+'</p>').join('')+'<h3>Beobachtungen</h3>':'')+x.feedback.points.map(s=>'<p>'+e(s)+'</p>').join('')+levels.map((l,i)=>'<p><b>'+l+'</b><br>'+e(x.feedback.guide[i])+'</p>').join('')+b('library','Zurück'));return
   }
  }
  panel.onclick=ev=>{
@@ -276,7 +353,7 @@ window.mountB3 = function(call){
   open(){if(!data){nav();run(()=>load())}},
   canLeave(){return !dirty||confirm('Abmelden und ungespeicherte Eingaben im Selbsttraining verwerfen?')},
   clear(){
-   session++;searchTerm='';busy=false;edited(false);panel.removeAttribute('aria-busy');
+   session++;searchTerm='';versionFilter='all';busy=false;edited(false);panel.removeAttribute('aria-busy');
    view.replaceChildren();active=data=draft=null;tab='library';notices();document.body.classList.remove('b3print')
   }
  }

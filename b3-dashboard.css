@@ -1,0 +1,67 @@
+.b3 .bd {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  hyphens: auto;
+}
+.bd-summary, .bd-case {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+}
+.bd-summary > div {
+  display: flex;
+  flex-direction: column;
+  background: var(--active-surface);
+  border: 1px solid var(--active-line);
+  border-radius: var(--radius);
+  padding: .8rem 1rem;
+}
+.bd-summary strong, .bd-case h4 {
+  color: var(--navy);
+  font-size: 1.1rem;
+}
+.bd-summary b { margin-top: .75rem; }
+.bd-summary span, .bd-mode, .bd-legacy {
+  color: var(--muted);
+  font-size: .88rem;
+}
+.bd-summary progress { height: .8rem; margin: .15rem 0; }
+.bd-repeat > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: .5rem;
+  margin-top: .7rem;
+}
+.bd-repeat button { font-size: .9rem; }
+.bd-group { display: grid; gap: .6rem; margin-top: 1.5rem; }
+.b3 .bd-group h3 { margin: 0; }
+.bd-case { grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr)); }
+.bd-case h4 { margin: .25rem 0 0; }
+.bd-case .tag { text-transform: uppercase; }
+.bd-mode {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .15rem;
+  text-align: center;
+}
+.b3 .bd-mode button { width: 100%; padding-inline: .35rem; margin-bottom: .3rem; }
+.bd-mode strong { color: var(--blue); }
+.b3 .bd-mode span { padding: .08rem .2rem; border-radius: .2rem; }
+.bd-legacy {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  padding-top: .6rem;
+}
+.bd-legacy time { display: inline-block; }
+@media (max-width: 42rem) {
+  .bd-case { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bd-case > div:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 30rem) {
+  .bd-summary, .bd-case { gap: .55rem; }
+  .bd-summary > div, .b3 .bd-case { padding: .6rem .45rem; }
+  .bd-summary strong, .bd-case h4 { font-size: 1rem; }
+  .bd-summary span, .bd-mode, .bd-legacy { font-size: .82rem; }
+  .bd .line button { flex: 1 1 auto; }
+}

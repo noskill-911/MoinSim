@@ -14,15 +14,16 @@
  function write(k,v){try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k)}catch{}}
  let key=params.get('zugang')||read(storage),home,course,mode='guide',item,step=0,steps=[],busy=false,review,epoch=0;
  const urls=[];
- const labels={done:'Bearbeitet',safe:'Sicher beherrscht',again:'Noch unsicher',practice:'Trainingsbedarf'};
+ const draftView=!!preview&&params.get('draft')==='1';
+ function activeCase(){return {no:item.n,rev:item.rev,attempt:item.attempt}}
  const call=(action,args={})=>rpc(action,{...args,key});
  let attempt;
  const people=B3People($('bpDialog'),payload=>sessionCall('person',{...payload,no:item.n,rev:item.rev}),(id,label)=>attempt?.mark(id,label));
  function sessionCall(action,p){
-   if(!preview)return call(action,p);
+   if(!preview)return call(action,{...activeCase(),...p});
    const token=JSON.parse(read('traumasim:trainer-session')||'null')?.access_token;
    if(!token)throw new Error('Bitte erneut als Ausbilder anmelden.');
-   return rpc(action,p,token)
+   return rpc(action,draftView?{...p,draft:true,token:item.draftToken}:p,token)
  }
  function url(){return location.origin+location.pathname+'#zugang='+key}
  function reset(){
@@ -41,7 +42,9 @@
  async function run(fn){
    if(busy)return;busy=true;root.setAttribute('aria-busy','true');msg.hidden=true;
    try{await fn()}catch(err){
-     if(/gesperrt|abgelaufen|unbekannt|freigeschaltet|ungültig|Freischaltung am|Zugang fehlt/i.test(err.message))cleanup(err.message);
+     if(!preview&&home&&/nicht mehr freigegeben|Fassung wurde zurückgezogen/i.test(err.message)){
+       item=attempt=null;show('<h2>Lage zurückgezogen</h2><p>'+e(err.message)+'</p>'+b('home','Zur Lagenauswahl',true))
+     }else if(/gesperrt|abgelaufen|unbekannt|freigeschaltet|ungültig|Freischaltung am|Zugang fehlt/i.test(err.message))cleanup(err.message);
      else{if(!root.querySelector('button'))cleanup('Das Training konnte nicht geladen werden.');notice(err.message)}
    }finally{busy=false;root.removeAttribute('aria-busy')}
  }
@@ -49,8 +52,9 @@
    if(preview){
      const t=JSON.parse(read('traumasim:trainer-session')||'null');
      if(!t?.access_token||Date.now()>=t.until)return cleanup('Bitte zuerst die Ausbilderansicht öffnen.');
-     const data=await rpc('read',{no:Number(preview)},t.access_token);
-     item={...data.body,rev:data.rev};review={...data.feedback,targets:data.targets};state.textContent='Selbsttraining · kein Teilnehmerplatz belegt';
+     const data=await rpc('read',{no:Number(preview),draft:draftView},t.access_token);
+     item={...data.body,rev:data.rev,draftToken:data.draft?.token};review={...data.feedback,targets:data.targets};
+     state.textContent=(draftView?'Entwurf':'Vorschau')+' · V'+data.rev+' · kein Teilnehmerplatz belegt';
      start();return;
    }
    if(invite&&!params.has('zugang')){
@@ -60,7 +64,7 @@
      }
      const saved=read(storage+':'+course.id);
      if(saved){key=saved;return dashboard()}
-     show('<div class="tag">PERSÖNLICHER ZUGANG</div><h2>'+e(course.label)+'</h2><p>Trainiert die Führung bei der technischen Hilfeleistung in eurem eigenen Tempo. Die Aufgaben löst ihr mündlich. Am Ende könnt ihr euch Notizen machen.</p><p class="hint">Bei Aktivierung jetzt gültig bis '+date(course.until)+' Uhr. Die Frist beginnt mit der Aktivierung.</p><p>Es werden ein zufälliger Zugangsschlüssel und euer Lernstand verwendet. Speichert den persönlichen Link nach dem Start. Wer ihn besitzt, kann euren Zugang nutzen.</p>'+b('activate','Persönlichen Zugang aktivieren',true));return
+     show('<div class="tag">PERSÖNLICHER ZUGANG</div><h2>'+e(course.label)+'</h2><p>Trainiert die Führung bei der technischen Hilfeleistung in eurem eigenen Tempo. Die Aufgaben löst ihr mündlich. Am Ende könnt ihr euch Notizen machen.</p><p class="hint">Bei Aktivierung jetzt gültig bis '+date(course.until)+' Uhr. Die Frist beginnt mit der Aktivierung.</p><p>Pro Abschluss werden Lage, Fassung, Trainingsmodus, Abschlusszeit und die freiwillige Selbsteinschätzung gespeichert. Notizen bleiben auf dem Gerät. Speichert den persönlichen Link nach dem Start. Wer ihn besitzt, kann euren Zugang nutzen.</p>'+b('activate','Persönlichen Zugang aktivieren',true));return
    }
    if(key)return dashboard();
    cleanup('Auf diesem Gerät ist noch kein Zugang gespeichert.');
@@ -71,23 +75,10 @@
  }
  function status(d){state.textContent=d.label+' · Zugang '+d.member+' · gültig bis '+date(d.until)+' Uhr'}
  const linkBox=()=>'<details><summary>Persönlichen Link speichern</summary><p>Als Lesezeichen speichern oder für das eigene Zweitgerät kopieren. Bitte nicht weitergeben.</p><input aria-label="Persönlicher Link" id="personal" readonly value="'+e(url())+'">'+b('copy','Link kopieren')+'</details>';
- const progress=c=>home.progress[c.no]?.rev===c.rev?home.progress[c.no].rating:null;
  async function dashboard(data){
    home=data||await call('home');overview=null;attempt=null;item=null;review=null;saveLink();status(home);
-   const done=home.cases.filter(progress).length;
-   const picks=home.cases.filter(c=>['again','practice'].includes(progress(c))||(!progress(c)&&home.progress[c.no]));
-   const tile=c=>{
-     const rating=progress(c),updated=!rating&&home.progress[c.no];
-     return '<section class="tile"><span class="tag">LAGE '+num(c.no)+' · STAND '+c.rev+'</span><h3>'+e(c.label)+'</h3><p><span class="'+({safe:'good',again:'caution',practice:'bad'}[rating]||'sub')+'">'+(updated?'Aktualisiert':labels[rating]||'Noch offen')+'</span></p><div class="line">'+b('guide:'+c.no,'Geführt',true)+b('exam:'+c.no,'Prüfung')+'</div></section>'
-   };
-   const group=(title,list)=>list.length?'<h3>'+title+'</h3><div class="grid">'+list.map(tile).join('')+'</div>':'';
-   show('<h2>Meine Selbsttrainingslagen</h2><p>'+done+' von '+home.cases.length+' Lagen im aktuellen Stand bearbeitet</p><progress value="'+done+'" max="'+Math.max(home.cases.length,1)+'"></progress>'+linkBox()+
-    '<p>Geführt übt ihr mit Leitfragen. In der Prüfungssimulation bearbeitet ihr dieselbe Lage selbstständig. Die Selbstkontrolle folgt jeweils am Ende.</p><div class="line">'+(home.cases.length?b('random','Zufällige Prüfung',true):'')+b('home','Aktualisieren')+'</div>'+
-    (picks.length?'<details><summary>Zum Wiederholen · '+picks.length+'</summary><div class="grid">'+picks.map(tile).join('')+'</div></details>':'')+
-    group('Führungsvorgang',home.cases.filter(c=>c.group==='th'))+group('Taktische Ausrichtung',home.cases.filter(c=>c.group==='tactic'))+
-    (home.cases.length?'':'<p>Für diesen Lehrgang sind noch keine Lagen freigegeben.</p>')+
-    '<div class="nav"><a href="./">MoinSim</a>'+b('forget','Zugang auf diesem Gerät entfernen')+'</div>');
-   if(data||read(storage)!==key)root.querySelector('details').open=true
+   show(window.MoinDashboard(home,linkBox()));
+   if(data||read(storage)!==key)root.querySelector('#personal').closest('details').open=true
  }
  let overview;
  function start(){
@@ -148,16 +139,16 @@
    else if(typeof s!=='number')body+=people.links(s);
    const next=steps[step+1],gate=next===1&&d.event;
    const label=gate?'Entschluss steht':({trip:'Anfahrtsphase',explore:'Erkundung',work:'Erste Arbeitsphase',medic:'Rettungsdienst',handover:'Übergabe',end:'Einsatzende',discussion:'Nachbesprechung'}[next]||(next===undefined?'Abschließen & auswerten':next===0?'Eintreffen':'Weiter erkunden'));
-   show('<div class="tag">LAGE '+num(d.n)+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><h2>'+title+'</h2>'+body+'<div class="nav">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle',guide?'Zur Prüfungssimulation':'Zur geführten Ansicht')));
+   show('<div class="tag">LAGE '+num(d.n)+' · V'+d.rev+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><h2>'+title+'</h2>'+body+'<div class="nav">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle',guide?'Zur Prüfungssimulation':'Zur geführten Ansicht')));
    if(typeof view==='number')loadImage(view,exploring,guide,title);
    else if(s!=='discussion')attempt.mark('step:'+step,title)
  }
  function media(file){
-   return asset(sessionCall,file,{no:item.n,rev:item.rev})
+   return asset(sessionCall,file,activeCase())
  }
  function make(blob){const u=URL.createObjectURL(blob);urls.push(u);return u}
  function explore(view){
-   if(!preview)return call('explore',{no:item.n,rev:item.rev,view});
+   if(!preview)return call('explore',{...activeCase(),view});
    return {
      caption:item.captions[item.nums.indexOf(view)],change:view===item.nums[1]?item.change:null,
      findings:(item.findings||[]).filter(row=>(row[2]??item.nums.at(-1))===view),
@@ -204,7 +195,7 @@
  function self(f){
    const g=f.guide;
    attempt.remember(root);
-   show('<div class="tag">SELBSTKONTROLLE · LAGE '+num(item.n)+'</div><h2>'+e(item.title||'Auswertung')+'</h2>'+attempt.timeline()+hint(g[0])+people.review(f.targets)+'<h3>Entscheidende Beobachtungen</h3>'+list(f.points)+'<h3>Abgleich mit eurem Vorgehen</h3>'+list(g.slice(2,5))+'<p><b>Vertretbare Alternative</b><br>'+e(g[5])+'</p><p class="warn"><b>Kritischer Punkt</b><br>'+e(g[6])+'</p>'+hint(g[7])+attempt.rating(preview))
+   show('<div class="tag">SELBSTKONTROLLE · LAGE '+num(item.n)+' · V'+item.rev+' · '+(mode==='guide'?'GEFÜHRT':'PRÜFUNG')+'</div><h2>'+e(item.title||'Auswertung')+'</h2>'+attempt.timeline()+hint(g[0])+people.review(f.targets)+'<h3>Entscheidende Beobachtungen</h3>'+list(f.points)+'<h3>Abgleich mit eurem Vorgehen</h3>'+list(g.slice(2,5))+'<p><b>Vertretbare Alternative</b><br>'+e(g[5])+'</p><p class="warn"><b>Kritischer Punkt</b><br>'+e(g[6])+'</p>'+hint(g[7])+attempt.rating(preview))
  }
  async function act(cmd){
    const [action,v]=cmd.split(':');
@@ -222,7 +213,7 @@
    if(action==='copy')return notice(await copy($('personal')));
    if(['guide','exam','random'].includes(action)){
      const no=action==='random'?home.cases[Math.floor(Math.random()*home.cases.length)].no:Number(v);
-     mode=action==='guide'?'guide':'exam';item=await call('case',{no,staged:true});return start()
+     mode=action==='guide'?'guide':'exam';item=await call('case',{no,staged:true,mode});return start()
    }
    if(action==='person')return people.open(Number(v));
    if(action==='zoom'){zoom.lastElementChild.className=root.querySelector('.photo').className.replace('photo','');zoom.lastElementChild.replaceChildren(root.querySelector('.photo img').cloneNode());zoom.showModal();return}
@@ -240,14 +231,14 @@
        if(!confirm('Habt ihr euren ersten Entschluss formuliert und begründet?'))return;
        attempt.mark('decision','Erster Entschluss bestätigt')
      }
-     if(step===steps.length-1){const f=preview?review:await call('finish',{no:item.n,rev:item.rev});steps=[];return self(f)}
-     if(!preview)await call('status');step++;render()
+     if(step===steps.length-1){const f=preview?review:await call('finish',activeCase());steps=[];return self(f)}
+     if(!preview)await call('status',activeCase());step++;render()
    }
    if(action==='report')return attempt.report(root);
    if(action==='rate'&&!preview){
      const rating=root.querySelector('[name="brRating"]:checked')?.value;
      if(!rating){root.querySelector('[name="brRating"]').focus();return notice('Bitte wähle deine Einschätzung oder gehe ohne neue Einschätzung zurück.')}
-     await call('rate',{no:item.n,rev:item.rev,rating});await dashboard()
+     await call('rate',{...activeCase(),rating});await dashboard()
    }
  }
  root.onclick=ev=>{const btn=ev.target.closest('[data-b3]');if(btn)run(()=>act(btn.dataset.b3))};
@@ -264,7 +255,7 @@
    const cmd=dx<0?'next':'back';
    if(Math.abs(dx)>65&&Math.abs(dx)>2*Math.abs(dy)&&root.querySelector('[data-b3='+cmd+']')){if(ev.cancelable)ev.preventDefault();run(()=>act(cmd))}
  },{passive:false});
- const check=()=>{if(!document.hidden&&home&&!busy)run(async()=>{if(!item)return dashboard();status(await call('status'))})};
+ const check=()=>{if(!document.hidden&&home&&!busy)run(async()=>{if(!item)return dashboard();status(await call('status',activeCase()))})};
  document.addEventListener('visibilitychange',check);
  setInterval(()=>{if(item&&home)check()},60000);
  run(init)

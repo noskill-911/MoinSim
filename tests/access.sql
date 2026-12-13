@@ -4,21 +4,23 @@ declare cid uuid; iv text; k text:=encode(extensions.gen_random_bytes(32),'hex')
 begin
  insert into moinsim_b3.courses(label,owner_id,opens,enroll_until,seats,scope) select 'Transaktionstest B3',u.id,now()-interval '1 minute',now()+interval '1 hour',1,'all' from auth.users u join traumasim_private.trainers t on t.email=lower(u.email) limit 1 returning id,invite into cid,iv;
  if cid is null then raise exception 'Kein Testeigentümer';end if;
- p:=jsonb_build_object('invite',iv,'key',k,'no',1,'rev',1);
+ p:=jsonb_build_object('invite',iv,'key',k,'staged',true);
  perform public.moinsim_b3('preview',p);
  r:=public.moinsim_b3('activate',p);
- if jsonb_array_length(r->'cases')<>13 or (r->>'until')::timestamptz is distinct from ((now() at time zone 'Europe/Berlin') +interval '3 months') at time zone 'Europe/Berlin' then raise exception 'Laufzeit oder Bestand';end if;
+ if jsonb_array_length(r->'cases')<>(select count(*) from moinsim_b3.cases where published) or (r->>'until')::timestamptz is distinct from ((now() at time zone 'Europe/Berlin') +interval '3 months') at time zone 'Europe/Berlin' then raise exception 'Laufzeit oder Bestand';end if;
  perform public.moinsim_b3('activate',p);
  ok:=false;begin perform public.moinsim_b3('activate',p||jsonb_build_object('key',repeat('1',64)));exception when others then ok:=sqlerrm like 'Alle Plätze%';end;
  if not ok then raise exception 'Limit';end if;
+ select p||jsonb_build_object('no',no,'rev',rev) into p from moinsim_b3.cases where published order by no limit 1;
+ if p is null then raise exception 'Keine freigegebene Testlage';end if;
  r:=public.moinsim_b3('case',p);if r ? 'feedback' then raise exception 'Lösungen';end if;
- r:=public.moinsim_b3('asset',p||'{"file":"01-1.jpg","seq":0}'::jsonb);
- if length(r->>'data')<>421920 then raise exception 'Medien';end if;
+ r:=public.moinsim_b3('asset',p||jsonb_build_object('file',r#>>'{media,0}','seq',0));
+ if coalesce(length(r->>'data'),0)=0 then raise exception 'Medien';end if;
  ok:=false;begin perform public.moinsim_b3('asset',p||'{"file":"F0524_Ausbilderkarten.pdf","seq":0}'::jsonb);exception when others then ok:=sqlerrm like 'Medium nicht%';end;
  if not ok then raise exception 'Dateischutz';end if;
  r:=public.moinsim_b3('finish',p);if jsonb_array_length(r->'guide')<>8 then raise exception 'Auswertung';end if;
  perform public.moinsim_b3('rate',p||'{"rating":"safe"}'::jsonb);
- if public.moinsim_b3('home',p)#>>'{progress,1,rating}' is distinct from 'safe' then raise exception 'Fortschritt';end if;
+ if public.moinsim_b3('home',p)#>>array['progress',p->>'no','rating'] is distinct from 'safe' then raise exception 'Fortschritt';end if;
  update moinsim_b3.courses set enroll_until=now()-interval '5 seconds' where id=cid;
  perform public.moinsim_b3('home',p);
  update moinsim_b3.courses set enabled=false where id=cid;
