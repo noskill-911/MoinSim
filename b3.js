@@ -81,7 +81,12 @@
    steps.push(0);
    if(item.group==='th')steps.push('explore');
    for(let i=1;i<item.media.length;i++)steps.push(i);
-   if(item.group==='th')steps.push('work','handover','end');
+   if(item.group==='th'){
+     steps.push('work');
+     if(item.medic)steps.push('medic');
+     steps.push('handover');
+     if(!item.endAtHandover)steps.push('end')
+   }
    steps.push('discussion');render()
  }
  const list=arr=>'<ol>'+arr.map(t=>'<li>'+e(t)+'</li>').join('')+'</ol>';
@@ -92,16 +97,22 @@
    let title,body;
    if(s==='dep'){
      title='Einsatzdepesche';
-     body='<div class="tag">ÜBUNG · FEUERWEHR HAMBURG</div><dl>'+[['Einsatzbeginn',d.start],['Einsatznummer',d.id],['Einsatzstichwort',d.keyword],['Einsatzort',[d.street,d.city,d.area].filter(Boolean).join(' · ')],['Adressobjekt',[d.obj,d.building,d.floor].filter(Boolean).join(' · ')],['Zusatzinformationen',d.info],['Anfahrtstraßen',d.route],['Alarmierung',d.engine+' · '+d.alarm]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+e(v)+'</dd>').join('')+'</dl>'
+     body='<div class="tag">ÜBUNG · FEUERWEHR HAMBURG</div><dl>'+[['Einsatzbeginn',d.start],['Einsatznummer',d.id],['Einsatzstichwort',d.keyword],['Einsatzort',[d.street,d.city,d.area].filter(Boolean).join(' · ')],['Adressobjekt',[d.obj,d.building,d.floor].filter(Boolean).join(' · ')],['Zusatzinformationen',d.info],['Anfahrtstraßen',d.route],['Alarmierung',d.engine+' · '+d.alarm],...(d.units?[['Mitalarmiert',d.units]]:[])].map(([k,v])=>'<dt>'+k+'</dt><dd>'+e(v)+'</dd>').join('')+'</dl>'
    }else if(s==='trip'){
-     title='Anfahrtsphase';body=task(d.info,['Informiert die Mannschaft im Wortlaut über Einsatzort, Meldung und offene Fragen.','Welches Messgerät nehmt ihr selbst mit? Was klärt ihr über Funk?',d.approach||'Welche Befehle erteilt ihr auf der Anfahrt?','Ist eine Wasserversorgung erforderlich? Wo ist die geeignete Entnahmestelle?','Nehmt ihr einen vorhandenen Melder beim Eintreffen zur Erkundung mit?'])
+     title='Anfahrtsphase';body=(d.radio?'<h3>Funkspruch der Leitstelle</h3>':'')+task(d.radio||d.info,['Informiert die Mannschaft im Wortlaut über Einsatzort, Meldung und offene Fragen.','Welches Messgerät nehmt ihr selbst mit? Was klärt ihr über Funk?',d.approach||'Welche Befehle erteilt ihr auf der Anfahrt?','Ist eine Wasserversorgung erforderlich? Wo ist die geeignete Entnahmestelle?','Nehmt ihr einen vorhandenen Melder beim Eintreffen zur Erkundung mit?'])
    }else if(s==='explore'){
      title='Erkundung';body=task('Erkundet die Lage mündlich. Öffnet eine Auskunft erst nach der zugehörigen Frage.', ['Welchen Bereich wollt ihr zuerst prüfen?','Wen sprecht ihr an und was fragt ihr im Wortlaut?','Wer erkundet welchen Bereich? Wann erwartet ihr eine Rückmeldung?']);
      body+=(d.findings||[]).map(([k,v],i)=>'<details><summary>'+e(guide?k:'Auskunft '+(i+1))+'</summary><p>'+e(v)+'</p></details>').join('')
    }else if(s==='work'){
-     title='Erste Arbeitsphase';body=task('Führt die erste Arbeitsphase bis zur Rückmeldung durch.', ['Weist die Trupps in Lage, Gefahren und Einsatzziel ein.','Erteilt die Befehle im Wortlaut. Wer soll was, womit, wo und auf welchem Weg tun?','Gebt der Leitstelle als 05-HLF-1 eine Rückmeldung. Was liegt vor, was läuft und welche Kräfte braucht ihr?','Reicht THK aus? Fordert eine nötige Alarmstichworterhöhung separat an.'])+'<h3>Weitere Arbeitsphasen</h3><p>Was bleibt zu tun? Fasst kurz zusammen, wer die nächsten Maßnahmen übernimmt.</p>'
+     title='Erste Arbeitsphase';body=task('Führt die erste Arbeitsphase bis zur Rückmeldung durch.', ['Weist die Trupps in Lage, Gefahren und Einsatzziel ein.','Erteilt die Befehle im Wortlaut. Wer soll was, womit, wo und auf welchem Weg tun?','Gebt der Leitstelle als 05-HLF-1 eine Rückmeldung. Was liegt vor, was läuft und welche Kräfte braucht ihr?','Reicht '+(d.keyword||'THK')+' aus? Fordert eine nötige Alarmstichworterhöhung separat an.'])+'<h3>Weitere Arbeitsphasen</h3><p>Was bleibt zu tun? Fasst kurz zusammen, wer die nächsten Maßnahmen übernimmt.</p>'
+   }else if(s==='medic'){
+     title='Rettungsdienst einweisen';body=task(d.medic,[
+       'Wo empfangt ihr den Rettungsdienst und wie erreicht er die Einsatzstelle?',
+       'Welche Befunde und Gefahren sind bekannt? Welche Maßnahmen laufen bereits?',
+       'Wie stimmt ihr das weitere Vorgehen ab?'
+     ])
    }else if(s==='handover'){
-     title='Übergabe';body=task('Der Führungsdienst trifft ein. Übergebt den Einsatz im Wortlaut.', ['Vorgefundene Lage und Änderungen','Eingeleitete Maßnahmen und bestätigte Wirkung','Offene Maßnahmen und Zuständigkeiten','Verbleibende Gefahren und wirksame Sicherungen','Führung ausdrücklich übergeben und eigenen Auftrag klären. Bei Bedarf Rettungsdienst einweisen.'])
+     title='Übergabe';body=task(d.handover||'Der Führungsdienst trifft ein. Übergebt den Einsatz im Wortlaut.', ['Vorgefundene Lage und Änderungen','Eingeleitete Maßnahmen und bestätigte Wirkung','Offene Maßnahmen und Zuständigkeiten','Verbleibende Gefahren und wirksame Sicherungen','Führung ausdrücklich übergeben und eigenen Auftrag klären.'+(d.medic?'':' Bei Bedarf Rettungsdienst einweisen.')])
    }else if(s==='end'){
      title='Einsatzende';body=task('Schließt euren Einsatz im Wortlaut ab.', ['Ist euer Auftrag erfüllt?','An wen übergebt ihr die Einsatzstelle? Welche Restgefahren nennt ihr?','Ist das Fahrzeug einsatzbereit?','Sprecht die Abschlussmeldung. Endet nur euer Auftrag oder der gesamte Einsatz?'])
    }else if(s==='discussion'){
@@ -116,7 +127,7 @@
      else if(guide)body+='<p>Was habt ihr hier erkannt? Was müsst ihr noch klären?</p>'
    }
    const next=steps[step+1],gate=next===1&&d.event;
-   const label=gate?'Entschluss steht':({trip:'Anfahrtsphase',explore:'Erkundung',work:'Erste Arbeitsphase',handover:'Übergabe',end:'Einsatzende',discussion:'Nachbesprechung'}[next]||(next===undefined?'Abschließen & auswerten':next===0?'Eintreffen':'Weiter erkunden'));
+   const label=gate?'Entschluss steht':({trip:'Anfahrtsphase',explore:'Erkundung',work:'Erste Arbeitsphase',medic:'Rettungsdienst',handover:'Übergabe',end:'Einsatzende',discussion:'Nachbesprechung'}[next]||(next===undefined?'Abschließen & auswerten':next===0?'Eintreffen':'Weiter erkunden'));
    show('<div class="tag">LAGE '+num(d.n)+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><h2>'+title+'</h2>'+body+'<div class="nav">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle','Modus wechseln')));
    if(typeof s==='number')loadImage(s)
  }

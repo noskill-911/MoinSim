@@ -64,8 +64,13 @@ window.mountB3 = function(call){
   page('<form id="b3editor"><h3>'+(x?'Lage '+num(x.no)+' · Stand '+x.rev:'Neue Lage')+'</h3>'+
    '<p class="hint">Änderungen werden zentral gespeichert. Eine interne Lage ist für alle Teilnehmenden ausgeblendet. „Online freigeben“ ersetzt nach der Prüfung die aktuelle Fassung.</p>'+
    '<div class="grid">'+field('n','Nummer',x?.no??'','number','required min="1" max="999" '+(x?'readonly':''))+options('group','Bereich',{th:scopes.th,tactic:scopes.tactic},d.group)+'</div>'+text('title','Titel für Ausbilder',true)+
-   '<h3>Depesche · THK · 05-HLF-1</h3><div class="grid">'+[['id','Einsatznummer'],['start','Einsatzbeginn'],['alarm','Alarmzeit'],['obj','Adressobjekt'],['street','Straße'],['city','PLZ und Ort'],['area','Stadtteil'],['route','Anfahrt'],['building','Gebäude'],['floor','Etage']].map(([k,l],i)=>text(k,l,i<6)).join('')+'</div>'+
+   '<h3>Depesche · 05-HLF-1</h3><div class="grid">'+options('keyword','Einsatzstichwort',{THK:'THK',THY:'THY'},d.keyword||'THK')+text('units','Mitalarmierte Kräfte')+[['id','Einsatznummer'],['start','Einsatzbeginn'],['alarm','Alarmzeit'],['obj','Adressobjekt'],['street','Straße'],['city','PLZ und Ort'],['area','Stadtteil'],['route','Anfahrt'],['building','Gebäude'],['floor','Etage']].map(([k,l],i)=>text(k,l,i<6)).join('')+'</div>'+
    text('info','Zusatzinformationen ohne Personenschäden',true,'area')+text('approach','Leitfrage auf der Anfahrt')+
+   '<details'+(d.radio||d.medic||d.handover||d.endAtHandover?' open':'')+'><summary>Führungsvorgang · optionale Einspielungen</summary>'+
+   text('radio','Funkspruch auf der Anfahrt (beide Modi)',false,'area')+
+   text('medic','Eigener Schritt zur Einweisung des Rettungsdienstes',false,'area')+
+   text('handover','Aufgabe bei Übergabe an den Führungsdienst',false,'area')+
+   '<label><input type="checkbox" name="endAtHandover" '+(d.endAtHandover?'checked':'')+'> Nach der Übergabe direkt zur Nachbesprechung</label></details>'+
    '<h3>Ansichten</h3><p>Zwei bis vier Bilder in der gewünschten Reihenfolge. Ohne Upload bleibt das jeweilige Bild erhalten. JPEG, PNG, WebP oder MP4 bis je 12 MB.</p>'+
    [0,1,2,3].map(i=>'<div class="tile"><div class="grid">'+field('num'+i,'Bildnummer',d.nums[i]||i+1,'number','min="1" max="99"')+field('cap'+i,'Bildunterschrift',d.captions[i])+'</div><label>'+(d.media[i]?'Bild '+(i+1)+' ersetzen':'Bild '+(i+1)+' hinzufügen')+'<input type="file" name="img'+i+'" accept="image/jpeg,image/png,image/webp"></label>'+(i>=2&&d.media[i]?'<label><input type="checkbox" name="remove'+i+'"> Ansicht entfernen</label>':'')+'</div>').join('')+
    '<label>Video in Ansicht 2<input type="file" name="video" accept="video/mp4"></label>'+(d.video?'<label><input type="checkbox" name="removevideo"> Vorhandenes Video entfernen</label>':'')+
@@ -85,7 +90,8 @@ window.mountB3 = function(call){
   const get=k=>String(form.get(k)||'').trim();
   const lines=k=>get(k).split('\n').map(l=>l.trim()).filter(Boolean);
   const old=draft?.body,d={media:[],nums:[],zoom:[],captions:[],findings:[],event:!!form.get('event')};
-  for(const name of ['title','group','id','start','alarm','obj','street','city','area','route','building','floor','info','approach','story','change','facts','task'])d[name]=get(name);
+  for(const name of ['title','group','id','start','alarm','obj','street','city','area','route','building','floor','info','approach','keyword','units','radio','medic','handover','story','change','facts','task'])d[name]=get(name);
+  d.endAtHandover=form.has('endAtHandover');
   if(d.group==='tactic'&&(!d.task||!d.facts))throw new Error('Bitte Taktikaufgabe und Zusatzbefund ergänzen.');
   if(d.group==='th'&&d.event&&!d.change)throw new Error('Die Lageänderung fehlt.');
   for(const row of lines('findings')){
