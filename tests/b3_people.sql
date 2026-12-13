@@ -39,6 +39,29 @@ begin
   for j in 0..jsonb_array_length(d->'patients')-1 loop
    check_count:=check_count+1;
    p:=base||jsonb_build_object('idx',j);
+   -- The same three actions must be possible for every role, independently of the answer key.
+   v:=public.moinsim_b3('person',p||'{"op":"contact","path":"contact"}');
+   if not (v ?& array['name','age','story']) or v ?| array['support','contactOnly','monitor','findings','proof'] then raise exception 'contact disclosure % %',i,j;end if;
+   foreach op in array array['support','medical'] loop
+     token:=public.moinsim_b3('person',p||jsonb_build_object('op','care','path',op));
+     if (token->>'support')::bool is distinct from (op='support') or (token ? 'monitor')<>(op='medical')
+        or (token ? 'findings')<>(op='medical') then raise exception 'wrong action % % %',i,j,op;end if;
+     v:=public.moinsim_b3('person',p||token||jsonb_build_object('op','monitor','path',op));
+     if v->'at' is distinct from token->'at' then raise exception 'lost time';end if;
+     if op='support' then
+       begin
+         perform public.moinsim_b3('person',p||token||'{"op":"monitor","path":"medical"}');
+         raise exception 'support clock accepted';
+       exception when raise_exception then if sqlerrm<>'Versorgung bitte erneut bestätigen.' then raise;end if;end;
+     else
+       if v->'monitor' is distinct from '{"ecg":false}'::jsonb then raise exception 'early values';end if;
+       tm:=floor(extract(epoch from clock_timestamp())*1000)-90000;
+       select encode(extensions.hmac(concat_ws('/',actor,i,c->>'rev',j,tm,op),secret,'sha256'),'hex') into sig from moinsim_b3.clock_key;
+       v:=public.moinsim_b3('person',p||jsonb_build_object('op','monitor','path',op,'at',tm,'proof',sig));
+       if not (v->'monitor' ?& array['h','o','r','g','s','d']) or not (v->'findings' ?& array['X','A','B','C','D','E']) then raise exception 'missing readings % %',i,j;end if;
+     end if;
+   end loop;
+   -- Compatibility with clients that opened before this update.
    v:=public.moinsim_b3('person',p||'{"op":"contact"}');
    if not (v ?& array['name','age','story']) or v ?| array['monitor','findings','at','profile'] then raise exception 'contact % %',i,j;end if;
    if v->>'contactOnly'='true' then

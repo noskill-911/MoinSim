@@ -3,6 +3,8 @@ window.B3People = function(dialog, request, mark) {
   'use strict';
   const {esc:e}=B3;
   const labels={red:'SK I · Rot',yellow:'SK II · Gelb',green:'SK III · Grün',black:'SK Schwarz',affected:'SK B · Betroffen',unaffected:'Nicht betroffen'};
+  const paths={red:'medical',yellow:'medical',green:'medical',affected:'support',black:'end',unaffected:'end'};
+  const actions={medical:'Medizinische Erstversorgung eingeleitet',support:'Binden und Betreuen eingeleitet',end:'Gespräch beenden'};
   const titles={X:'Blutung',A:'Atemweg',B:'Atmung',C:'Kreislauf',D:'Bewusstsein',E:'Untersuchung'};
   const metrics=[['h','Puls','/min',25],['o','SpO₂','%',25],['r','AF','/min',40],['g','GCS','/15',45],['s','Blutdruck','mmHg',70]];
   const time=s=>[Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':');
@@ -25,17 +27,25 @@ window.B3People = function(dialog, request, mark) {
     if(cmd==='close')return close();
     if(!active)return;
     if(cmd==='pick'){
+      if(active.choice===button.dataset.sk)return;
+      const previous=active.choice;
       active.choice=button.dataset.sk;
-      mark('choice:'+active.idx,'Erste Einordnung · '+active.role+' · '+labels[active.choice]);
+      mark('choice:'+active.idx+':'+active.changes++,(previous?'Einordnung geändert':'Erste Einordnung')+' · '+active.role+' · '+labels[active.choice]);
       for(const b of dialog.querySelectorAll('[data-sk]'))b.setAttribute('aria-pressed',String(b===button));
-      updateLinks()
+      updateLinks();
+      showAction(active)
+    }
+    if(cmd==='end'){
+      active.ended=true;
+      mark('end:'+active.idx,'Gespräch beendet · '+active.role);
+      return close()
     }
     if(cmd==='ask'||cmd==='cancel'){
       get('bpAsk').hidden=cmd==='ask';get('bpConfirm').hidden=cmd!=='ask';
       get(cmd==='ask'?'bpYes':'bpAsk').focus()
     }
     if(cmd==='confirm')refresh('care');
-    if(cmd==='retry')refresh(active.ticket?'monitor':'contact')
+    if(cmd==='retry')refresh(initialOp(active))
   });
   function reset(){
     close();entries=[]
@@ -43,11 +53,16 @@ window.B3People = function(dialog, request, mark) {
   // Results may arrive out of roster order. Keep the original index for care and review.
   function meet(step,people){
     for(const {idx,role} of people){
-      entries[idx]??={idx,role,from:step,choice:null,ticket:null}
+      entries[idx]??={idx,role,from:step,choice:null,changes:0,tickets:{}}
     }
   }
+  function initialOp(x){
+    return paths[x.choice]==='medical'&&x.tickets.medical?'monitor':'contact'
+  }
   function textFor(x){
-    return x.ticket?(x.support?'Betreut':'Monitor öffnen'):x.choice?labels[x.choice]:'Ansprechen'
+    const path=paths[x.choice];
+    if(x.tickets[path])return path==='support'?'Betreut':'Monitor öffnen';
+    return labels[x.choice]||'Ansprechen'
   }
   function updateLinks(){
     for(const x of entries){
@@ -67,20 +82,31 @@ window.B3People = function(dialog, request, mark) {
     close();active=entries[idx];
     dialog.innerHTML='<header><div><div class="tag" id="bpIdentity">ÜBUNGSPERSON</div><h2 id="bpRole">'+e(active.role)+'</h2></div><button data-person="close" type="button" aria-label="Person schließen">Schließen ×</button></header>'+
       '<div class="bpContent"><div id="bpPerson">Kontakt wird hergestellt …</div><div id="bpError" class="warn" role="status" hidden></div></div>';
-    dialog.showModal();dialog.scrollTop=0;refresh(active.ticket?'monitor':'contact')
+    dialog.showModal();dialog.scrollTop=0;refresh(initialOp(active))
   }
   function describe(x,data){
-    x.support=data.support;
     const pick=v=>'<button type="button" data-person="pick" data-sk="'+v+'" aria-pressed="'+(x.choice===v)+'">'+labels[v]+'</button>';
     get('bpIdentity').textContent=data.name+' · '+data.age+' Jahre';
     get('bpPerson').innerHTML='<p class="hint">„'+e(data.story)+'“</p>'+
       '<fieldset><legend>Deine Einordnung</legend><div class="bpChoices">'+['red','yellow','green','black'].map(pick).join('')+
       '</div><div class="bpChoices bpNonMedical">'+pick('affected')+pick('unaffected')+
-      '</div><small>Freiwillig · Abgleich am Übungsende</small></fieldset>'+
-      (data.contactOnly?'<div id="bpCare"><button type="button" data-person="close">Gespräch beenden</button></div>':
-      '<div id="bpCare"><button type="button" data-person="ask" id="bpAsk">'+(x.support?'Betreuung übernommen':'Medizinische Erstversorgung eingeleitet')+'</button>'+
-      '<div id="bpConfirm" hidden><p>'+(x.support?'Habt ihr die Betreuung übernommen?':'Haben zwei Einsatzkräfte die medizinische Erstversorgung eingeleitet?')+'</p>'+
-      '<div class="line"><button type="button" data-person="confirm" id="bpYes">Ja, bestätigen</button><button type="button" data-person="cancel" class="action-secondary">Abbrechen</button></div></div></div>')
+      '</div><small>Du kannst deine Einordnung ändern. Der Abgleich folgt am Übungsende.</small></fieldset>'+
+      '<div id="bpCare" aria-live="polite"></div>'
+  }
+  function showAction(x){
+    stop();
+    get('bpError').hidden=true;
+    const path=paths[x.choice],box=get('bpCare');
+    if(!path){box.innerHTML='<p>Wähle eine Einordnung für den nächsten Schritt.</p>';return}
+    if(path==='end'){box.innerHTML='<button type="button" data-person="end">'+actions.end+'</button>';return}
+    if(x.tickets[path]){
+      if(path==='support')box.innerHTML='<p class="good">'+actions.support+'</p>';
+      else{box.textContent='Monitor wird geladen …';refresh('monitor')}
+      return
+    }
+    box.innerHTML='<button type="button" data-person="ask" id="bpAsk">'+actions[path]+'</button>'+
+      '<div id="bpConfirm" hidden><p>'+(path==='support'?'Habt ihr das Binden und Betreuen eingeleitet?':'Haben zwei Einsatzkräfte die medizinische Erstversorgung eingeleitet?')+'</p>'+
+      '<div class="line"><button type="button" data-person="confirm" id="bpYes">Ja, bestätigen</button><button type="button" data-person="cancel" class="action-secondary">Abbrechen</button></div></div>'
   }
   function buildMonitor(){
     get('bpCare').innerHTML='<section class="bpMonitor" aria-label="Patientenmonitor"><div class="bpHeadline"><strong>Monitor</strong><span>Seit Erstversorgung <time id="bpTime"></time></span></div>'+
@@ -114,32 +140,35 @@ window.B3People = function(dialog, request, mark) {
     const x=active, id=++serial;
     clearTimeout(timer);
     if(!x||!dialog.open)return;
+    const path=op==='contact'?'contact':paths[x.choice];
     const pending=x.starting;
+    if(op==='care'&&(!['medical','support'].includes(path)||x.tickets[path]))return;
     if(op==='care'&&get('bpYes')){
+      dialog.querySelector('fieldset').disabled=true;
       get('bpYes').disabled=true;get('bpConfirm').querySelector('[data-person="cancel"]').disabled=true
     }
     try{
       // Closing the window during confirmation must not lose the start time.
       if(op==='care'&&!pending){
-        x.starting=request({idx:x.idx,op}).then(data=>{
-          x.ticket={at:data.at,proof:data.proof};
+        x.starting=request({idx:x.idx,op,path}).then(data=>{
+          x.tickets[path]={at:data.at,proof:data.proof};
           if(entries.includes(x)){
-            mark('care:'+x.idx,(x.support?'Betreuung übernommen':'Erstversorgung eingeleitet')+' · '+x.role);
+            mark(path+':'+x.idx,actions[path]+' · '+x.role);
             updateLinks()
           }
           return data
         }).finally(()=>{x.starting=null})
       }
-      const data=await (x.starting||request({idx:x.idx,op,...x.ticket}));
+      const data=await (x.starting||request({idx:x.idx,op,path,...x.tickets[path]}));
       if(id!==serial||!dialog.open)return;
       get('bpError').hidden=true;
       if(!get('bpCare')){
         describe(x,data);
         mark('contact:'+x.idx,'Erstkontakt · '+x.role)
       }
-      if(op==='contact'&&!data.proof)return;
-      x.ticket={at:data.at,proof:data.proof};updateLinks();
-      if(x.support){get('bpCare').innerHTML='<p class="good">Betreuung übernommen</p>';return}
+      dialog.querySelector('fieldset').disabled=false;
+      if(op==='contact'||path==='support')return showAction(x);
+      get('bpCare').removeAttribute('aria-live');
       paint(data);
       if(op==='care')get('bpCare').scrollIntoView({block:'nearest'});
       const due=[5,25,40,45,50,70,90].find(s=>s>data.elapsed);
@@ -151,7 +180,7 @@ window.B3People = function(dialog, request, mark) {
       if(/gesperrt|abgelaufen|unbekannt|Stand der Lage|erneut als Ausbilder|aktualisiert|freigegeben/i.test(err.message)){
         get('bpPerson').replaceChildren()
       }
-      if(get('bpYes')){get('bpYes').disabled=false;get('bpConfirm').querySelector('[data-person="cancel"]').disabled=false;get('bpConfirm').hidden=true;get('bpAsk').hidden=false;}
+      if(get('bpYes')){dialog.querySelector('fieldset').disabled=false;get('bpYes').disabled=false;get('bpConfirm').querySelector('[data-person="cancel"]').disabled=false;get('bpConfirm').hidden=true;get('bpAsk').hidden=false;}
       const note=get('bpError');
       note.hidden=false;note.innerHTML='<p>'+e(err.message)+'</p><button type="button" data-person="retry">Erneut laden</button>';
       if(get('bpStatus')){get('bpStatus').textContent='Verbindung unterbrochen · letzte Messung';get('bpTrace').hidden=true;}
@@ -161,14 +190,19 @@ window.B3People = function(dialog, request, mark) {
   document.addEventListener('visibilitychange',()=>{
     if(!active||!dialog.open)return;
     if(document.hidden){clearTimeout(timer);clearInterval(tick)}
-    else if(active.ticket&&!active.support)refresh('monitor')
+    else if(initialOp(active)==='monitor')refresh('monitor')
   });
+  function performed(x){
+    const done=Object.keys(x.tickets).map(path=>actions[path]);
+    if(x.ended)done.push('Gespräch beendet');
+    return done.join(' · ')||'Keine Aktion bestätigt'
+  }
   function review(targets){
     if(!entries.length||!targets?.length)return '';
     return '<h3>Einordnung und Versorgung</h3>'+entries.map(x=>
       '<div class="tile"><b>'+e(x.role)+'</b><br>Deine Einordnung · '+(labels[x.choice]||'Keine Auswahl')+
       '<br>Übungsvorgabe · '+e(labels[targets[x.idx]]||'Offen')+
-      '<br><small>'+(targets[x.idx]==='unaffected'?'Exponiert, ohne eigenen Hilfebedarf. Keine Betreuung vorgesehen.':x.ticket?(x.support?'Betreuung übernommen':'Erstversorgung eingeleitet'):'Keine Übernahme erfasst')+'</small></div>').join('')
+      '<br><small>'+e(performed(x))+'</small></div>').join('')
   }
   return {open,close,reset,meet,links,review,isOpen:()=>dialog.open}
 };

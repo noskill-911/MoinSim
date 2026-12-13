@@ -113,7 +113,7 @@ window.mountB3 = function(call){
     '<button type="button" class="action-secondary" data-remove-person>Person entfernen</button></fieldset>'
  }
  function personSection(d){
-   return '<section id="bpEdit"><h3>Patientensimulation</h3><p>Für Führungslagen 01–19. Nur Übungsnamen verwenden. Bei der Erkundung erscheint die Person nur auf dem angegebenen Bild. Ab der Arbeitsphase sind alle erkundeten Personen erreichbar. SK B steht für Betroffene mit Betreuungsbedarf. „Nicht betroffen“ ist für exponierte Personen ohne eigenen Hilfebedarf vorgesehen. Sie bleiben ansprechbar und erhalten weder Betreuung noch Monitor.</p>'+
+   return '<section id="bpEdit"><h3>Patientensimulation</h3><p>Für Führungslagen 01–19. Nur Übungsnamen verwenden. Bei der Erkundung erscheint die Person nur auf dem angegebenen Bild. Ab der Arbeitsphase sind alle erkundeten Personen erreichbar. SK B steht für Betroffene mit Betreuungsbedarf. „Nicht betroffen“ ist für exponierte Personen ohne eigenen Hilfebedarf vorgesehen. Die Auswahl der Teilnehmenden bestimmt die angebotene Aktion. Das Profil legt die Befunde und die Vorgabe für die Auswertung fest.</p>'+
     '<div class="grid" id="bpRows">'+(d.patients||[]).map(personForm).join('')+'</div>'+
     '<button type="button" class="action-secondary" id="bpAdd">Person hinzufügen</button></section>'
  }
