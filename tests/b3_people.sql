@@ -2,7 +2,7 @@
 begin;
 do $test$
 declare key1 text:=encode(extensions.gen_random_bytes(32),'hex'); inv text; ctx jsonb; f jsonb; c jsonb;
- base jsonb; p jsonb; v jsonb; token jsonb; tm bigint; sig text; actor text; t int; check_count int:=0; m uuid;
+ base jsonb; p jsonb; v jsonb; token jsonb; tm bigint; sig text; actor text; t int; check_count int:=0; m uuid; op text;
 begin
  insert into moinsim_b3.courses(owner_id,label,scope,opens,enroll_until,seats)
  values((select id from auth.users limit 1),'B3 patient test','all',now()-interval '1 minute',now()+interval '10 minutes',1) returning invite into inv;
@@ -19,6 +19,18 @@ begin
    p:=base||jsonb_build_object('idx',j);
    v:=public.moinsim_b3('person',p||'{"op":"contact"}');
    if not (v ?& array['name','age','story']) or v ?| array['monitor','findings','at','profile'] then raise exception 'contact % %',i,j;end if;
+   if v->>'contactOnly'='true' then
+     if v->>'support'<>'false' or v ? 'proof' then raise exception 'contact only % %',i,j;end if;
+     foreach op in array array['care','monitor'] loop
+       begin
+         perform public.moinsim_b3('person',p||jsonb_build_object('op',op));
+         raise exception 'unexpected medical data';
+       exception when raise_exception then
+         if sqlerrm<>'Diese Person ist nur als Gesprächspartner vorgesehen.' then raise; end if;
+       end;
+     end loop;
+     continue;
+   end if;
    token:=public.moinsim_b3('person',p||'{"op":"care"}');
    v:=public.moinsim_b3('person',p||token||'{"op":"monitor"}');
    if (v->>'support')::bool then
@@ -43,6 +55,8 @@ begin
    exception when raise_exception then if sqlerrm<>'Versorgung bitte erneut bestätigen.' then raise; end if; end;
   end loop;
   f:=public.moinsim_b3('finish',base);
+  if i in (7,9,10) and f->'targets'->(case when i=10 then 3 else 1 end) is distinct from '"unaffected"'::jsonb then raise exception 'missing contact-only role %',i;end if;
+  if i=7 and f->'targets'->>2 is distinct from 'affected' then raise exception 'SK B missing';end if;
   if jsonb_array_length(f->'targets') is distinct from jsonb_array_length(c->'patients') then raise exception 'missing targets'; end if;
  end loop;
  if check_count<>23 then raise exception 'Persons %',check_count;end if;

@@ -24,6 +24,10 @@
 .bpChoices [data-sk=yellow]{--sk:#d7a000}
 .bpChoices [data-sk=green]{--sk:#168750}
 .bpChoices [data-sk=affected]{--sk:#4596cf}
+.bpChoices [data-sk=unaffected]{--sk:#84919f}
+.bpNonMedical{padding-top:.6rem;border-top:1px solid var(--line)}
+.bpNonMedical button{flex:1 1 9rem}
+@media(max-width:480px){.bpChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.bpChoices button{padding-inline:.25rem;font-size:.86rem}}
 .bpChoices [data-sk=black]{--sk:#161c23}
 #bpCare{margin-top:1rem;scroll-margin:6rem}
 #bpAsk{width:100%}

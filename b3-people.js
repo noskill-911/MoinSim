@@ -2,7 +2,7 @@
 window.B3People = function(dialog, request) {
   'use strict';
   const {esc:e}=B3;
-  const labels={red:'SK I · Rot',yellow:'SK II · Gelb',green:'SK III · Grün',affected:'SK B · Betroffene',black:'SK Schwarz'};
+  const labels={red:'SK I · Rot',yellow:'SK II · Gelb',green:'SK III · Grün',black:'SK Schwarz',affected:'SK B · Betroffen',unaffected:'Nicht betroffen'};
   const titles={X:'Blutung',A:'Atemweg',B:'Atmung',C:'Kreislauf',D:'Bewusstsein',E:'Untersuchung'};
   const metrics=[['h','Puls','/min',25],['o','SpO₂','%',25],['r','AF','/min',40],['g','GCS','/15',45],['s','Blutdruck','mmHg',70]];
   const time=s=>[Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':');
@@ -66,14 +66,16 @@ window.B3People = function(dialog, request) {
   }
   function describe(x,data){
     x.support=data.support;
+    const pick=v=>'<button type="button" data-person="pick" data-sk="'+v+'" aria-pressed="'+(x.choice===v)+'">'+labels[v]+'</button>';
     get('bpIdentity').textContent=data.name+' · '+data.age+' Jahre';
     get('bpPerson').innerHTML='<p class="hint">„'+e(data.story)+'“</p>'+
-      '<fieldset><legend>Deine Sichtung</legend><div class="bpChoices">'+Object.entries(labels).map(([v,t])=>
-        '<button type="button" data-person="pick" data-sk="'+v+'" aria-pressed="'+(x.choice===v)+'">'+t+'</button>').join('')+
+      '<fieldset><legend>Deine Einordnung</legend><div class="bpChoices">'+['red','yellow','green','black'].map(pick).join('')+
+      '</div><div class="bpChoices bpNonMedical">'+pick('affected')+pick('unaffected')+
       '</div><small>Freiwillig · Abgleich am Übungsende</small></fieldset>'+
+      (data.contactOnly?'<div id="bpCare"><button type="button" data-person="close">Gespräch beenden</button></div>':
       '<div id="bpCare"><button type="button" data-person="ask" id="bpAsk">'+(x.support?'Betreuung übernommen':'Medizinische Erstversorgung eingeleitet')+'</button>'+
       '<div id="bpConfirm" hidden><p>'+(x.support?'Habt ihr die Betreuung übernommen?':'Haben zwei Einsatzkräfte die medizinische Erstversorgung eingeleitet?')+'</p>'+
-      '<div class="line"><button type="button" data-person="confirm" id="bpYes">Ja, bestätigen</button><button type="button" data-person="cancel" class="action-secondary">Abbrechen</button></div></div></div>'
+      '<div class="line"><button type="button" data-person="confirm" id="bpYes">Ja, bestätigen</button><button type="button" data-person="cancel" class="action-secondary">Abbrechen</button></div></div></div>')
   }
   function buildMonitor(){
     get('bpCare').innerHTML='<section class="bpMonitor" aria-label="Patientenmonitor"><div class="bpHeadline"><strong>Monitor</strong><span>Seit Erstversorgung <time id="bpTime"></time></span></div>'+
@@ -152,10 +154,10 @@ window.B3People = function(dialog, request) {
   });
   function review(targets){
     if(!entries.length||!targets?.length)return '';
-    return '<h3>Sichtung und Versorgung</h3>'+entries.map(x=>
-      '<div class="tile"><b>'+e(x.role)+'</b><br>Deine SK · '+(labels[x.choice]||'Keine Auswahl')+
+    return '<h3>Einordnung und Versorgung</h3>'+entries.map(x=>
+      '<div class="tile"><b>'+e(x.role)+'</b><br>Deine Einordnung · '+(labels[x.choice]||'Keine Auswahl')+
       '<br>Übungsvorgabe · '+e(labels[targets[x.idx]]||'Offen')+
-      '<br><small>'+(x.ticket?(x.support?'Betreuung übernommen':'Erstversorgung eingeleitet'):'Keine Übernahme erfasst')+'</small></div>').join('')
+      '<br><small>'+(targets[x.idx]==='unaffected'?'Exponiert, ohne eigenen Hilfebedarf. Keine Betreuung vorgesehen.':x.ticket?(x.support?'Betreuung übernommen':'Erstversorgung eingeleitet'):'Keine Übernahme erfasst')+'</small></div>').join('')
   }
   return {open,close,reset,links,review,isOpen:()=>dialog.open}
 };

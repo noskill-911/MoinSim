@@ -57,7 +57,7 @@ window.mountB3 = function(call){
  }
  const checklist=['Personen, Rollen und Sitzpositionen stimmen. Keine zusätzlichen Beteiligten.','Fahrzeuge, Körperhaltung, Anstoß, Spuren und Schäden passen in allen Ansichten zusammen.','Nur vorgegebene Gefahren und Befunde. Die Depesche verrät keine Personenschäden.','Erkennbarkeit auf Smartphone, Beamer und im Druck sowie Nutzungsrechte geprüft.'];
  function checks(){return '<h3>Freigabeprüfung</h3><p>Bei Verkehrsunfällen gilt der <a target="_blank" rel="noopener noreferrer" href="'+e(data.standard)+'">Bildstandard F0524 in Notion</a>.</p>'+checklist.map(t=>'<label><input type="checkbox" class="quality"> '+e(t)+'</label>').join('')}
- const profiles={affected:'SK B · Unverletzt',minor:'SK III · Leicht',urgent:'SK II · Dringlich',critical:'SK I · Kritisch mit Verlauf','critical-steady':'SK I · Kritisch, stabiler Verlauf'};
+ const profiles={affected:'SK B · Betroffen',unaffected:'Nicht betroffen · Exponiert',minor:'SK III · Leicht',urgent:'SK II · Dringlich',critical:'SK I · Kritisch mit Verlauf','critical-steady':'SK I · Kritisch, stabiler Verlauf'};
  function personForm(v,i){
   const k='bp'+i+'-';
   return '<fieldset class="tile" data-person-index="'+i+'"><legend>Übungsperson</legend><div class="grid">'+
@@ -70,7 +70,7 @@ window.mountB3 = function(call){
     '<button type="button" class="action-secondary" data-remove-person>Person entfernen</button></fieldset>'
  }
  function personSection(d){
-   return '<section id="bpEdit"><h3>Patientensimulation</h3><p>Für Führungslagen 01–19. Nur Übungsnamen verwenden. Die Person erscheint ab der angegebenen Bildnummer. SK B erhält Betreuung ohne Monitor.</p>'+
+   return '<section id="bpEdit"><h3>Patientensimulation</h3><p>Für Führungslagen 01–19. Nur Übungsnamen verwenden. Die Person erscheint ab der angegebenen Bildnummer. SK B steht für Betroffene mit Betreuungsbedarf. „Nicht betroffen“ ist für exponierte Personen ohne eigenen Hilfebedarf vorgesehen. Sie bleiben ansprechbar und erhalten weder Betreuung noch Monitor.</p>'+
     '<div class="grid" id="bpRows">'+(d.patients||[]).map(personForm).join('')+'</div>'+
     '<button type="button" class="action-secondary" id="bpAdd">Person hinzufügen</button></section>'
  }
@@ -140,7 +140,7 @@ window.mountB3 = function(call){
     const prefix='bp'+row.dataset.personIndex+'-';
     const v=Object.fromEntries(['role','name','profile','story','injury','bleeding'].map(k=>[k,get(prefix+k)]));
     v.age=Number(get(prefix+'age'));v.view=Number(get(prefix+'view'));
-    if(!v.role||!v.name||!v.story||(!v.injury&&v.profile!=='affected'))throw new Error('Rolle, Name, Aussage und Befund bei Verletzten ausfüllen.');
+    if(!v.role||!v.name||!v.story||(!v.injury&&!['affected','unaffected'].includes(v.profile)))throw new Error('Rolle, Name, Aussage und Befund bei Verletzten ausfüllen.');
     return v
   });
   async function upload(f){
