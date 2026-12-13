@@ -1,5 +1,5 @@
 // One instance per B3 tab. The server verifies the care clock on every reading.
-window.B3People = function(dialog, request) {
+window.B3People = function(dialog, request, mark) {
   'use strict';
   const {esc:e}=B3;
   const labels={red:'SK I · Rot',yellow:'SK II · Gelb',green:'SK III · Grün',black:'SK Schwarz',affected:'SK B · Betroffen',unaffected:'Nicht betroffen'};
@@ -26,6 +26,7 @@ window.B3People = function(dialog, request) {
     if(!active)return;
     if(cmd==='pick'){
       active.choice=button.dataset.sk;
+      mark('choice:'+active.idx,'Erste Einordnung · '+active.role+' · '+labels[active.choice]);
       for(const b of dialog.querySelectorAll('[data-sk]'))b.setAttribute('aria-pressed',String(b===button));
       updateLinks()
     }
@@ -122,14 +123,20 @@ window.B3People = function(dialog, request) {
       if(op==='care'&&!pending){
         x.starting=request({idx:x.idx,op}).then(data=>{
           x.ticket={at:data.at,proof:data.proof};
-          if(entries.includes(x))updateLinks();
+          if(entries.includes(x)){
+            mark('care:'+x.idx,(x.support?'Betreuung übernommen':'Erstversorgung eingeleitet')+' · '+x.role);
+            updateLinks()
+          }
           return data
         }).finally(()=>{x.starting=null})
       }
       const data=await (x.starting||request({idx:x.idx,op,...x.ticket}));
       if(id!==serial||!dialog.open)return;
       get('bpError').hidden=true;
-      if(!get('bpCare'))describe(x,data);
+      if(!get('bpCare')){
+        describe(x,data);
+        mark('contact:'+x.idx,'Erstkontakt · '+x.role)
+      }
       if(op==='contact'&&!data.proof)return;
       x.ticket={at:data.at,proof:data.proof};updateLinks();
       if(x.support){get('bpCare').innerHTML='<p class="good">Betreuung übernommen</p>';return}
