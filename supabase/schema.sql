@@ -29,7 +29,7 @@ alter table public.traumasim_sessions
  add column if not exists trainer_id uuid references auth.users(id) on delete cascade,
  add column if not exists case_key text not null default 'vu-baum',
  add column if not exists signing_key uuid not null default gen_random_uuid(),
- add column if not exists triage_mode text not null default 'automatic' check (triage_mode in ('automatic', 'choose')),
+ add column if not exists triage_mode text not null default 'automatic' check (triage_mode in ('automatic', 'choose', 'exam')),
  add column if not exists arrived_at timestamptz,
  add column if not exists inactive_at timestamptz;
 -- The installation day is already handled. New exercises start on their local creation day.
@@ -52,7 +52,7 @@ create table if not exists traumasim_private.triage_decisions (
  event_id uuid not null,
  recorded_at timestamptz not null,
  elapsed integer not null check (elapsed >= 0),
- selection text not null check (selection in ('green', 'yellow', 'red', 'affected', 'black')),
+ selection text not null check (selection in ('green', 'yellow', 'red', 'affected', 'black','unaffected')),
  target text not null check (target in ('green', 'yellow', 'red', 'affected', 'black')),
  primary key (patient_id, event_id)
 );
@@ -90,7 +90,20 @@ create table if not exists traumasim_private.exercise_templates (
  unique (trainer_id, title)
 );
 alter table traumasim_private.exercise_templates
- add column if not exists triage_mode text not null default 'automatic' check (triage_mode in ('automatic', 'choose'));
+ add column if not exists triage_mode text not null default 'automatic' check (triage_mode in ('automatic', 'choose', 'exam'));
+-- Preserve existing modes and templates. A release only applies to this run.
+alter table public.traumasim_sessions
+ add column if not exists review_released_at timestamptz,
+ drop constraint if exists traumasim_sessions_triage_mode_check,
+ add constraint traumasim_sessions_triage_mode_check check (triage_mode in ('automatic','choose','exam'));
+alter table traumasim_private.exercise_templates
+ drop constraint if exists exercise_templates_triage_mode_check,
+ add constraint exercise_templates_triage_mode_check check (triage_mode in ('automatic','choose','exam'));
+alter table traumasim_private.triage_decisions
+ add column if not exists action_at timestamptz,
+ drop constraint if exists triage_decisions_selection_check,
+ add constraint triage_decisions_selection_check check(selection in ('green','yellow','red','affected','black','unaffected'));
+
 create table if not exists traumasim_private.exercise_shares (
  session_id uuid not null references public.traumasim_sessions(id) on delete cascade,
  recipient_id uuid not null references auth.users(id) on delete cascade,
@@ -870,7 +883,7 @@ begin
      traumasim_private.empty_observation_sheet()));
  delete from traumasim_private.exercise_observation_sheets o where o.session_id=s.id;
  delete from traumasim_private.exercise_team t where t.session_id=s.id;
- update public.traumasim_sessions set run_no=run_no+1 where id=s.id;
+ update public.traumasim_sessions set run_no=run_no+1,review_released_at=null where id=s.id;
 end;
 $$;
 
@@ -1007,8 +1020,8 @@ end;
 $$;
 revoke all on function traumasim_private.builtin_clinical_view(text,jsonb) from public, anon, authenticated;
 
-create or replace function traumasim_private.student_snapshot(
- p_case text, p_patient text, p_code text, p_start_revision integer, p_selection text, p_seen_revision integer
+create or replace function traumasim_private.student_snapshot_core(
+ p_case text, p_patient text, p_code text, p_start_revision integer, p_selection text, p_seen_revision integer, capture_target boolean
 ) returns jsonb language plpgsql set search_path = '' as $$
 declare
  exercise public.traumasim_sessions%rowtype;
@@ -1051,6 +1064,7 @@ declare
  generated_story jsonb;
  current_voice jsonb;
  can_select boolean;
+ decision traumasim_private.triage_decisions%rowtype;
  exercise_access boolean := split_part(p_code, '.', 2) like 'j%';
  preview_access boolean := split_part(p_code, '.', 2) like 'p%';
 begin
@@ -1090,7 +1104,7 @@ begin
    update public.traumasim_patients
    set started_at = clock_timestamp(), updated_at = clock_timestamp()
    where session_id = exercise.id and patient_key = p_patient
-     and revision = p_start_revision and started_at is null;
+     and revision = p_start_revision and started_at is null and exercise.review_released_at is null;
  end if;
 
  select p.* into patient from public.traumasim_patients p
@@ -1100,6 +1114,17 @@ begin
      raise exception using errcode = 'P0002', message = 'Diese Station gehört nicht zu deiner Übung.';
    end if;
    raise exception using errcode = '42501', message = 'Patientenzugang ungültig oder abgelaufen';
+ end if;
+ -- Exam care belongs to the confirmed choice on this station. Shared first
+ -- timestamps remain available to instructors, but cannot open another monitor.
+ if exercise.triage_mode='exam' then
+   if p_seen_revision=patient.revision and p_selection ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then
+     select d.* into decision from traumasim_private.triage_decisions d
+       where d.patient_id=patient.id and d.event_id=p_selection::uuid;
+   end if;
+   patient.first_care_at:=case when decision.selection in ('green','yellow','red') then decision.action_at end;
+   patient.first_support_at:=case when decision.selection='affected' then decision.action_at end;
+   patient.first_finding_at:=case when decision.selection in ('black','unaffected') then decision.action_at end;
  end if;
  model := patient.scenario_model;
  if model is null then
@@ -1213,7 +1238,8 @@ begin
    observation := coalesce(current_voice->>'condition', observation);
  end if;
  -- A team can record its own category from first contact.
- can_select := exercise.triage_mode = 'choose' and patient.started_at is not null;
+ can_select := exercise.triage_mode in ('choose','exam') and patient.started_at is not null
+   and exercise.review_released_at is null;
  if care_seconds is not null then
    survey := traumasim_private.primary_survey(model, p_patient, category, vitals, bp_values)
      || jsonb_build_object('risks','[]'::jsonb,'note',null,'focus','[]'::jsonb);
@@ -1244,12 +1270,18 @@ begin
    'server_time', snapshot_time,
    'triage_mode', exercise.triage_mode,
    'triage_selectable', can_select,
+   'review_released', exercise.review_released_at is not null,
    'observation', case when can_select then observation end,
    'current_voice', current_voice,
    'primary_survey', survey,
-   'triage', case when (exercise.triage_mode = 'automatic' and patient.started_at is not null
+   'triage', case
+     when exercise.triage_mode='exam' and exercise.review_released_at is not null and decision.event_id is not null then
+       jsonb_build_object('category',decision.target,'red',decision.target='red','condition',null,
+         'reason','Soll-Sichtung zum Zeitpunkt deiner Entscheidung.')
+     when (exercise.triage_mode = 'automatic' and patient.started_at is not null
      and (seconds >= triage_delay or ((patient.state ? 'category_changes') and patient.first_triage_at is not null)))
-     or (can_select and p_seen_revision = patient.revision and p_selection in ('red', 'yellow', 'green', 'affected', 'black'))
+     or (can_select and exercise.triage_mode='choose' and p_seen_revision = patient.revision and p_selection in ('red', 'yellow', 'green', 'affected', 'black'))
+     or (capture_target and can_select and exercise.triage_mode='exam' and p_seen_revision=patient.revision)
      then jsonb_build_object(
      'category', category, 'red', category = 'red',
      'condition', observation,
@@ -1311,6 +1343,13 @@ begin
  )) else '{}'::jsonb end;
 end;
 $$;
+revoke all on function traumasim_private.student_snapshot_core(text,text,text,integer,text,integer,boolean) from public, anon, authenticated;
+
+create or replace function traumasim_private.student_snapshot(
+ p_case text, p_patient text, p_code text, p_start_revision integer, p_selection text, p_seen_revision integer
+) returns jsonb language sql set search_path = '' as $$
+ select traumasim_private.student_snapshot_core(p_case,p_patient,p_code,p_start_revision,p_selection,p_seen_revision,false);
+$$;
 
 create or replace function traumasim_private.student(
  p_case text, p_patient text, p_code text, p_start_revision integer default null
@@ -1345,7 +1384,7 @@ begin
  -- Recheck the timing reference, mode and patient revision while serialized with trainer actions.
  select s.* into exercise from public.traumasim_sessions s
  where s.id = (snapshot->>'exercise_id')::uuid and s.inactive_at is null and s.expires_at > clock_timestamp() for update;
- if not found or exercise.triage_mode is distinct from snapshot->>'triage_mode' or exercise.expires_at <= clock_timestamp()
+ if not found or exercise.triage_mode='exam' or exercise.triage_mode is distinct from snapshot->>'triage_mode' or exercise.expires_at <= clock_timestamp()
     or (p_source = 'student_choice' and exercise.triage_mode <> 'choose')
     or (p_source = 'automatic' and exercise.triage_mode <> 'automatic') then
    return jsonb_build_object('recorded', false);
@@ -1380,7 +1419,7 @@ begin
    return null;
  end if;
  perform 1 from public.traumasim_sessions s where s.id = (snapshot->>'exercise_id')::uuid for update;
- snapshot := traumasim_private.student_snapshot(p_case, p_patient, p_code, null, p_selection, p_seen_revision);
+ snapshot := traumasim_private.student_snapshot_core(p_case, p_patient, p_code, null, p_selection, p_seen_revision, true);
  if (snapshot->>'revision')::integer is distinct from p_seen_revision or snapshot->>'status' = 'ready' then
    return null;
  end if;
@@ -1396,7 +1435,7 @@ declare
  patient_id_value uuid;
  recorded_time timestamptz;
 begin
- if p_event_id is null or p_selection is null or p_selection not in ('green','yellow','red','affected','black') then
+ if p_event_id is null or p_selection is null or p_selection not in ('green','yellow','red','affected','black','unaffected') then
    raise exception using errcode = '22023', message = 'Ungültige Sichtungsentscheidung.';
  end if;
  snapshot := traumasim_private.action_snapshot(p_case, p_patient, p_code, p_seen_revision, p_selection);
@@ -1418,7 +1457,7 @@ begin
      select 1 from traumasim_private.triage_decisions d
      where d.patient_id = patient_id_value and d.event_id = p_event_id and d.selection = p_selection));
  end if;
- -- The comparison remains available only through the normal delayed UI.
+ -- No target is returned on write.
  return jsonb_build_object('recorded', true);
 end;
 $$;
@@ -1429,6 +1468,8 @@ create or replace function traumasim_private.student_mark_care(
 declare
  snapshot jsonb;
  expected_action text;
+ exam_choice traumasim_private.triage_decisions%rowtype;
+ exam_stamp timestamptz;
  result jsonb;
 begin
  -- The internal selection only resolves the model category. No comparison leaves this RPC.
@@ -1437,8 +1478,28 @@ begin
     or (snapshot->>'triage_mode' = 'choose' and snapshot->>'first_triage_at' is null) then
    return jsonb_build_object('recorded', false);
  end if;
- expected_action := case snapshot#>>'{triage,category}'
-   when 'affected' then 'support' when 'black' then 'finding' else 'medical' end;
+ if snapshot->>'triage_mode'='exam' then
+   -- The submitted action must belong to this exact decision. The result is
+   -- independent of the model category, including when a choice was incorrect.
+   if snapshot->>'review_released'='true' or p_action is null or
+      p_action !~ '^(medical|support|finding):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then
+     return jsonb_build_object('recorded',false);
+   end if;
+   select d.* into exam_choice from traumasim_private.triage_decisions d
+   join public.traumasim_patients p on p.id=d.patient_id
+   where p.session_id=(snapshot->>'exercise_id')::uuid and p.patient_key=p_patient
+     and d.event_id=split_part(p_action,':',2)::uuid;
+   if not found then return jsonb_build_object('recorded',false);end if;
+   p_action:=split_part(p_action,':',1);
+   expected_action:=case exam_choice.selection when 'affected' then 'support'
+     when 'black' then 'finding' when 'unaffected' then 'finding' else 'medical' end;
+   if p_action is distinct from expected_action then return jsonb_build_object('recorded',false);end if;
+   update traumasim_private.triage_decisions d set action_at=coalesce(d.action_at,(snapshot->>'server_time')::timestamptz)
+    where d.patient_id=exam_choice.patient_id and d.event_id=exam_choice.event_id returning action_at into exam_stamp;
+ else
+   expected_action := case snapshot#>>'{triage,category}'
+    when 'affected' then 'support' when 'black' then 'finding' else 'medical' end;
+ end if;
  if p_action is distinct from expected_action then
    return jsonb_build_object('recorded', false);
  end if;
@@ -1449,6 +1510,11 @@ begin
  where p.session_id = (snapshot->>'exercise_id')::uuid and p.patient_key = p_patient
  returning jsonb_build_object('recorded', true, 'first_care_at', p.first_care_at,
    'first_support_at', p.first_support_at, 'first_finding_at', p.first_finding_at) into result;
+ if exam_stamp is not null then
+   return jsonb_build_object('recorded',true,'first_care_at',case when p_action='medical' then exam_stamp end,
+    'first_support_at',case when p_action='support' then exam_stamp end,
+    'first_finding_at',case when p_action='finding' then exam_stamp end);
+ end if;
  return result;
 end;
 $$;
@@ -1463,7 +1529,7 @@ $$;
 create or replace function traumasim_private.decision_timeline(p_patient uuid)
 returns jsonb language sql stable set search_path = '' as $$
  select coalesce(jsonb_agg(jsonb_build_object('at', d.recorded_at, 'elapsed', d.elapsed,
-   'selection', d.selection, 'target', d.target) order by d.recorded_at, d.event_id), '[]'::jsonb)
+   'selection', d.selection, 'target', d.target,'action_at',d.action_at) order by d.recorded_at, d.event_id), '[]'::jsonb)
  from traumasim_private.triage_decisions d where d.patient_id = p_patient;
 $$;
 
@@ -1576,14 +1642,14 @@ returns jsonb language sql stable set search_path = '' as $$
  )
  select jsonb_build_object(
    'id', p_exercise.id,
-   'title', p_exercise.title,
+   'title', p_exercise.title,'triage_mode',p_exercise.triage_mode,'review_released_at',p_exercise.review_released_at,
    'active', timing.active,
    'created_at', p_exercise.created_at,
    'ended_at', case when not timing.active then coalesce(p_exercise.inactive_at, p_exercise.expires_at) end,
    'arrived_at', p_exercise.arrived_at,
    'patients', coalesce((
      select jsonb_agg(jsonb_build_object(
-       'id', p.patient_key,
+       'id', p.patient_key,'triage_mode',p_exercise.triage_mode,
        'identity', p.identity_profile,
        'name', coalesce(nullif(patient_model.model->>'name', ''), case
          when p_exercise.case_key = 'vu-baum' and p.patient_key = 'fahrer' then 'Fahrer'
@@ -1797,8 +1863,22 @@ begin
        where p.session_id = exercise.id and p.patient_key = p_patient and p.first_triage_at is null;
      when 'set_patient_category' then
        perform traumasim_private.steer(exercise,p_patient,p_title::jsonb,snapshot_time);
+     when 'release_review' then
+       if exercise.triage_mode<>'exam' or p_title is distinct from exercise.run_no::text then
+         raise exception using errcode='40001',message='Durchlauf oder Modus geändert. Bitte aktualisieren.';
+       end if;
+       if not exists(select 1 from traumasim_private.triage_decisions d join public.traumasim_patients p on p.id=d.patient_id where p.session_id=exercise.id) then
+         raise exception 'Noch keine Sichtungsentscheidung erfasst.';
+       end if;
+       update public.traumasim_sessions s set review_released_at=coalesce(s.review_released_at,snapshot_time)
+        where s.id=exercise.id returning s.* into exercise;
      when 'set_triage_mode' then
-       if p_title is null or p_title not in ('automatic', 'choose') then
+       if p_title is distinct from exercise.triage_mode and (exercise.triage_mode='exam' or p_title='exam')
+          and (exercise.review_released_at is not null or exists(select 1 from public.traumasim_patients p
+              where p.session_id=exercise.id and p.started_at is not null)) then
+          raise exception 'Der Überprüfungsmodus kann nur vor dem ersten Patientenkontakt gewechselt werden. Bitte einen neuen Durchlauf starten.';
+       end if;
+       if p_title is null or p_title not in ('automatic', 'choose','exam') then
          raise exception using errcode = '22023', message = 'Ungültige Einstellung für die Sichtung.';
        end if;
        update public.traumasim_sessions s set triage_mode = p_title where s.id = exercise.id
@@ -1897,7 +1977,7 @@ begin
 
  snapshot_time := clock_timestamp();
  select jsonb_agg(jsonb_build_object(
-   'id', p.patient_key,
+   'id', p.patient_key,'triage_mode',exercise.triage_mode,
    'identity', p.identity_profile,
    'code', traumasim_private.patient_code(exercise.id, p.patient_key, exercise.signing_key),
    'preview_code', traumasim_private.preview_code(exercise.id, p.patient_key, exercise.signing_key),
@@ -1966,7 +2046,7 @@ begin
  ) live_survey
  where p.session_id = exercise.id;
  return jsonb_build_object('id', exercise.id, 'title', exercise.title, 'case', exercise.case_key,
-   'expires_at', exercise.expires_at, 'patients', coalesce(result, '[]'::jsonb), 'triage_mode', exercise.triage_mode,
+   'expires_at', exercise.expires_at, 'patients', coalesce(result, '[]'::jsonb), 'triage_mode', exercise.triage_mode,'review_released_at',exercise.review_released_at,
    'arrived_at', exercise.arrived_at, 'server_time', snapshot_time,'run_no',exercise.run_no,
    'join_code', traumasim_private.exercise_code(exercise.id, exercise.case_key, exercise.signing_key));
 end;

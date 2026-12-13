@@ -10,7 +10,7 @@
   };
   const sk = {
     red: 'SK I · Rot', yellow: 'SK II · Gelb', green: 'SK III · Grün',
-    black: 'SK Schwarz', affected: 'SK B · Betroffene'
+    black: 'SK Schwarz', affected: 'SK B · Betroffene', unaffected: 'Nicht betroffen'
   };
   const status = { ready: 'Bereit', running: 'Läuft', paused: 'Pausiert', finished: 'Beendet' };
   const source = { student_choice: 'Eigene SK-Auswahl', automatic: 'Automatische SK-Anzeige', instructor: 'Ausbilder' };
@@ -161,6 +161,13 @@
     title.append(node('p', 'MoinSim · Durchlauf ' + run + ' · ' + state, 'run-kicker'), node('h2', report.title), actions);
     const facts = node('dl', null, 'run-facts');
     record('Übung', 'Status', state);
+    const exam = report.triage_mode === 'exam';
+    const mode = {automatic:'Demonstration',choose:'Lernmodus',exam:'Überprüfungsmodus'}[report.triage_mode];
+    if (mode) {
+      record('Übung','Trainingsmodus',mode);
+      title.append(node('p',mode + (exam ? (report.review_released_at ?
+        ' · Auflösung freigegeben am ' + stamp(report.review_released_at) : ' · Keine Auflösung freigegeben') : '')));
+    }
     for (const [label, value, at] of [
       ['Eintreffen', stamp(report.arrived_at), report.arrived_at],
       [report.ended_at ? 'Ende' : 'Stand', stamp(report.ended_at || new Date().toISOString()), report.ended_at],
@@ -242,6 +249,7 @@
       }
     }
     add(report.arrived_at, 'Übung', 'Eintreffen');
+    if (exam) add(report.review_released_at,'Übung','Auflösung freigegeben');
     for (const event of events) {
       const [subject, detail] = describe(event, people);
       const observation = observationTime(event);
@@ -255,14 +263,15 @@
       const actions = [];
       const decisions = patient.triage_decisions || [];
       const origin = patient.first_triage_at ? source[patient.first_triage_source] || 'Unbekannt' : '';
-      for (const [field, description] of Object.entries(contacts)) {
+      for (const [field, original] of Object.entries(contacts)) {
+        const description = exam && field === 'first_finding' ? 'Gespräch beendet' : original;
         const at = patient[field + '_at'];
         if (!at) continue;
         if (field === 'first_triage') {
           if (!decisions.some(d => Date.parse(d.at) === Date.parse(at))) add(at, label, description + ' · ' + origin);
           record('Sichtungsquelle', label, origin, at);
         } else {
-          add(at, label, description);
+          if (!exam || field === 'first_contact' || !decisions.some(d => d.action_at === at)) add(at, label, description);
           if (field !== 'first_contact') actions.push(description + ' · ' + time(at));
         }
       }
@@ -271,7 +280,14 @@
       for (const decision of decisions) {
         const chosen = sk[decision.selection] || '–';
         const expected = sk[decision.target] || '–';
-        choices.push([label, time(decision.at), clock(decision.elapsed), chosen, expected]);
+        const action = decision.selection === 'affected' ? 'Binden und Betreuen' :
+          ['unaffected','black'].includes(decision.selection) ? 'Gespräch beendet' : 'Erstversorgung';
+        const note = decision.action_at ? action + ' · ' + time(decision.action_at) : 'Nicht bestätigt';
+        choices.push([label, time(decision.at), clock(decision.elapsed), chosen, expected, ...(exam ? [note] : [])]);
+        if (exam) {
+          record('Folgeaktion',label,note,decision.action_at,decision);
+          add(decision.action_at,label,action + ' · Auswahl ' + chosen,decision);
+        }
         const first = Date.parse(decision.at) === Date.parse(patient.first_triage_at);
         add(decision.at, label, (first ? 'Erste Sichtung · ' + origin + ' · ' : '') +
           'Gewählt ' + chosen + ' / Soll ' + expected, decision);
@@ -281,7 +297,7 @@
     table(patientBlock, 'Patientenstand', ['Patient', 'SK und Verlauf', 'Erstkontakt', 'Erste Sichtung', 'Maßnahmen'], patientRows);
     if (!choices.length) patientBlock.append(node('p', 'Keine einzelnen SK-Entscheidungen dokumentiert.'));
     table(patientBlock, 'Sichtungsentscheidungen zum Zeitpunkt der Auswahl',
-      ['Patient', timing ? 'Ab Eintreffen' : 'Ortszeit', 'Patientenuhr', 'Gewählt', 'Soll bei Auswahl'], choices);
+      ['Patient', timing ? 'Ab Eintreffen' : 'Ortszeit', 'Patientenuhr', 'Gewählt', 'Soll bei Auswahl', ...(exam ? ['Folgeaktion'] : [])], choices);
 
     const timeline = block('04 · Gemeinsamer Zeitverlauf');
     add(report.ended_at, 'Übung', 'Ende des Durchlaufs');

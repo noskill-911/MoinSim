@@ -1,0 +1,96 @@
+// Run from the repository root with Playwright available. Intercept every request.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+ const page=await browser.newPage({viewport:{width:360,height:820}});
+ const api=fs.readFileSync('trainer.html','utf8').match(/connect-src (https:\/\/[^; ]+)/)[1];
+ const errors=[], requests=[];
+ const cases=[1,10,23].map(no=>({no,title:'Testlage '+no,group:no>19?'tactic':'th',rev:1,published:true,modified:new Date().toISOString()}));
+ const courses=[];
+ let released=false,mode='exam',id,selection,action,revision=0;
+ page.setDefaultTimeout(6500);
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',async r=>{
+   const url=new URL(r.request().url()),file=url.pathname.slice(1);
+   if(file==='supabase-config.js')return r.fulfill({contentType:'text/javascript',body:
+    'window.TRAUMASIM_SUPABASE={url:"'+api+'",publishableKey:"mock"};'+
+    'localStorage.setItem("traumasim:trainer-session",JSON.stringify({id:"mock",access_token:"test",refresh_token:"test",deadline:Date.now()+86400000,until:Date.now()+86400000}))'});
+   if(file.startsWith('rest/')){
+     const x=r.request().postDataJSON()||{},p=x.p;
+     requests.push(x);
+     let result=[];
+     if(file.endsWith('moinsim_b3_trainer')){
+       if(x.p_action==='list')result={editor:true,cases,courses,files:[]};
+       if(x.p_action==='create'){
+         courses.push({...p,id:'course',used:0,invite:'a'.repeat(48),enabled:true});
+         result={id:'course'};
+       }
+     }
+     if(file.includes('traumasim_student')){
+       const matched=id&&x.p_selection===id;
+       const target=mode==='choose'?x.p_selection:(matched&&released);
+       result={exercise_id:'one',revision,elapsed:12,server_time:new Date().toISOString(),
+         status:'running',triage_mode:mode,triage_selectable:!released,review_released:released,
+         observation:'Ansprechbar',triage:target?{category:'red',red:true,reason:'Testvergleich'}:null,
+         first_finding_at:matched&&action?new Date().toISOString():null,
+         first_support_at:mode==='choose'&&action?new Date().toISOString():null};
+       if(file.endsWith('record_choice')){
+         id=x.p_event_id;selection=x.p_selection;result={recorded:true};
+       }
+       if(file.endsWith('mark_care')){
+         action=x.p_action;result={recorded:true,first_finding_at:new Date().toISOString()};
+       }
+     }
+     return r.fulfill({json:result});
+   }
+   if(url.hostname==='localhost'&&!file.includes('..')&&fs.existsSync(file)&&fs.statSync(file).isFile())return r.fulfill({path:file});
+   return r.fulfill({body:''});
+ });
+ try{
+   await page.goto('https://localhost/patient.html#code=test');
+   await page.click('[data-category=unaffected]');
+   await page.waitForSelector('#markCare');
+   assert.equal(selection,'unaffected');
+   assert.equal(await page.innerText('#markCare'),'Gespräch beenden');
+   await page.click('#markCare');
+   await page.click('#confirmCare');
+   await page.fill('#examReflection','Private Reflexion');
+   assert.equal(action,'finding:'+id);
+   assert(!await page.isVisible('#triageTargetLabel'));
+   released=true;
+   await page.waitForSelector('#showExamReview');
+   assert(!await page.isVisible('#triageTargetLabel'));
+   await page.click('#showExamReview');
+   await page.waitForSelector('#triageTargetLabel');
+   assert.match(await page.innerText('#triagePanel'),/Rot/);
+   assert(!JSON.stringify(requests).includes('Private Reflexion'));
+   revision++;mode='choose';released=false;action=null;
+   await page.reload();
+   await page.click('[data-category=green]');
+   assert(!await page.isVisible('#examReview'));
+   await page.waitForSelector('#markCare');
+   await page.click('#markCare');
+   await page.click('#confirmCare');
+   await page.waitForSelector('#examReflection');
+   assert(!await page.isVisible('#showExamReview'));
+   await page.goto('https://localhost/trainer.html?bereich=selbsttraining');
+   await page.click('[data-b3=courses]');
+   await page.click('[data-b3=create]');
+   await page.fill('#b3course [name=label]','Kurs A');
+   await page.selectOption('#b3course [name=scope]','custom');
+   const submit=page.locator('#b3course [type=submit]');
+   assert(await submit.isDisabled());
+   await page.check('[name=case_nos][value="10"]');
+   await page.check('[name=case_nos][value="23"]');
+   await submit.click();
+   await page.waitForSelector('#courseQR svg');
+   assert.deepEqual(courses[0].case_nos,[10,23]);
+   assert.match(await page.innerText('#b3view .qr'),/10, 23/);
+   assert.doesNotMatch(await page.innerText('#b3view .qr'),/Testlage/);
+   assert.deepEqual(errors,[]);
+   console.log('OK · own action, delayed comparison, private reflection, learning and custom QR');
+ }catch(e){console.error(errors, (await page.innerText('body')).slice(-700));throw e}
+ finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});

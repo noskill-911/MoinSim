@@ -97,3 +97,15 @@ body[data-training-mode=self] main.trainer-shell:has(#workspace){max-width:66rem
 #draftList small{margin-top:.25rem}
 #discardOnLogout{margin-top:1rem}
 @media print{#reviewDrafts{display:none!important}}
+#liveMode:not([hidden]){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem;margin:0 0 .75rem;padding:.75rem 1rem;border:1px solid var(--line);border-left:5px solid var(--blue);border-radius:.7rem;background:var(--surface);color:var(--ink)}
+#liveMode>div{flex:1 1 17rem}
+#liveMode strong{color:var(--navy)}
+#liveMode p{font-size:.92rem;margin:.2rem 0 0}
+#liveMode[data-mode=exam]{border-left-color:#d58b16}
+#liveMode[data-released=true]{border-left-color:#139574}
+#releaseMessage,#modeDescription{flex-basis:100%;grid-column:1/-1}
+#exerciseView.live-split #liveMode{grid-column:1/-1}
+#releaseReview{white-space:normal;overflow-wrap:anywhere}
+.triage.unaffected{background:#e2eef8;color:#163751}
+@media(max-width:40rem){#releaseReview{width:100%}}
+

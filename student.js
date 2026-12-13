@@ -50,6 +50,9 @@
     el('joinHint').hidden = false;
   };
   let snapshot = null;
+  const isExam = () => snapshot?.triage_mode === 'exam';
+  const canSelect = () => (snapshot?.triage_mode === 'choose' || (isExam() && !snapshot.review_released)) && snapshot.triage_selectable;
+  let reviewVisible = false;
   let busy = false;
   let choice = null;
   let choiceKey = null;
@@ -78,7 +81,8 @@
     timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
   });
   const triageLabels = {
-    red: 'SK I · Rot', yellow: 'SK II · Gelb', green: 'SK III · Grün', affected: 'SK B · Betroffene', black: 'SK Schwarz'
+    red: 'SK I · Rot', yellow: 'SK II · Gelb', green: 'SK III · Grün', affected: 'SK B · Betroffene', black: 'SK Schwarz',
+    unaffected: 'Nicht betroffen'
   };
 
   const roleActions = {
@@ -99,14 +103,39 @@
     }
   };
 
+  const examActions = {
+    medical: roleActions.medical,
+    support: {
+      field: 'first_support_at', heading: 'Binden und Betreuen', button: 'Binden und Betreuen eingeleitet',
+      question: 'Habt ihr das Binden und Betreuen der Person eingeleitet?',
+      confirm: 'Ja, Betreuung erfassen', recorded: 'Binden und Betreuen eingeleitet'
+    },
+    finding: {
+      field: 'first_finding_at', heading: 'Gespräch', button: 'Gespräch beenden',
+      question: 'Möchtest du das Gespräch mit dieser Person beenden?',
+      confirm: 'Ja, Gespräch beenden', recorded: 'Gespräch beendet'
+    }
+  };
+
+  function resetReview() {
+    reviewVisible = false;
+    el('examReflection').value = '';
+    el('examNextTime').value = '';
+  }
+
+  function validSelection(selection) {
+    return Object.hasOwn(triageLabels, selection) && (selection !== 'unaffected' || isExam());
+  }
+
   function restoreChoice() {
     if (preview || !choiceKey) return;
     try {
       const saved = JSON.parse(localStorage.getItem(choiceKey));
-      if (saved?.revision === snapshot.revision && Object.hasOwn(triageLabels, saved.selection)) {
+      if (saved?.revision === snapshot.revision && validSelection(saved.selection)
+          && (!isExam() || (typeof saved.id === 'string' && saved.id))) {
         const revealAt = Number.isFinite(saved.revealAt) ? Math.min(saved.revealAt, Date.now() + revealDelay) : 0;
-        if (choice?.selection !== saved.selection || choice.revealAt !== revealAt) {
-          applyChoice({ selection: saved.selection, revealAt });
+        if (choice?.selection !== saved.selection || choice.revealAt !== revealAt || (isExam() && saved.id !== choice.id)) {
+          applyChoice({ selection: saved.selection, revealAt, id: saved.id });
         }
       } else if (saved?.revision < snapshot.revision) {
         localStorage.removeItem(choiceKey);
@@ -116,11 +145,19 @@
 
   function applyChoice(nextChoice) {
     choice = nextChoice;
-    if (snapshot.triage_mode === 'choose') snapshot.triage = null;
+    resetReview();
+    if (isExam()) {
+      if (careDialog.open) careDialog.close();
+      careError = '';
+      // The action and results belong to a single decision, even within the same revision.
+      for (const action of Object.values(roleActions)) snapshot[action.field] = null;
+      snapshot.monitor = snapshot.vitals = snapshot.primary_survey = null;
+    }
+    if (snapshot.triage_mode === 'choose' || isExam()) snapshot.triage = null;
   }
 
-  function saveChoice(selection, revealAt) {
-    applyChoice({ selection, revealAt });
+  function saveChoice(selection, revealAt, id) {
+    applyChoice({ selection, revealAt, id });
     if (preview || !choiceKey) return;
     try {
       const saved = JSON.parse(localStorage.getItem(choiceKey));
@@ -142,7 +179,7 @@
     if (!choiceKey || preview) return;
     try {
       const saved = JSON.parse(sessionStorage.getItem(choiceKey + ':pending'));
-      if (saved?.revision === snapshot.revision && Object.hasOwn(triageLabels, saved.selection)
+      if (saved?.revision === snapshot.revision && validSelection(saved.selection)
           && typeof saved.id === 'string' && Number.isFinite(saved.revealAt)) {
         pendingChoice = saved;
         changingChoice = Boolean(choice);
@@ -155,7 +192,7 @@
 
   async function recordChoice() {
     if (!pendingChoice || recordingChoice || preview || !code || connectionInterrupted
-        || snapshot?.triage_mode !== 'choose' || !snapshot.triage_selectable) return;
+        || !canSelect()) return;
     const event = pendingChoice;
     recordingChoice = true;
     choiceMessage = 'Sichtung wird gespeichert …';
@@ -167,14 +204,16 @@
       });
       if (pendingChoice !== event) return;
       clearPendingChoice();
-      if (snapshot?.revision !== event.revision || snapshot.triage_mode !== 'choose') return;
+      // The instructor may release the comparison while a successful save is in flight.
+      if (snapshot?.revision !== event.revision || (!canSelect() && !isExam())) return;
       if (result.recorded) {
-        saveChoice(event.selection, event.revealAt);
+        saveChoice(event.selection, event.revealAt, isExam() ? event.id : undefined);
         changingChoice = false;
         choiceMessage = '';
         render();
         el('triageOwnChoice').focus({ preventScroll: true });
-        scheduleReveal();
+        if (isExam()) void synchronize();
+        else scheduleReveal();
       } else {
         choiceMessage = 'Der Übungsstand hat sich geändert. Prüfe die aktuelle Sichtung.';
         void synchronize();
@@ -253,15 +292,23 @@
     clock.textContent = berlinClock.format(wallTime);
   }
 
-  function receiveSnapshot(data) {
+  function receiveSnapshot(data, assessedId) {
     const previousRevision = snapshot?.revision;
-    const nextKey = data.exercise_id ? 'traumasim:triage:' + data.exercise_id + ':' + patientId : null;
-    if (snapshot && nextKey === choiceKey && previousRevision === data.revision) {
+    const exam = data.triage_mode === 'exam';
+    const nextKey = data.exercise_id ? 'traumasim:triage:' + data.exercise_id + ':' + patientId + (exam ? ':exam' : '') : null;
+    const sameRun = snapshot && nextKey === choiceKey && previousRevision === data.revision;
+    if (exam && (!sameRun || !assessedId || assessedId !== choice?.id)) {
+      // Initial reads and late replies for an earlier decision cannot unlock this one.
+      data.triage = data.monitor = data.vitals = data.primary_survey = null;
+      for (const action of Object.values(roleActions)) data[action.field] = sameRun ? snapshot[action.field] : null;
+    }
+    if (sameRun) {
       // A read already in flight can arrive after this device confirmed an action.
       for (const action of Object.values(roleActions)) data[action.field] ??= snapshot[action.field];
     }
     snapshot = data;
-    if (choiceKey !== nextKey || previousRevision !== data.revision) {
+    if (!sameRun) {
+      resetReview();
       if (careDialog.open) careDialog.close();
       careError = '';
       triagePending = null;
@@ -273,9 +320,9 @@
       restorePendingChoice();
       scheduleReveal();
     }
-    if (data.triage_mode !== 'choose' || !data.triage_selectable) {
+    if (!canSelect()) {
       changingChoice = false;
-      if (pendingChoice) {
+      if (pendingChoice && !(exam && recordingChoice)) {
         clearPendingChoice();
         choiceMessage = '';
       }
@@ -316,17 +363,48 @@
     });
   }
 
+  function renderExam() {
+    const exam = isExam();
+    const released = exam && snapshot.review_released;
+    const confirmed = choice && Object.values(roleActions).some(item => snapshot[item.field]);
+    const reflectLearning = snapshot?.triage_mode === 'choose' && confirmed && snapshot.triage && Date.now() >= choice.revealAt;
+    const status = el('examStatus');
+    status.hidden = !exam;
+    const message = !exam ? '' : preview ? 'Überprüfungsmodus · In der Vorschau wird keine Sichtung gespeichert.'
+      : !released ? 'Überprüfungsmodus · Die Übungsleitung gibt den Vergleich später frei.'
+      : choice ? 'Überprüfungsmodus · Vergleich freigegeben. Du findest ihn unter „Deine Reflexion“.'
+        : 'Überprüfungsmodus · Sichtung beendet. Hier liegt keine eigene Entscheidung vor.';
+    if (status.textContent !== message) status.textContent = message;
+    el('examReview').hidden = preview || changingChoice || (!reflectLearning && (!exam || !choice || (!confirmed && !released)));
+    const targetAvailable = released && Boolean(triageLabels[snapshot.triage?.category]);
+    if (!released) reviewVisible = false;
+    const note = el('examReviewStatus');
+    const text = reflectLearning ? 'Vergleiche deine Auswahl mit der angezeigten Soll-Sichtung.' :
+      !released ? 'Der Vergleich wird von der Übungsleitung freigegeben.'
+      : !targetAvailable ? 'Die Soll-Sichtung ist für diese Entscheidung noch nicht verfügbar.'
+        : reviewVisible ? 'Der Vergleich steht oben bei deiner Sichtung.' : 'Du kannst deine Sichtung jetzt vergleichen.';
+    if (note.textContent !== text) note.textContent = text;
+    el('showExamReview').hidden = !targetAvailable || reviewVisible;
+    el('examTakeaway').hidden = !reviewVisible && !reflectLearning;
+  }
+
   function renderTriage() {
+    const exam = isExam();
     const choosing = snapshot?.triage_mode === 'choose';
-    const comparing = Boolean(choosing && snapshot.triage_selectable && choice);
-    const showButtons = choosing && snapshot.triage_selectable && (!choice || changingChoice);
-    const result = choosing && (!comparing || changingChoice || Date.now() < choice.revealAt) ? null : snapshot?.triage;
+    const comparing = Boolean((exam || (choosing && snapshot.triage_selectable)) && choice);
+    const showButtons = canSelect() && (!choice || changingChoice);
+    const result = exam ? (comparing && snapshot.review_released && reviewVisible ? snapshot.triage : null)
+      : choosing && (!comparing || changingChoice || Date.now() < choice.revealAt) ? null : snapshot?.triage;
     const category = result && (result.category ?? (result.red ? 'red' : 'yellow'));
-    const reason = snapshot?.first_care_at ? result?.reason ?? '' : '';
-    const condition = result?.condition ?? (comparing ? snapshot.observation : '') ?? '';
+    const reason = exam || snapshot?.first_care_at ? result?.reason ?? '' : '';
+    const condition = exam ? '' : result?.condition ?? (comparing ? snapshot.observation : '') ?? '';
     el('triageChoicePanel').hidden = !showButtons;
+    el('triageChoicePrompt').textContent = exam
+      ? preview ? 'Du kannst die Auswahl ausprobieren.' : 'Wähle deine Sichtung und bestätige anschließend die passende Maßnahme.'
+      : 'Tippe auf deine Sichtungskategorie. Die Soll-SK erscheint nach vier Sekunden.';
     el('cancelTriageChange').hidden = !changingChoice || Boolean(pendingChoice);
     for (const button of el('triageChoiceButtons').children) {
+      if (button.dataset.category === 'unaffected') button.hidden = !exam;
       button.disabled = connectionInterrupted || Boolean(pendingChoice) || recordingChoice;
     }
     el('retryChoice').hidden = !pendingChoice || recordingChoice;
@@ -337,16 +415,18 @@
     el('triageObservation').textContent = showButtons ? snapshot.observation ?? '' : '';
     el('triagePanel').hidden = !comparing && !result;
     el('triageAutoLabel').hidden = comparing;
-    el('triageComparison').classList.toggle('is-comparison', comparing);
+    el('triageBox').hidden = exam && !result;
+    el('triageComparison').classList.toggle('is-comparison', comparing && (!exam || Boolean(result)));
     el('triageOwnBox').hidden = !comparing;
     el('triageOwnBox').className = comparing ? 'triage ' + choice.selection : 'triage';
     el('triageOwnChoice').textContent = comparing ? triageLabels[choice.selection] : '';
-    el('triageTargetLabel').hidden = !comparing;
+    el('triageTargetLabel').hidden = !comparing || (exam && !result);
     const pending = el('triageChoicePending');
-    pending.hidden = !comparing || Boolean(result);
+    pending.hidden = exam || !comparing || Boolean(result);
     const pendingText = changingChoice ? 'Wartet auf deine neue Auswahl' : 'Wird gleich aufgedeckt …';
     if (pending.textContent !== pendingText) pending.textContent = pendingText;
-    el('changeTriageChoice').hidden = !comparing || changingChoice;
+    el('changeTriageChoice').hidden = !comparing || changingChoice || !canSelect();
+    el('changeTriageChoice').disabled = exam && (careBusy || connectionInterrupted);
     el('triageBox').className = 'triage' + (category ? ' ' + category : comparing ? ' pending' : '');
     const label = triageLabels[category] ?? '';
     if (el('triage').textContent !== label) el('triage').textContent = label;
@@ -358,6 +438,12 @@
   }
 
   function revealedCareAction() {
+    if (isExam()) {
+      if (preview || !choice || changingChoice || !canSelect()) return null;
+      if (choice.selection === 'affected') return 'support';
+      if (['black', 'unaffected'].includes(choice.selection)) return 'finding';
+      return 'medical';
+    }
     if (preview || !snapshot?.triage || changingChoice) return null;
     if (snapshot.triage_mode === 'choose' && (!choice || Date.now() < choice.revealAt)) return null;
     const category = snapshot.triage.category ?? (snapshot.triage.red ? 'red' : 'yellow');
@@ -368,12 +454,14 @@
 
   function renderCare() {
     const key = revealedCareAction();
-    const action = roleActions[key];
-    const recorded = Object.values(roleActions).filter(item => !preview && snapshot?.[item.field])
+    const actions = isExam() ? examActions : roleActions;
+    const action = actions[key];
+    const recorded = Object.values(actions).filter(item => !preview && snapshot?.[item.field])
       .sort((a, b) => Date.parse(snapshot[a.field]) - Date.parse(snapshot[b.field]));
     const canMark = action && !snapshot[action.field];
     if (careDialog.open && (!canMark || confirmedAction !== key || connectionInterrupted)) careDialog.close();
-    el('carePanel').hidden = !action && !recorded.length;
+    const incomplete = isExam() && !preview && snapshot.review_released && choice && !recorded.length;
+    el('carePanel').hidden = !action && !recorded.length && !incomplete;
     el('careHeading').textContent = action?.heading ?? 'Dokumentierte Maßnahmen';
     el('markCare').hidden = !canMark;
     el('markCare').disabled = careBusy || connectionInterrupted;
@@ -383,14 +471,15 @@
       el('confirmCare').textContent = action.confirm;
     }
     const entries = recorded.map(item => item.recorded + ' um ' + berlinClock.format(Date.parse(snapshot[item.field])) + ' Uhr.');
-    if (careError) entries.push(careError);
+    if (incomplete) entries.push('Keine Maßnahme bestätigt.');
+    else if (careError) entries.push(careError);
     const text = entries.join(' ');
     if (el('careStatus').textContent !== text) el('careStatus').textContent = text;
     el('careStatus').hidden = !text;
   }
 
   function render() {
-    const careConfirmed = Boolean(snapshot?.first_care_at);
+    const careConfirmed = Boolean(snapshot?.first_care_at && (!isExam() || (choice && !changingChoice && ['red', 'yellow', 'green'].includes(choice.selection))));
     const brief = snapshot && { ...(snapshot.brief ?? preset), ...snapshot.current_voice };
     const identity = snapshot?.identity;
     el('caseTitle').textContent = brief?.title ?? defaultTitle;
@@ -413,7 +502,8 @@
     el('patientQuestions').hidden = !questions.trim();
     el('storyPanel').hidden = !story.trim() && !questions.trim();
     api.renderPrimarySurvey(el('patientPrimarySurvey'), careConfirmed ? snapshot.primary_survey : null);
-    el('startPatient').hidden = preview || snapshot?.status !== 'ready';
+    el('startPatient').hidden = preview || snapshot?.status !== 'ready' || (isExam() && snapshot.review_released);
+    renderExam();
     renderTriage();
     scheduleAutomaticTriageMark();
     renderCare();
@@ -467,25 +557,27 @@
     const query = { p_case: caseId, p_patient: patientId, p_code: code };
     try {
       if (revision !== undefined && !preview) pendingStartRevision = revision;
-      const canAssess = () => snapshot?.triage_mode === 'choose' && snapshot.triage_selectable && choice && Date.now() >= choice.revealAt;
+      const canAssess = () => isExam() ? Boolean(choice?.id && !preview)
+        : snapshot?.triage_mode === 'choose' && snapshot.triage_selectable && choice && Date.now() >= choice.revealAt;
       const assess = async () => {
         const requestedChoice = choice;
-        const data = await api.studentAssess({ ...query, p_selection: requestedChoice.selection, p_seen_revision: snapshot.revision });
+        const selected = isExam() ? requestedChoice.id : requestedChoice.selection;
+        const data = await api.studentAssess({ ...query, p_selection: selected, p_seen_revision: snapshot.revision });
         if (choice !== requestedChoice && data.triage_mode === 'choose') data.triage = null;
-        return data;
+        receiveSnapshot(data, requestedChoice.id);
       };
       const useAssessment = pendingStartRevision === undefined && canAssess();
-      const request = useAssessment ? assess() : api.student({ ...query, p_start_revision: pendingStartRevision });
-      receiveSnapshot(await request);
+      if (useAssessment) await assess();
+      else receiveSnapshot(await api.student({ ...query, p_start_revision: pendingStartRevision }));
       pendingStartRevision = undefined;
       const firstVisit = openPending;
       openPending = false;
-      if (firstVisit && snapshot.status === 'ready') {
+      if (firstVisit && snapshot.status === 'ready' && !(isExam() && snapshot.review_released)) {
         pendingStartRevision = snapshot.revision;
         receiveSnapshot(await api.student({ ...query, p_start_revision: pendingStartRevision }));
         pendingStartRevision = undefined;
       }
-      if (!useAssessment && canAssess() && !snapshot.triage) receiveSnapshot(await assess());
+      if (!useAssessment && canAssess() && !snapshot.triage) await assess();
       if (!preview && !exerciseCode && !stationKind) {
         try { sessionStorage.setItem(storageKey, code); } catch {}
       }
@@ -526,6 +618,7 @@
         code = null;
       }
       snapshot = null;
+      resetReview();
       render();
       el('syncStatus').textContent = error.message;
     } finally {
@@ -535,6 +628,12 @@
     }
   }
 
+  el('showExamReview').addEventListener('click', () => {
+    if (!isExam() || !snapshot.review_released || !snapshot.triage || !choice || preview) return;
+    reviewVisible = true;
+    render();
+    el('triage').focus();
+  });
   el('markCare').addEventListener('click', () => {
     const key = revealedCareAction();
     if (!key || careBusy || connectionInterrupted || snapshot[roleActions[key].field] || careDialog.open) return;
@@ -550,12 +649,15 @@
     if (!snapshot || snapshot.revision !== careRevision || action !== revealedCareAction()
         || !action || snapshot[roleActions[action].field] || careBusy || connectionInterrupted) return;
     const revision = careRevision;
+    const decisionId = isExam() ? choice.id : null;
+    const current = () => snapshot?.revision === revision && (!decisionId || choice?.id === decisionId);
     careBusy = true;
     careError = '';
     render();
     try {
-      const result = await api.studentMarkCare({ p_case: caseId, p_patient: patientId, p_code: code, p_seen_revision: revision, p_action: action });
-      if (snapshot?.revision === revision) {
+      const result = await api.studentMarkCare({ p_case: caseId, p_patient: patientId, p_code: code, p_seen_revision: revision,
+        p_action: decisionId ? action + ':' + decisionId : action });
+      if (current()) {
         if (result.recorded) {
           for (const { field } of Object.values(roleActions)) {
             if (result[field]) snapshot[field] = result[field];
@@ -563,7 +665,7 @@
         } else careError = 'Zeitpunkt nicht gespeichert. Bitte erneut versuchen.';
       }
     } catch {
-      if (snapshot?.revision === revision) careError = 'Zeitpunkt nicht gespeichert. Bitte erneut versuchen.';
+      if (current()) careError = 'Zeitpunkt nicht gespeichert. Bitte erneut versuchen.';
     } finally {
       careBusy = false;
       render();
@@ -585,11 +687,11 @@
   });
   el('triageChoiceButtons').addEventListener('click', (event) => {
     const selection = event.target.closest('button[data-category]')?.dataset.category;
-    if (snapshot?.triage_mode !== 'choose' || !snapshot.triage_selectable || connectionInterrupted
-      || pendingChoice || recordingChoice || !Object.hasOwn(triageLabels, selection)) return;
+    if (!canSelect() || connectionInterrupted
+      || pendingChoice || recordingChoice || !validSelection(selection)) return;
     restoreChoice();
     if (choice && !changingChoice) return;
-    const revealAt = Date.now() + revealDelay;
+    const revealAt = isExam() ? 0 : Date.now() + revealDelay;
     if (preview) {
       saveChoice(selection, revealAt);
       changingChoice = false;

@@ -1,11 +1,12 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://pekluohczuojlyxsvght.supabase.co; base-uri 'none'; form-action 'none'">
-<title>MoinSim · Patientenansicht</title><script src="theme.js"></script><link rel="stylesheet" href="style.css?v=exercise-workflow-2"></head><body><main id="content">
+<title>MoinSim · Patientenansicht</title><script src="theme.js"></script><link rel="stylesheet" href="style.css?v=exercise-workflow-2"><link rel="stylesheet" href="exam.css?v=exam-1"></head><body><main id="content">
 <div class="panel page-banner"><div class="banner-topline">
   <span class="banner-label muted">MOINSIM · LIVE-TRAINING · PATIENT</span>
   <button type="button" class="theme-toggle" data-theme-toggle hidden></button>
 </div><h1 id="caseTitle">Übungslage</h1><h2 id="patientTitle" class="patient-station-title"></h2><p id="patientIdentityDetails" class="patient-identity-details muted small" hidden></p><p id="patientPlace" class="muted small" hidden></p><p id="intro"></p>
 <div id="storyPanel" hidden><details open><summary>Patientenaussage</summary><blockquote id="story" class="story-text"></blockquote><p id="patientQuestions" hidden><strong>Auf Nachfrage:</strong> <span id="questions"></span></p></details></div>
 <p id="syncStatus" role="status">Verbindung zur Übung wird geprüft …</p>
+<p id="examStatus" role="status" hidden></p>
 <p id="previewBanner" class="muted" hidden>Schüler-Vorschau · Der Verlauf wird hier nur angezeigt.</p>
 <p id="connectionNotice" class="warning" role="status" hidden></p>
 <button id="retryConnection" type="button" hidden>Erneut verbinden</button>
@@ -21,6 +22,7 @@
   <button class="triage triage-choice yellow" type="button" data-category="yellow">SK II · Gelb</button>
   <button class="triage triage-choice green" type="button" data-category="green">SK III · Grün</button>
   <button class="triage triage-choice affected" type="button" data-category="affected">SK B · Betroffene</button>
+  <button class="triage triage-choice unaffected" type="button" data-category="unaffected" hidden>Nicht betroffen</button>
   <button class="triage triage-choice black" type="button" data-category="black">SK Schwarz</button>
 </div>
 <button id="retryChoice" type="button" class="action-secondary" hidden>Sichtung erneut speichern</button>
@@ -37,7 +39,7 @@
     <div id="triageBox" class="triage">
       <span id="triageTargetLabel" class="triage-caption" hidden>Soll-SK</span>
       <div role="status">
-        <strong id="triage"></strong>
+        <strong id="triage" tabindex="-1"></strong>
         <span id="triageChoicePending" hidden>Wird gleich aufgedeckt …</span>
       </div>
     </div>
@@ -76,6 +78,18 @@
   <p class="muted small" data-survey-note hidden></p>
 </section>
 <div id="clockPanel" class="panel" hidden><div class="muted small">Gemeinsame Patientenzeit: <span id="elapsed">00:00</span></div></div>
+<section class="panel" id="examReview" aria-labelledby="examReviewTitle" hidden>
+  <h2 id="examReviewTitle">Deine Reflexion</h2>
+  <p class="muted small" id="examPrivacy">Deine Notizen sind freiwillig. Sie bleiben auf dieser Seite und werden beim Neuladen oder bei einer neuen Sichtung gelöscht.</p>
+  <label for="examReflection">Welche Beobachtung war für deine Entscheidung ausschlaggebend?</label>
+  <textarea id="examReflection" rows="2" maxlength="1500" autocomplete="off" spellcheck="false" aria-describedby="examPrivacy"></textarea>
+  <p id="examReviewStatus" role="status"></p>
+  <button type="button" id="showExamReview" aria-controls="triageComparison" hidden>Mit der Soll-Sichtung vergleichen</button>
+  <div id="examTakeaway" hidden>
+    <label for="examNextTime">Was würdest du beim nächsten Mal beibehalten oder anders machen?</label>
+    <textarea id="examNextTime" rows="2" maxlength="1500" autocomplete="off" spellcheck="false" aria-describedby="examPrivacy"></textarea>
+  </div>
+</section>
 <p class="muted small">Nur für Ausbildung. Simulierte Werte und Kategorien sind keine klinische Prognose und keine validierte Umsetzung des Hamburger mSTaRT-Verfahrens.</p>
 <p id="patientIdentitySource" class="patient-name-source muted small" hidden></p>
-</main><script src="patients.js?v=patient-identity"></script><script src="supabase-config.js"></script><script src="sync.js?v=role-actions"></script><script src="student.js?v=care-monitor-1"></script></body></html>
+</main><script src="patients.js?v=patient-identity"></script><script src="supabase-config.js"></script><script src="sync.js?v=role-actions"></script><script src="student.js?v=exam-1"></script></body></html>

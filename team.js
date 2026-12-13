@@ -9,7 +9,7 @@ window.MoinTeam = (() => {
   };
   const categories = {
     automatic: 'Automatischer Verlauf', green: 'SK III · Grün', yellow: 'SK II · Gelb',
-    red: 'SK I · Rot', affected: 'SK B · Betroffene', black: 'SK Schwarz'
+    red: 'SK I · Rot', affected: 'SK B · Betroffene', black: 'SK Schwarz', unaffected: 'Nicht betroffen'
   };
   const states = { ready: 'Bereit', running: 'Läuft', paused: 'Pausiert', finished: 'Beendet' };
   const time = new Intl.DateTimeFormat('de-DE', {
@@ -206,7 +206,7 @@ window.MoinTeam = (() => {
       item.choice.textContent = 'Letzte Trupp-SK · ' + (last ? categories[last.selection] + ' um ' + stamp(last.at) : '–');
       const times = [
         ['Erstkontakt', p.first_contact_at], ['Erste Sichtung', p.first_triage_at],
-        ['Erstversorgung', p.first_care_at], ['Betreuung', p.first_support_at], ['Feststellung SK Schwarz', p.first_finding_at]
+        ['Erstversorgung', p.first_care_at], ['Betreuung', p.first_support_at], [data.triage_mode === 'exam' ? 'Gespräch beendet' : 'Feststellung SK Schwarz', p.first_finding_at]
       ];
       item.events.replaceChildren(...times.filter(([, at], i) => at || i < 3)
         .flatMap(([label, at]) => [node('dt', label), node('dd', stamp(at))]));

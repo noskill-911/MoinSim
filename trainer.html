@@ -12,8 +12,8 @@
   <link rel="stylesheet" href="run-report.css?v=stabil1">
   <link rel="stylesheet" href="team.css?v=runs1">
   <link rel="stylesheet" href="b3.css?v=5">
-  <link rel="stylesheet" href="navigation.css?v=stabil1">
-  <link rel="stylesheet" href="b3-versions.css?v=1">
+  <link rel="stylesheet" href="navigation.css?v=modus1">
+  <link rel="stylesheet" href="b3-versions.css?v=2">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -342,14 +342,16 @@
           </details>
         </section>
         <section id="triageSettings" class="panel" hidden>
-          <h2>Sichtung in der Schüleransicht</h2>
+          <h2>Trainingsmodus für die Sichtung</h2>
           <form id="triageSettingsForm">
-            <label for="triageMode">Wann erscheint die Sichtungskategorie?</label>
-            <select id="triageMode">
-              <option value="automatic">Automatisch nach der Wartezeit</option>
-              <option value="choose">Eigene Sichtung vor Auflösung</option>
+            <label for="triageMode">Wie sollen die Teilnehmenden sichten?</label>
+            <select id="triageMode" aria-describedby="modeDescription">
+              <option value="automatic">Demonstration · automatische Sichtung</option>
+              <option value="choose">Lernmodus · eigene Sichtung mit Auflösung</option>
+              <option value="exam">Überprüfungsmodus · Auflösung am Ende</option>
             </select>
-            <button type="submit">Sichtungseinstellung speichern</button>
+            <button type="submit">Trainingsmodus speichern</button>
+            <p id="modeDescription" class="muted small"></p>
             <p id="triageSettingsFeedback" class="trainer-feedback" role="status"></p>
           </form>
         </section>
@@ -389,6 +391,11 @@
         <h2 id="noExercisePatientsTitle" tabindex="-1">Patientenübersicht</h2>
         <p>Wähle eine aktive Übung aus oder lege eine neue an.</p>
         <button id="pickLive" type="button">Zu den Übungen</button>
+      </section>
+      <section id="liveMode" aria-label="Aktueller Trainingsmodus" hidden>
+        <div><strong id="liveModeName"></strong><p id="liveModeHint"></p></div>
+        <button id="releaseReview" type="button" hidden>Auflösung freigeben</button>
+        <p id="releaseMessage" role="status" hidden></p>
       </section>
       <nav id="commandNavigation" class="command-nav" aria-label="Ansicht in der Live-Übung" hidden>
         <button id="showLivePatients" class="action-secondary" type="button" aria-controls="patientWorkspace" aria-pressed="true">Patienten</button>
@@ -786,11 +793,11 @@
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=clinical-values"></script>
 <script src="leadership.js?v=stabil1"></script>
-<script src="run-report.js?v=stabil1"></script>
-<script src="team.js?v=runs1"></script>
+<script src="run-report.js?v=modus1"></script>
+<script src="team.js?v=modus1"></script>
 <script src="observation.js?v=stabil1"></script>
 <script src="b3-common.js?v=1"></script>
-<script src="b3-admin.js?v=8"></script>
-<script src="trainer.js?v=stabil1"></script>
+<script src="b3-admin.js?v=9"></script>
+<script src="trainer.js?v=modus1"></script>
 </body>
 </html>

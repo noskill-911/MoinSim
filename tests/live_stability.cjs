@@ -36,6 +36,14 @@ const assert = require('node:assert/strict');
       if (a === 'list') res = exercises;
       if (a === 'list_overview') res = {active:exercises,inactive:[],templates:[]};
       if (a === 'status') res = ex;
+      if (a === 'set_triage_mode') {
+        ex.triage_mode = x.p_title;
+        res = ex;
+      }
+      if (a === 'release_review' && x.p_title === '1') {
+        ex.review_released_at = new Date().toISOString();
+        res = ex;
+      }
       if (a === 'members' || a === 'list_templates') res = [];
       if (file.endsWith('_observation')) {
         res = sheets[x.p_session];
@@ -161,10 +169,42 @@ const assert = require('node:assert/strict');
     p.once('dialog',d=>d.accept());
     await click('#offlineSummary button');
     await p.waitForSelector('#reviewDrafts',{state:'hidden'});
+    await click('#showManagement');
+    await p.locator('[data-management-action=configure]').nth(1).click();
+    await p.selectOption('#triageMode','exam');
+    await click('#triageSettingsForm button');
+    await p.waitForFunction(()=>document.querySelector('#triageSettingsFeedback').textContent.includes('Überprüfungsmodus'));
+    await click('#showExercise');
+    await see('#releaseReview:disabled');
+    const at = new Date().toISOString();
+    exercises[1].patients = [{
+      id:'fahrer',name:'Testperson',status:'running',category:'affected',triage_mode:'exam',
+      revision:0,elapsed:20,model:{affected:true,name:'Testperson',duration:2700},first_contact_at:at,
+      first_triage_at:at,first_triage_source:'student_choice',first_finding_at:at,
+      triage_decisions:[{elapsed:10,at,selection:'unaffected',target:'affected',action_at:at}]
+    }];
+    await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await see('#releaseReview:enabled');
+    assert.match(await p.innerText('#liveModeHint'),/1 von 1/);
+    p.once('dialog',d=>d.dismiss());
+    await click('#releaseReview');
+    assert.equal(exercises[1].review_released_at,undefined);
+    p.once('dialog',d=>d.accept());
+    await click('#releaseReview');
+    await p.waitForSelector('#liveMode[data-released=true]');
+    assert.equal(await p.isVisible('#releaseReview'),false);
+    await click('#showRun');
+    await see('.run-actions');
+    const examCsv = await download('.run-actions button:last-child');
+    assert.match(examCsv,/Nicht betroffen/);
+    assert.match(examCsv,/Gespräch beendet/);
+    assert.match(examCsv,/Auflösung freigegeben/);
+    assert.doesNotMatch(examCsv,/SK Schwarz festgestellt/);
+    await click('#closeRun');
     await click('#logout');
     await see('#login');
     assert.deepEqual(errors,[]);
-    console.log('OK · session switching, recovery, offline timestamps, export refresh, CSV, print, reset and logout');
+    console.log('OK · session switching, recovery, offline timestamps, export refresh, CSV, print, reset, review release, exam report and logout');
   } catch (e) {
     console.error(errors,await p.locator('body').innerText().then(s=>s.slice(0,800)),await p.textContent('#commandStatus'));
     throw e;

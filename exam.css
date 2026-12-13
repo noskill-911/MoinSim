@@ -1,0 +1,29 @@
+#examStatus {
+  border-top: 1px solid #ffffff55;
+  padding-top: .65rem;
+  margin-bottom: 0;
+  font-weight: 650;
+}
+.triage.unaffected {
+  background: var(--surface);
+  border-color: var(--input-line);
+  color: var(--ink);
+}
+#examReview label {
+  display: block;
+  margin: .7rem 0 .3rem;
+  font-weight: 650;
+}
+#examReview textarea {
+  display: block;
+  font: inherit;
+  resize: vertical;
+}
+#examReviewStatus {
+  margin-bottom: .45rem;
+}
+@media (min-width: 33rem) {
+  .triage-choices:has(.unaffected:not([hidden])) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

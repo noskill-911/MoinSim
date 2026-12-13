@@ -2,7 +2,7 @@ window.mountB3 = function(call){
  'use strict';
  const {esc:e,number:num,date,button:b,asset,as64,download,copy}=B3;
  const $=id=>document.getElementById(id),panel=$('b3admin'),view=$('b3view'),message=$('b3notice');
- const scopes={all:'Gesamter Bestand',th:'Führungsvorgang',tactic:'Taktische Ausrichtung'};
+ const scopes={all:'Gesamter Bestand',th:'Führungsvorgang',tactic:'Taktische Ausrichtung',custom:'Eigene Auswahl'};
  const levels=['Lernziel','Einspielzeitpunkt','Kriterium 1','Kriterium 2','Kriterium 3','Vertretbare Alternative','Kritischer Prüfpunkt','Reflexionsfrage'];
  let data,busy=false,tab='library',draft,active,dirty=false,session=0,searchTerm='',versionFilter='all';
  const top=()=>{if(!panel.hidden)window.scrollTo(0,0)};
@@ -36,7 +36,7 @@ window.mountB3 = function(call){
   page('<div class="line">'+b('create','Lehrgang anlegen',true)+b('courses','Aktualisieren')+'</div><p>Neue Durchläufe verwenden die aktuelle Freigabe. Begonnene Durchläufe behalten ihren Stand. Drei Kalendermonate je Zugang ab Aktivierung. Alle Zeitangaben gelten für Hamburg.</p>'+
    (data.courses.length?data.courses.map(c=>{
     const now=Date.now(),state=!c.enabled?'Deaktiviert':now<Date.parse(c.opens)?'Geplant':c.stops&&now>=Date.parse(c.stops)?'Beendet':now>=Date.parse(c.enroll_until)?'Anmeldung beendet':'Freigeschaltet';
-    return '<article class="tile"><span class="tag">'+state+' · '+e(scopes[c.scope])+'</span><h3>'+e(c.label)+'</h3><div>'+c.used+' / '+c.seats+' Plätze belegt</div><p>Anmeldung vom '+date(c.opens)+' bis '+date(c.enroll_until)+' Uhr'+(c.stops?'<br>Lehrgangsende am '+date(c.stops)+' Uhr':'')+'</p><div class="line">'+b('qr:'+c.id,'Lehrgangs-QR',true)+b('edit:'+c.id,'Bearbeiten')+b('members:'+c.id,'Zugänge')+b('switch:'+c.id,c.enabled?'Deaktivieren':'Aktivieren')+'</div></article>'
+    return '<article class="tile"><span class="tag">'+state+' · '+e(scopes[c.scope])+'</span><h3>'+e(c.label)+'</h3>'+packageSummary(c)+'<div>'+c.used+' / '+c.seats+' Plätze belegt</div><p>Anmeldung vom '+date(c.opens)+' bis '+date(c.enroll_until)+' Uhr'+(c.stops?'<br>Lehrgangsende am '+date(c.stops)+' Uhr':'')+'</p><div class="line">'+b('qr:'+c.id,'Lehrgangs-QR',true)+b('edit:'+c.id,'Bearbeiten')+b('members:'+c.id,'Zugänge')+b('switch:'+c.id,c.enabled?'Deaktivieren':'Aktivieren')+'</div></article>'
    }).join('<br>'):'<p class="hint">Legt euren ersten Lehrgang an und zeigt den QR-Code am Ende des Unterrichts.</p>'))
  }
  function stamp(v){
@@ -46,15 +46,79 @@ window.mountB3 = function(call){
  }
  const field=(k,l,v='',type='text',more='')=>'<label>'+e(l)+(type==='area'?'<textarea name="'+k+'" '+more+'>'+e(v)+'</textarea>':'<input type="'+type+'" name="'+k+'" value="'+e(v)+'" '+more+'>')+'</label>';
  const options=(k,l,values,v)=>'<label>'+l+'<select name="'+k+'">'+Object.entries(values).map(([id,t])=>'<option value="'+id+'" '+(v===id?'selected':'')+'>'+e(t)+'</option>').join('')+'</select></label>';
+ function courseSelection(c){
+  const activeCases=data.cases.filter(x=>x.published).sort((a,b)=>a.no-b.no);
+  const selected=new Set(c?.scope==='custom'?c.case_nos||[]:[]);
+  const liveNumbers=new Set(activeCases.map(x=>x.no));
+  const retained=[...selected].filter(n=>!liveNumbers.has(n)).sort((a,b)=>a-b);
+  return {activeCases,selected,retained}
+ }
+ function packageSummary(c,qrView=false){
+  if(c.scope!=='custom')return qrView?'<strong>'+e(scopes[c.scope])+'</strong>':'';
+  const {activeCases,selected,retained}=courseSelection(c);
+  const active=activeCases.filter(x=>selected.has(x.no));
+  const label=active.length?(active.length===1?'Lage ':'Lagen ')+active.map(x=>num(x.no)).join(', '):'Derzeit keine Lage verfügbar';
+  if(qrView)return '<strong>'+label+'</strong>';
+  return '<div class="bvPackageSummary">'+(active.length?
+    '<details><summary>'+label+'</summary><ul>'+active.map(x=>'<li>'+num(x.no)+' · '+e(x.title)+'</li>').join('')+'</ul></details>':
+    '<p class="warn">'+label+'. Bitte die Auswahl bearbeiten.</p>')+
+    (retained.length?'<small>Derzeit ausgeblendet · '+retained.map(num).join(', ')+'</small>':'')+'</div>'
+ }
+ function coursePicker(c){
+  const {activeCases,selected,retained}=courseSelection(c);
+  const check=(no,title)=>'<label><input type="checkbox" name="case_nos" value="'+no+'" '+(selected.has(no)?'checked':'')+'><span><b>'+num(no)+'</b> · '+e(title)+'</span></label>';
+  const group=key=>{
+    const cases=activeCases.filter(x=>x.group===key);
+    if(!cases.length)return '';
+    return '<section class="bvPickGroup" aria-labelledby="bvGroup-'+key+'">'+
+      '<div class="bvGroupHead"><h4 id="bvGroup-'+key+'">'+scopes[key]+'</h4><div>'+
+      [['all','Alle'],['none','Keine']].map(([value,label])=>'<button type="button" class="action-secondary" data-pick="'+value+'" aria-label="'+scopes[key]+' · '+(value==='all'?'Alle auswählen':'Auswahl aufheben')+'" >'+label+'</button>').join('')+
+      '</div></div>'+cases.map(x=>check(x.no,x.title)).join('')+'</section>'
+  };
+  return '<fieldset id="bvPackage" hidden disabled><legend>Eigene Auswahl</legend>'+
+   '<p>Wähle die Lagen für diesen Lehrgang. Weitere Lagen kannst du später ergänzen.</p>'+
+   '<p id="bvCount" aria-live="polite"></p>'+
+   '<div class="bvPickGrid">'+group('th')+group('tactic')+'</div>'+
+   (retained.length?'<section class="bvRetained"><h4>Derzeit ausgeblendet</h4><p>Markierte Lagen bleiben im Lehrgang und sind nach erneuter Freigabe wieder verfügbar. Entferne den Haken, um sie aus der Auswahl zu nehmen.</p>'+
+    retained.map(no=>check(no,data.cases.find(x=>x.no===no&&x.rev)?.title||'Zurzeit nicht verfügbar')).join('')+'</section>':'')+
+   '</fieldset>'
+ }
+ function wireCoursePicker(form){
+  const pack=$('bvPackage'),scope=form.elements.scope,count=$('bvCount');
+  const choices=[...pack.querySelectorAll('.bvPickGroup input')];
+  function update(){
+   const custom=scope.value==='custom';
+   pack.hidden=pack.disabled=!custom;
+   const n=choices.filter(x=>x.checked).length;
+   count.textContent=!choices.length?'Es stehen derzeit keine freigegebenen Lagen zur Verfügung.':n+' von '+choices.length+' freigegebenen Lagen ausgewählt.'+(n?'':' Wähle mindestens eine Lage.');
+   count.className=n?'hint':'warn';
+   form.querySelector('button[type="submit"]').disabled=custom&&!n;
+   return !custom||n>0
+  }
+  scope.onchange=pack.onchange=update;
+  pack.onclick=ev=>{
+   const button=ev.target.closest('[data-pick]');
+   if(!button)return;
+   for(const input of button.closest('.bvPickGroup').querySelectorAll('input'))input.checked=button.dataset.pick==='all';
+   edited(true);update()
+  };
+  update();
+  return update
+ }
  function form(c){
   active=c;
   page('<h3>'+(c?'Lehrgang bearbeiten':'Neuer Lehrgang')+'</h3><form id="b3course">'+field('label','Lehrgang',c?.label,'text','required maxlength="90" placeholder="z. B. 18. LLG 2.1"')+
    '<div class="grid">'+options('scope','Freigegebene Lagen',scopes,c?.scope)+field('seats','Plätze',c?.seats||24,'number','min="1" max="500" required')+
    field('opens','Freigabe ab',stamp(c?.opens||Date.now()),'datetime-local','required')+field('enroll_until','Neue Aktivierungen bis',stamp(c?.enroll_until||Date.now()+604800000),'datetime-local','required')+'</div>'+
-   field('stops','Festes Lehrgangsende (optional)',stamp(c?.stops),'datetime-local')+
+   field('stops','Festes Lehrgangsende (optional)',stamp(c?.stops),'datetime-local')+coursePicker(c)+
+   (c?'<p class="hint">Die Auswahl gilt sofort für bestehende Zugänge. Entfernte Lagen lassen sich auch in laufenden Versuchen nicht mehr aufrufen. Der Lehrgangs-QR bleibt gültig.</p>':'')+
    '<p>Hamburger Ortszeit. Der Anmeldeschluss betrifft nur neue Plätze. Ein festes Ende verkürzt auch laufende Zugänge. Ohne Enddatum bleiben sie drei Monate ab Aktivierung gültig.</p><div class="line">'+b('courses','Abbrechen')+'<button type="submit">'+(c?'Änderungen speichern':'Anlegen und QR anzeigen')+'</button></div></form>');
+  const validate=wireCoursePicker($('b3course'));
   $('b3course').onsubmit=ev=>{
-   ev.preventDefault();const p=Object.fromEntries(new FormData(ev.target));
+   ev.preventDefault();
+   if(!validate())return;
+   const fields=new FormData(ev.target),p=Object.fromEntries(fields);
+   if(p.scope==='custom')p.case_nos=fields.getAll('case_nos').map(Number).sort((a,b)=>a-b);
    if(!p.label.trim()||p.opens>=p.enroll_until||(p.stops&&p.stops<p.enroll_until))return notices('Bitte Namen, Freigabe und Fristen prüfen.');
    run(async()=>{if(c)p.id=c.id;const result=await call(c?'edit':'create',p);await load('courses');if(!c)qr(data.courses.find(x=>x.id===result.id))})
   }
@@ -62,7 +126,7 @@ window.mountB3 = function(call){
  function qr(c){
   active=c;
   const u=new URL('b3.html',location.href);u.hash='kurs='+c.invite;
-  page('<section class="qr"><div class="tag">MOINSIM · B3 – FÜHRUNGSTRAINING TH</div><h2>'+e(c.label)+'</h2><p>'+(c.enabled?'':'Deaktiviert · ')+'Anmeldung vom '+date(c.opens)+' bis '+date(c.enroll_until)+' Uhr</p><div id="courseQR"></div><p>Mit der Kamera scannen, Zugang aktivieren und persönlichen Link speichern.</p><small>Drei Monate ab Aktivierung'+(c.stops?', längstens bis '+date(c.stops)+' Uhr':'')+'</small><input id="courseURL" aria-label="Lehrgangslink" readonly value="'+e(u.href)+'"></section><div class="line">'+b('copy','Link kopieren')+b('svg','QR für Präsentation ↓',true)+b('print','Drucken')+b('rotate:'+c.id,'QR erneuern')+b('courses','Zur Übersicht')+'</div>');
+  page('<section class="qr"><div class="tag">MOINSIM · B3 – FÜHRUNGSTRAINING TH</div><h2>'+e(c.label)+'</h2>'+packageSummary(c,true)+'<p>'+(c.enabled?'':'Deaktiviert · ')+'Anmeldung vom '+date(c.opens)+' bis '+date(c.enroll_until)+' Uhr</p><div id="courseQR"></div><p>Mit der Kamera scannen, Zugang aktivieren und persönlichen Link speichern.</p><small>Drei Monate ab Aktivierung'+(c.stops?', längstens bis '+date(c.stops)+' Uhr':'')+'</small><input id="courseURL" aria-label="Lehrgangslink" readonly value="'+e(u.href)+'"></section><div class="line">'+b('copy','Link kopieren')+b('svg','QR für Präsentation ↓',true)+b('print','Drucken')+b('rotate:'+c.id,'QR erneuern')+b('courses','Zur Übersicht')+'</div>');
   const code=window.qrcode(0,'M');code.addData(u.href);code.make();
   $('courseQR').innerHTML=code.createSvgTag({cellSize:8,margin:32,scalable:true});
  }

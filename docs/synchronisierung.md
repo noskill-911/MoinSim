@@ -212,19 +212,36 @@ Für die technische Prüfung mit simulierten Daten dient `node tests/live_stabil
 mit Playwright und Chromium, bei Bedarf mit der Umgebungsvariable `CHROME_PATH`.
 Der Datenbanktest `supabase/tests/observation_times.sql` endet mit Rollback.
 
-Unter **Konfiguration → Sichtung in der Schüleransicht** können Ausbilder
-pro Übung **Eigene Sichtung vor Auflösung** aktivieren. Teilnehmende wählen
-dann am Patienten per Schaltfläche **SK I**, **SK II**, **SK III**,
-**SK B · Betroffene** oder **SK Schwarz**. Die eigene Wahl bleibt sichtbar.
-Nach vier Sekunden erscheint daneben die **Soll-SK** aus dem Übungsmodell.
-Über **Eigene SK ändern** lässt sich der Patient erneut sichten. Nach der
-neuen Auswahl erscheint die Soll-SK erneut nach vier Sekunden.
-Im Patientendetail und im Übungsbericht können Ausbilder die abgegebenen
-Entscheidungen nachlesen. Jeder Eintrag enthält die Patientenzeit, die gewählte
-SK und die zum Zeitpunkt der serverseitigen Erfassung geltende Soll-SK.
-Ein erneuter Abruf einer Patientenkarte erzeugt keinen Sichtungseintrag.
-Der automatische Sichtungsmodus bleibt die Voreinstellung. Für frühere Durchläufe
-stehen nur die damals tatsächlich erfassten Daten zur Verfügung.
+### Trainingsmodus für die Sichtung
+
+Die Übungsleitung wählt den Modus in der **Konfiguration** vor dem ersten
+Patientenkontakt. Die Live-Übung zeigt den Modus und den aktuellen Durchlauf.
+Bestehende Übungen und gespeicherte Vorlagen behalten ihre Einstellung.
+
+- **Demonstration** zeigt die automatische Soll-Sichtung nach der vorgesehenen Wartezeit.
+- **Lernmodus** lässt die Teilnehmenden zuerst selbst sichten. Nach vier Sekunden erscheint die aktuelle Soll-Sichtung. Die Folgeaktion richtet sich nach dem aufgelösten Modell. Eine neue Auswahl startet die Wartezeit erneut.
+- **Überprüfungsmodus** hält die Soll-Sichtung bis zur Nachbesprechung zurück. Rot, Gelb oder Grün führen zur medizinischen Erstversorgung, Betroffen zu Binden und Betreuen, Nicht betroffen oder Schwarz zum Gesprächsende. „Nicht betroffen“ ist hier eine zusätzliche Auswahl für Teilnehmende. Das Live-Modell behält seine bestehenden fünf Zielkategorien.
+
+Im Überprüfungsmodus wird jede Auswahl mit der zu diesem Zeitpunkt geltenden
+Soll-Sichtung festgehalten. Bei einer Korrektur ist die Folgeaktion erneut
+zu bestätigen. Das Gerät erhält die Befunde dieser Entscheidung erst nach der
+Bestätigung. Eine Auswahl verändert den gemeinsamen Patientenzustand nicht.
+
+**Live-Übung → Auflösung freigeben** beendet die Eingabe für den ganzen
+Durchlauf. Die Übung bleibt geöffnet. Vorher die Zahl der gesichteten
+Personen prüfen. Die Freigabe lässt sich erst durch einen neuen Durchlauf
+zurücksetzen. Das Deaktivieren der Übung würde den Zugriff sperren.
+
+Für den persönlichen Vergleich dieselbe Station im selben Browserprofil
+öffnen. Dort wird die letzte Auswahl dieses Geräts mit der Soll-Sichtung
+zum Auswahlzeitpunkt verglichen. Die Reflexionsnotizen sind freiwillig und
+bleiben nur bis zum Neuladen oder zur nächsten Sichtung auf der Seite.
+Im Lernmodus erscheint die Reflexion nach der bestätigten Maßnahme.
+Die Übungsleitung sieht die Entscheidungen und Folgeaktionen im Patientendetail
+und in der Auswertung. Frühere Berichte enthalten nur die damals erfassten Daten.
+Die Tests `supabase/tests/exam_mode.sql` und `tests/training_modes.cjs` prüfen
+Serververhalten und Oberfläche getrennt.
+
 
 ## Medizinische Einordnung für Ausbilder
 

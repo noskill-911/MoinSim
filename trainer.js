@@ -15,7 +15,7 @@
   const sessionLifetime = 24 * 60 * 60 * 1000;
   const categoryLabels = {
     red: 'SK I · Rot', yellow: 'SK II · Gelb', green: 'SK III · Grün',
-    black: 'SK Schwarz', affected: 'SK B · Betroffene'
+    black: 'SK Schwarz', affected: 'SK B · Betroffene', unaffected: 'Nicht betroffen'
   };
   const managementCounts = { car: 'Pkw', truck: 'Lkw', bus: 'Busse', object: 'Klemmstellen', patients: 'Personen' };
   const carSeatNames = {
@@ -55,6 +55,7 @@
 
   function message(text, region = 'message') {
     el(region).textContent = text;
+    if (region === 'releaseMessage') el(region).hidden = !text;
   }
 
   // Keep the live workspace mounted when moving between training modes.
@@ -323,13 +324,66 @@
     el('compositionPatients').textContent = exercise.patients.length;
   }
 
+  const trainingModes = {
+    automatic: ['Demonstration', 'Die Soll-Sichtung erscheint automatisch nach der vorgesehenen Wartezeit.'],
+    choose: ['Lernmodus', 'Die Teilnehmenden sichten selbst. Nach vier Sekunden erscheint die Soll-Sichtung.'],
+    exam: ['Überprüfungsmodus', 'Die eigene Sichtung bestimmt die Folgeaktion. Erst mit „Auflösung freigeben“ in der Live-Übung wird der Vergleich auf demselben Gerät möglich.']
+  };
+  function describeMode() {
+    const current = exercise?.triage_mode ?? 'automatic';
+    const started = exercise?.patients?.some(p => p.status !== 'ready') || !!exercise?.review_released_at;
+    const select = el('triageMode');
+    for (const opt of select.options) {
+      opt.disabled = !!started && opt.value !== current && [current,opt.value].includes('exam');
+    }
+    if (select.selectedOptions[0]?.disabled) select.value = current;
+    el('modeDescription').textContent = trainingModes[select.value]?.[1] +
+      (started ? ' Der Wechsel in oder aus dem Überprüfungsmodus ist erst im nächsten Durchlauf möglich.' : '');
+  }
+  el('triageMode').addEventListener('change', describeMode);
+  function paintTrainingMode(next, changed) {
+    const panel = el('liveMode');
+    panel.hidden = !next;
+    if (changed) el('releaseMessage').hidden = true;
+    if (!next) return;
+    describeMode();
+    const mode = next.triage_mode ?? 'automatic';
+    const exam = mode === 'exam', released = !!next.review_released_at;
+    const selected = next.patients.filter(p => p.triage_decisions?.length);
+    const count = selected.length;
+    const pending = selected.filter(p => !p.triage_decisions.at(-1).action_at).length;
+    panel.dataset.mode = mode;
+    panel.dataset.released = String(released);
+    el('liveModeName').textContent = trainingModes[mode][0] + ' · Durchlauf ' + (next.run_no ?? 1);
+    el('liveModeHint').textContent = !exam ? trainingModes[mode][1] : released ?
+      'Auflösung freigegeben · ' + archiveTimestamp(next.review_released_at) + ' Uhr. Auf dem Sichtungsgerät ist jetzt der Vergleich möglich.' :
+      'Soll-Sichtung verborgen · ' + count + ' von ' + next.patients.length + ' Personen gesichtet' +
+        (pending ? ' · ' + pending + ' ohne bestätigte Folgeaktion bei der letzten Auswahl' : '');
+    el('releaseReview').hidden = !exam || released;
+    el('releaseReview').disabled = !count;
+    if (released || !exam) el('releaseMessage').hidden = true;
+  }
+  el('releaseReview').addEventListener('click', () => {
+    if (busy || exercise?.triage_mode !== 'exam' || exercise.review_released_at) return;
+    const {id,run_no,patients} = exercise;
+    const count = patients.filter(p => p.triage_decisions?.length).length;
+    if (!count || !confirm('Auflösung für Durchlauf ' + run_no + ' freigeben?\n\n' +
+      count + ' von ' + patients.length + ' Personen wurden gesichtet. Danach sind keine neuen Sichtungen oder Bestätigungen in diesem Durchlauf möglich. Die Übung bleibt für die Nachbesprechung geöffnet.')) return;
+    void run(async () => {
+      const next = await rpc({p_action:'release_review',p_session:id,p_title:String(run_no)});
+      if (exercise?.id === id) renderExercise(next);
+    },'releaseMessage');
+  });
+
   function renderExercise(next) {
     const previous = selectedPatient()?.id;
     const changed = exercise?.id !== next?.id;
     const focusWasInDetail = el('patientDetail').contains(document.activeElement);
     const triageMode = next?.triage_mode ?? 'automatic';
     if (changed || (exercise?.triage_mode ?? 'automatic') !== triageMode) el('triageMode').value = triageMode;
+    const runChanged = changed || exercise?.run_no !== next?.run_no;
     exercise = next;
+    paintTrainingMode(next,runChanged);
     const reconTargets = next ? [...new Set(next.patients.filter(patient => stationKind(patient) !== 'other').map(stationGroup))]
       .sort(compareStationGroups) : [];
     commandSheet.setExercise(next, reconTargets);
@@ -457,6 +511,7 @@
 
   function recordedActions(patient) {
     return patientActions.filter(([key]) => hasPatientEvent(patient, key))
+      .map(([key,label]) => [key,patient.triage_mode === 'exam' && key === 'first_finding' ? 'Gespräch beendet' : label])
       .sort(([a], [b]) => {
         const first = Date.parse(patient[a + '_at']);
         const second = Date.parse(patient[b + '_at']);
@@ -477,7 +532,9 @@
     const progress = hasPatientEvent(patient, expected) ? patientActions.find(([key]) => key === expected)[1]
       : !hasPatientEvent(patient, 'first_contact') && patient.status === 'ready' ? 'Erstkontakt ausstehend'
       : { first_support: 'Betreuung noch offen', first_finding: 'Feststellung noch offen', first_care: 'Erstversorgung noch offen' }[expected];
-    el('patientCareProgress').textContent = progress;
+    const last = patient.triage_decisions?.at(-1);
+    el('patientCareProgress').textContent = patient.triage_mode === 'exam' ?
+      (!last ? 'Sichtung noch offen' : last.action_at ? examAction(last) : 'Folgeaktion noch offen') : progress;
     const entries = [['first_contact', 'Erstkontakt'], ['first_triage', 'Erste Sichtung'], ...actions]
       .filter(([key]) => hasPatientEvent(patient, key))
       .map(([key, label]) => {
@@ -510,12 +567,16 @@
       }).join(' · ');
   }
 
-  function decisionTable(decisions) {
+  function examAction(entry) {
+    return entry.selection === 'affected' ? 'Binden und Betreuen' :
+      ['black','unaffected'].includes(entry.selection) ? 'Gespräch beendet' : 'Erstversorgung';
+  }
+  function decisionTable(decisions,exam) {
     const table = document.createElement('table');
     table.className = 'decision-table';
     table.setAttribute('aria-label', 'Sichtungsentscheidungen nach Patientenzeit');
     const header = table.createTHead().insertRow();
-    for (const label of ['Patientenuhr', 'Gewählt', 'Soll bei Auswahl']) {
+    for (const label of ['Patientenuhr', 'Gewählt', 'Soll bei Auswahl', ...(exam ? ['Folgeaktion'] : [])]) {
       const col = document.createElement('th');
       col.scope = 'col';
       col.textContent = label;
@@ -535,6 +596,8 @@
         badge.textContent = categoryLabels[category] ?? '–';
         row.insertCell().append(badge);
       }
+      if (exam) row.insertCell().textContent = decision.action_at ?
+        examAction(decision) + ' · ' + archiveTimestamp(decision.action_at) : 'Nicht bestätigt';
     }
     return table;
   }
@@ -547,7 +610,7 @@
     panel.dataset.rendered = fingerprint;
     el('patientDecisionHistory').hidden = !decisions.length;
     el('patientDecisionCount').textContent = '(' + decisions.length + ')';
-    panel.replaceChildren(...(decisions.length ? [decisionTable(decisions)] : []));
+    panel.replaceChildren(...(decisions.length ? [decisionTable(decisions,patient.triage_mode === 'exam')] : []));
   }
 
   function currentModelCategory(patient) {
@@ -618,7 +681,10 @@
       });
       const stage = row.dataset.stage;
       if (stage === 'first_support') row.hidden = !total && !counts.has('affected');
-      if (stage === 'first_finding') row.hidden = !total && !counts.has('black');
+      if (stage === 'first_finding') {
+        row.hidden = !total && !counts.has('black');
+        row.cells[0].firstChild.textContent = exercise?.triage_mode === 'exam' ? 'Gespräch beendet' : 'SK Schwarz im Übungsmodell festgestellt';
+      }
       row.cells[0].querySelector('small').textContent = total === 1 ? '1 Person' : total + ' Personen';
     }
     el('liveSkSummary').hidden = !patients.length;
@@ -1199,7 +1265,7 @@
     choiceAt.hidden = !Number.isFinite(lastDecision?.elapsed);
     choiceAt.textContent = choiceAt.hidden ? '' : 'bei ' + api.clock(lastDecision.elapsed);
     const teamCategory = el('patientTeamCategory');
-    el('patientTeamChoice').hidden = !lastChoice && exercise.triage_mode !== 'choose';
+    el('patientTeamChoice').hidden = !lastChoice && !['choose','exam'].includes(exercise.triage_mode);
     teamCategory.className = lastChoice ? 'triage ' + lastChoice : 'muted small';
     teamCategory.textContent = categoryLabels[lastChoice] ?? 'Noch keine Auswahl';
     renderPatientCourse(patient);
@@ -1636,7 +1702,7 @@
     details.className = 'decision-history';
     const summary = document.createElement('summary');
     summary.textContent = 'Sichtungsentscheidungen (' + decisions.length + ')';
-    details.append(summary, decisionTable(decisions));
+    details.append(summary, decisionTable(decisions,patient.triage_mode === 'exam'));
     return details;
   }
 
@@ -1801,8 +1867,8 @@
     if (!report) return;
     const headings = ['Übung', 'Übungsstatus', 'Angelegt', 'Beendet', 'Eintreffen', 'Patient', 'Sichtungskategorie',
       'Verlaufsstatus', 'Patientenuhr (s)', 'Erste Sichtung nach Eintreffen (s)', 'Erstkontakt', 'Erste Sichtung', 'Sichtung erfasst durch', 'Erstversorgung', 'Erstkontakt nach Eintreffen (s)', 'Erstversorgung nach Eintreffen (s)',
-      'Betreuung übernommen', 'Betreuung nach Eintreffen (s)', 'SK Schwarz im Übungsmodell festgestellt',
-      'Feststellung nach Eintreffen (s)', 'Sichtungsentscheidungen'];
+      'Betreuung übernommen', 'Betreuung nach Eintreffen (s)', report.triage_mode === 'exam' ? 'Gespräch beendet' : 'SK Schwarz im Übungsmodell festgestellt',
+      report.triage_mode === 'exam' ? 'Gesprächsende nach Eintreffen (s)' : 'Feststellung nach Eintreffen (s)', 'Sichtungsentscheidungen'];
     const exerciseInfo = [report.title, report.active ? 'Aktiv' : 'Inaktiv', archiveTimestamp(report.created_at),
       archiveTimestamp(report.ended_at), archiveTimestamp(report.arrived_at)];
     const rows = report.patients.map((patient) => [...exerciseInfo, patient.name, categoryLabels[patient.category],
@@ -1812,7 +1878,8 @@
       patient.first_support_seconds, archiveTimestamp(patient.first_finding_at), patient.first_finding_seconds,
       (patient.triage_decisions ?? []).map((entry) => [
         archiveTimestamp(entry.at), 'Patientenuhr ' + api.clock(entry.elapsed),
-        'Gewählt ' + categoryLabels[entry.selection], 'Soll bei Auswahl ' + categoryLabels[entry.target]
+        'Gewählt ' + categoryLabels[entry.selection], 'Soll bei Auswahl ' + categoryLabels[entry.target],
+        ...(report.triage_mode === 'exam' ? [entry.action_at ? examAction(entry) + ' · ' + archiveTimestamp(entry.action_at) : 'Nicht bestätigt'] : [])
       ].join(' · ')).join('\n')]);
     if (!rows.length) rows.push([...exerciseInfo, ...Array(headings.length - exerciseInfo.length).fill('')]);
     const csv = [headings, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n') + '\r\n';
@@ -2225,7 +2292,7 @@
       const next = await rpc({ p_action: 'set_triage_mode', p_session: exercise.id, p_title: mode });
       renderExercise(next);
       el('triageMode').value = next.triage_mode ?? 'automatic';
-      message('Sichtungseinstellung gespeichert.', 'triageSettingsFeedback');
+      message(trainingModes[next.triage_mode][0] + ' gespeichert.', 'triageSettingsFeedback');
     }, 'triageSettingsFeedback');
   });
 
