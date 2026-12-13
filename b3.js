@@ -10,9 +10,16 @@
  const urls=[];
  const labels={done:'Bearbeitet',safe:'Sicher beherrscht',again:'Wiederholen',practice:'Trainingsbedarf'};
  const call=(action,args={})=>rpc(action,{...args,key});
+ const people=B3People($('bpDialog'),payload=>sessionCall('person',{...payload,no:item.n,rev:item.rev}));
+ function sessionCall(action,p){
+   if(!preview)return call(action,p);
+   const token=JSON.parse(read('traumasim:trainer-session')||'null')?.access_token;
+   if(!token)throw new Error('Bitte erneut als Ausbilder anmelden.');
+   return rpc(action,p,token)
+ }
  function url(){return location.origin+location.pathname+'#zugang='+key}
  function reset(){
-   epoch++;zoom.close();zoom.lastElementChild.replaceChildren();root.querySelectorAll('video').forEach(v=>v.pause());
+   epoch++;people.close();zoom.close();zoom.lastElementChild.replaceChildren();root.querySelectorAll('video').forEach(v=>v.pause());
    while(urls.length)URL.revokeObjectURL(urls.pop());msg.hidden=true;
  }
  function show(html){
@@ -36,7 +43,7 @@
      const t=JSON.parse(read('traumasim:trainer-session')||'null');
      if(!t?.access_token||Date.now()>=t.until)return cleanup('Bitte zuerst die Ausbilderansicht öffnen.');
      const data=await rpc('read',{no:Number(preview)},t.access_token);
-     item={...data.body,rev:data.rev};review=data.feedback;state.textContent='Ausbildervorschau · kein Teilnehmerplatz';
+     item={...data.body,rev:data.rev};review={...data.feedback,targets:data.targets};state.textContent='Ausbildervorschau · kein Teilnehmerplatz';
      start();return;
    }
    if(invite&&!params.has('zugang')){
@@ -76,7 +83,7 @@
    if(data||read(storage)!==key)root.querySelector('details').open=true
  }
  function start(){
-   step=0;steps=['dep'];
+   people.reset(item);step=0;steps=['dep'];
    if(item.group==='th')steps.push('trip');
    steps.push(0);
    if(item.group==='th')steps.push('explore');
@@ -126,14 +133,14 @@
      else if(s===1&&d.event)body+=hint(d.change)+(guide?'<p>Welche Aufträge ändert ihr jetzt? Was meldet ihr der Leitstelle?</p>':'');
      else if(guide)body+='<p>Was habt ihr hier erkannt? Was müsst ihr noch klären?</p>'
    }
+   body+=people.links(s);
    const next=steps[step+1],gate=next===1&&d.event;
    const label=gate?'Entschluss steht':({trip:'Anfahrtsphase',explore:'Erkundung',work:'Erste Arbeitsphase',medic:'Rettungsdienst',handover:'Übergabe',end:'Einsatzende',discussion:'Nachbesprechung'}[next]||(next===undefined?'Abschließen & auswerten':next===0?'Eintreffen':'Weiter erkunden'));
    show('<div class="tag">LAGE '+num(d.n)+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><h2>'+title+'</h2>'+body+'<div class="nav">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle','Modus wechseln')));
    if(typeof s==='number')loadImage(s)
  }
  function media(file){
-   const fn=preview?(a,p)=>rpc(a,p,JSON.parse(read('traumasim:trainer-session')||'null')?.access_token):call;
-   return asset(fn,file,{no:item.n,rev:item.rev})
+   return asset(sessionCall,file,{no:item.n,rev:item.rev})
  }
  function make(blob){const u=URL.createObjectURL(blob);urls.push(u);return u}
  async function loadImage(s){
@@ -146,7 +153,7 @@
  }
  function self(f){
    const g=f.guide;
-   show('<div class="tag">SELBSTKONTROLLE · LAGE '+num(item.n)+'</div><h2>'+e(item.title)+'</h2>'+hint(g[0])+'<h3>Entscheidende Beobachtungen</h3>'+list(f.points)+'<h3>Abgleich mit eurem Vorgehen</h3>'+list(g.slice(2,5))+'<p><b>Vertretbare Alternative</b><br>'+e(g[5])+'</p><p class="warn"><b>Kritischer Punkt</b><br>'+e(g[6])+'</p>'+hint(g[7])+(preview?b('reloadcase','Vorschau wiederholen'):'<h3>Wie sicher seid ihr?</h3><div class="line">'+Object.keys(labels).slice(1).map(k=>b('rate:'+k,labels[k])).join('')+'</div>'+b('home','Ohne Bewertung zurück')))
+   show('<div class="tag">SELBSTKONTROLLE · LAGE '+num(item.n)+'</div><h2>'+e(item.title)+'</h2>'+hint(g[0])+people.review(f.targets)+'<h3>Entscheidende Beobachtungen</h3>'+list(f.points)+'<h3>Abgleich mit eurem Vorgehen</h3>'+list(g.slice(2,5))+'<p><b>Vertretbare Alternative</b><br>'+e(g[5])+'</p><p class="warn"><b>Kritischer Punkt</b><br>'+e(g[6])+'</p>'+hint(g[7])+(preview?b('reloadcase','Vorschau wiederholen'):'<h3>Wie sicher seid ihr?</h3><div class="line">'+Object.keys(labels).slice(1).map(k=>b('rate:'+k,labels[k])).join('')+'</div>'+b('home','Ohne Bewertung zurück')))
  }
  async function act(cmd){
    const [action,v]=cmd.split(':');
@@ -166,6 +173,7 @@
      const no=action==='random'?home.cases[Math.floor(Math.random()*home.cases.length)].no:Number(v);
      mode=action==='guide'?'guide':'exam';item=await call('case',{no});return start()
    }
+   if(action==='person')return people.open(Number(v));
    if(action==='zoom'){zoom.lastElementChild.className=root.querySelector('.photo').className.replace('photo','');zoom.lastElementChild.replaceChildren(root.querySelector('.photo img').cloneNode());zoom.showModal();return}
    if(action==='clip'){
      const el=$('clip');el.textContent='Film wird geladen …';
@@ -186,14 +194,14 @@
  root.onclick=ev=>{const btn=ev.target.closest('[data-b3]');if(btn)run(()=>act(btn.dataset.b3))};
  zoom.querySelector('button').onclick=()=>zoom.close();
  document.addEventListener('keydown',ev=>{
-   if(zoom.open||ev.target.matches('input,video')||ev.altKey||ev.ctrlKey||ev.metaKey||ev.repeat)return;
+   if(people.isOpen()||zoom.open||ev.target.matches('input,video')||ev.altKey||ev.ctrlKey||ev.metaKey||ev.repeat)return;
    const cmd=ev.key==='ArrowRight'?'next':ev.key==='ArrowLeft'?'back':null;
    if(cmd&&root.querySelector('[data-b3='+cmd+']')){ev.preventDefault();run(()=>act(cmd))}
  });
  let touch;
- root.addEventListener('touchstart',ev=>{touch=ev.touches.length===1&&!ev.target.closest('video,input,summary')?ev.touches[0]:null},{passive:true});
+ root.addEventListener('touchstart',ev=>{touch=!people.isOpen()&&ev.touches.length===1&&!ev.target.closest('video,input,summary')?ev.touches[0]:null},{passive:true});
  root.addEventListener('touchend',ev=>{
-   if(!touch)return;const dx=ev.changedTouches[0].clientX-touch.clientX,dy=ev.changedTouches[0].clientY-touch.clientY;touch=null;
+   if(!touch||people.isOpen())return;const dx=ev.changedTouches[0].clientX-touch.clientX,dy=ev.changedTouches[0].clientY-touch.clientY;touch=null;
    const cmd=dx<0?'next':'back';
    if(Math.abs(dx)>65&&Math.abs(dx)>2*Math.abs(dy)&&root.querySelector('[data-b3='+cmd+']')){if(ev.cancelable)ev.preventDefault();run(()=>act(cmd))}
  },{passive:false});

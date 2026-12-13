@@ -57,6 +57,41 @@ window.mountB3 = function(call){
  }
  const checklist=['Personen, Rollen und Sitzpositionen stimmen. Keine zusätzlichen Beteiligten.','Fahrzeuge, Körperhaltung, Anstoß, Spuren und Schäden passen in allen Ansichten zusammen.','Nur vorgegebene Gefahren und Befunde. Die Depesche verrät keine Personenschäden.','Erkennbarkeit auf Smartphone, Beamer und im Druck sowie Nutzungsrechte geprüft.'];
  function checks(){return '<h3>Freigabeprüfung</h3><p>Bei Verkehrsunfällen gilt der <a target="_blank" rel="noopener noreferrer" href="'+e(data.standard)+'">Bildstandard F0524 in Notion</a>.</p>'+checklist.map(t=>'<label><input type="checkbox" class="quality"> '+e(t)+'</label>').join('')}
+ const profiles={affected:'SK B · Unverletzt',minor:'SK III · Leicht',urgent:'SK II · Dringlich',critical:'SK I · Kritisch mit Verlauf','critical-steady':'SK I · Kritisch, stabiler Verlauf'};
+ function personForm(v,i){
+  const k='bp'+i+'-';
+  return '<fieldset class="tile" data-person-index="'+i+'"><legend>Übungsperson</legend><div class="grid">'+
+    field(k+'role','Rolle',v.role,'text','required maxlength="90"')+field(k+'view','Ab Bildnummer',v.view??2,'number','required min="1" max="99"')+
+    field(k+'name','Fiktiver Name',v.name,'text','required maxlength="90"')+field(k+'age','Alter',v.age,'number','required min="1" max="110"')+'</div>'+
+    options(k+'profile','Übungsprofil',profiles,v.profile||'urgent')+
+    field(k+'story','Aussage',v.story,'area','required maxlength="600"')+
+    field(k+'bleeding','X · Blutung (optional)',v.bleeding,'area','maxlength="600"')+
+    field(k+'injury','E · Befund bei Verletzten',v.injury,'area','maxlength="600"')+
+    '<button type="button" class="action-secondary" data-remove-person>Person entfernen</button></fieldset>'
+ }
+ function personSection(d){
+   return '<section id="bpEdit"><h3>Patientensimulation</h3><p>Für Führungslagen 01–19. Nur Übungsnamen verwenden. Die Person erscheint ab der angegebenen Bildnummer. SK B erhält Betreuung ohne Monitor.</p>'+
+    '<div class="grid" id="bpRows">'+(d.patients||[]).map(personForm).join('')+'</div>'+
+    '<button type="button" class="action-secondary" id="bpAdd">Person hinzufügen</button></section>'
+ }
+ function wirePeople(d){
+   const form=$('b3editor'),rows=$('bpRows');
+   let next=d.patients?.length||0;
+   const update=()=>{
+     const allowed=form.elements.group.value==='th'&&Number(form.elements.n.value)<20;
+     $('bpEdit').hidden=!allowed&&!rows.children.length;
+     $('bpAdd').disabled=!allowed||rows.children.length>=20
+   };
+   $('bpAdd').onclick=()=>{
+     rows.insertAdjacentHTML('beforeend',personForm({view:d.nums[1]||2},next++));
+     rows.lastElementChild.querySelector('input').focus();update()
+   };
+   rows.onclick=ev=>{
+     const remove=ev.target.closest('[data-remove-person]');
+     if(remove&&confirm('Diese Person aus dem Entwurf entfernen?')){remove.closest('fieldset').remove();update()}
+   };
+   form.elements.group.onchange=update;form.elements.n.oninput=update;update()
+ }
  function formCase(x){
   draft=x;
   const d=x?.body||{group:'th',media:[],nums:[],captions:[],findings:[]},f=x?.feedback||{guide:[],points:[]};
@@ -78,9 +113,10 @@ window.mountB3 = function(call){
    text('change','Lageänderung bei Bild 2')+text('story','Ausgangslage für die Übungsleitung und Taktiklagen',true,'area')+
    text('facts','Zusatzbefund der Taktiklage',false,'area')+text('task','Aufgabe der Taktiklage',false,'area')+
    field('findings','Erkundung · je Zeile Fragebereich | Antwort',d.findings.map(row=>row.join(' | ')).join('\n'),'area')+
-   '<h3>Selbstkontrolle und Ausbilderkarte</h3>'+field('points','Befunde und Lösung · ein Punkt je Zeile',f.points.join('\n'),'area','required')+
+   personSection(d)+'<h3>Selbstkontrolle und Ausbilderkarte</h3>'+field('points','Befunde und Lösung · ein Punkt je Zeile',f.points.join('\n'),'area','required')+
    levels.map((l,i)=>field('g'+i,l,f.guide[i],'area','required')).join('')+checks()+
    '<div class="nav">'+b('library','Abbrechen')+'<button type="submit" class="action-secondary" value="draft">Intern speichern</button><button type="submit" value="publish">Online freigeben</button></div></form>');
+  wirePeople(d);
   $('b3editor').onsubmit=ev=>{ev.preventDefault();const form=ev.target,live=ev.submitter?.value==='publish';
    if(live&&![...form.querySelectorAll('.quality')].every(c=>c.checked)){notices('Bitte die Freigabeprüfung abschließen.');dialog.scrollTop=0;return}
    if(!live&&x?.published&&!confirm('Mit internem Speichern wird die Lage für alle Lehrgänge ausgeblendet. Fortfahren?'))return;
@@ -98,6 +134,15 @@ window.mountB3 = function(call){
    const i=row.indexOf('|');if(i<=0||!row.slice(i+1).trim())throw new Error('Erkundung bitte als Fragebereich | Antwort eingeben.');
    d.findings.push([row.slice(0,i).trim(),row.slice(i+1).trim()])
   }
+  const rows=[...$('bpRows').querySelectorAll('[data-person-index]')];
+  if(rows.length&&(d.group!=='th'||Number(get('n'))>=20))throw new Error('Patienten sind nur für Führungslagen 01–19 vorgesehen.');
+  if(rows.length||old?.patients)d.patients=rows.map(row=>{
+    const prefix='bp'+row.dataset.personIndex+'-';
+    const v=Object.fromEntries(['role','name','profile','story','injury','bleeding'].map(k=>[k,get(prefix+k)]));
+    v.age=Number(get(prefix+'age'));v.view=Number(get(prefix+'view'));
+    if(!v.role||!v.name||!v.story||(!v.injury&&v.profile!=='affected'))throw new Error('Rolle, Name, Aussage und Befund bei Verletzten ausfüllen.');
+    return v
+  });
   async function upload(f){
    if(f.size>12582912)throw new Error('Die Datei überschreitet 12 MB.');
    notices('Übertrage '+f.name+' …');
@@ -113,6 +158,7 @@ window.mountB3 = function(call){
    d.media.push(ref);d.nums.push(n);d.zoom.push(f?.size?0:old?.zoom[i]||0);d.captions.push(get('cap'+i))
   }
   if(d.media.length<2)throw new Error('Mindestens zwei Ansichten ergänzen.');
+  if(d.patients?.some(p=>!d.nums.includes(p.view)))throw new Error('Jede Person braucht eine vorhandene Bildnummer.');
   const clip=form.get('video');
   if(clip?.size)d.video=await upload(clip);else if(!form.has('removevideo')&&old?.video)d.video=old.video;
   await call('save',{no:Number(get('n')),rev:draft?.rev||0,body:d,published:live,feedback:{points:lines('points'),guide:levels.map((_,i)=>get('g'+i))}});
@@ -164,7 +210,7 @@ window.mountB3 = function(call){
   if(action==='editor'||action==='card'){
    const x=await call('read',{no:Number(v)});
    if(action==='editor')return formCase(x);
-   page('<h3>'+e(x.body.title)+'</h3><p>'+e(x.body.story)+'</p>'+x.feedback.points.map(s=>'<p>'+e(s)+'</p>').join('')+levels.map((l,i)=>'<p><b>'+l+'</b><br>'+e(x.feedback.guide[i])+'</p>').join('')+b('library','Zurück'));return
+   page('<h3>'+e(x.body.title)+'</h3><p>'+e(x.body.story)+'</p>'+(x.body.patients?.length?'<h3>Übungspersonen</h3>'+x.body.patients.map(p=>'<p><b>'+e(p.role)+'</b> · '+e(p.name)+' ('+e(p.age)+') · '+e(profiles[p.profile])+' · ab Bild '+x.no+'.'+e(p.view)+'<br>„'+e(p.story)+'“<br>'+e([p.bleeding,p.injury].filter(Boolean).join(' '))+'</p>').join('')+'<h3>Beobachtungen</h3>':'')+x.feedback.points.map(s=>'<p>'+e(s)+'</p>').join('')+levels.map((l,i)=>'<p><b>'+l+'</b><br>'+e(x.feedback.guide[i])+'</p>').join('')+b('library','Zurück'));return
   }
   if(action==='publish'){
    const x=data.cases.find(x=>x.no===Number(v));
