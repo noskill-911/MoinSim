@@ -9,10 +9,10 @@
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css?v=runs1">
   <link rel="stylesheet" href="leadership.css?v=runs1">
-  <link rel="stylesheet" href="run-report.css?v=runs1">
+  <link rel="stylesheet" href="run-report.css?v=stabil1">
   <link rel="stylesheet" href="team.css?v=runs1">
   <link rel="stylesheet" href="b3.css?v=5">
-  <link rel="stylesheet" href="navigation.css?v=1">
+  <link rel="stylesheet" href="navigation.css?v=stabil1">
 </head>
 <body><main class="trainer-shell">
   <section class="panel page-banner trainer-banner">
@@ -69,6 +69,7 @@
       <button id="modeLive" type="button" aria-controls="liveArea" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M5 11h4l2-4 3 8 2-4h3M9 21h6m-3-3v3"/></svg><span>Live-Training<small id="liveHint">Übungen und Patienten</small></span></button>
       <button id="b3open" type="button" aria-controls="b3admin" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1zm0 0v14M6 9h2m-2 4h2m8-4h2m-2 4h2"/></svg><span>Selbsttraining<small>B3-Lagen und Lehrgänge</small></span></button>
     </nav>
+    <button id="reviewDrafts" type="button" class="action-secondary" aria-haspopup="dialog" hidden></button>
     <div id="liveArea">
     <section class="panel workspace-panel">
       <div class="workspace-header">
@@ -688,6 +689,15 @@
   <p id="noExerciseShares" class="muted small" hidden>Diese Übung ist noch für kein Konto freigegeben.</p>
   <ul id="exerciseShares" class="share-accounts"></ul>
 </dialog>
+<dialog id="draftDialog" class="share-dialog" aria-labelledby="draftHeading" aria-describedby="draftHint">
+  <div class="share-dialog-heading">
+    <h2 id="draftHeading">Offene Beobachtungen</h2>
+    <button id="closeDrafts" class="action-secondary" type="button" autofocus>Zurück</button>
+  </div>
+  <p id="draftHint">Wähle einen Bogen, um die Eingaben zu prüfen und zu speichern. Offene Eingaben bleiben nur in diesem Tab erhalten.</p>
+  <div id="draftList"></div>
+  <button id="discardOnLogout" type="button" class="action-danger" hidden>Alle offenen Eingaben verwerfen und abmelden</button>
+</dialog>
 <dialog id="offlineReview" class="share-dialog" aria-labelledby="offlineTitle">
   <div class="share-dialog-heading"><h2 id="offlineTitle"></h2><button id="closeOffline" type="button">Schließen</button></div>
   <p>Der Durchlauf endete vor dem Abgleich. Diese Kopie liegt nur in diesem Tab vor. Speichere die Angaben vor dem Verlassen separat.</p>
@@ -774,12 +784,12 @@
 <script src="scenario-validation.js?v=clinical-values"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=clinical-values"></script>
-<script src="leadership.js?v=runs1"></script>
-<script src="run-report.js?v=runs1"></script>
+<script src="leadership.js?v=stabil1"></script>
+<script src="run-report.js?v=stabil1"></script>
 <script src="team.js?v=runs1"></script>
-<script src="observation.js?v=runs1"></script>
+<script src="observation.js?v=stabil1"></script>
 <script src="b3-common.js?v=1"></script>
 <script src="b3-admin.js?v=7"></script>
-<script src="trainer.js?v=bereiche1"></script>
+<script src="trainer.js?v=stabil1"></script>
 </body>
 </html>

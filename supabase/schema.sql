@@ -2777,6 +2777,10 @@ declare
  old_sheet jsonb;
  undo_state jsonb;
  change_entry jsonb;
+ event_time jsonb;
+ saved_at timestamptz;
+ observed_at timestamptz;
+ run_start timestamptz;
 begin
  select s.* into session_row from public.traumasim_sessions s
  where s.id=p_session and (s.trainer_id=owner_id or traumasim_private.team_duty(s.id,owner_id)='observer') for update;
@@ -2817,14 +2821,45 @@ begin
    if coalesce(p_change->>'run_no','1') <> session_row.run_no::text then
      raise exception using errcode='40001',message='Durchlauf gewechselt. Bitte neu laden.';
    end if;
-   if jsonb_typeof(p_change)='object' then p_change := p_change-'run_no'; end if;
+   -- Keep 'at' server-owned for legacy reports. Device time is presentation
+   -- metadata only and never determines run membership, ordering of writes or undo.
+   saved_at := clock_timestamp();
+   event_time := jsonb_build_object('at',saved_at);
+   if jsonb_typeof(p_change)='object' then
+     if p_change ? 'queued' then
+       if jsonb_typeof(p_change->'queued') <> 'boolean' or not (p_change ? 'observed_at') then
+         raise exception using errcode='22023', message=invalid;
+       end if;
+       event_time := event_time || jsonb_build_object('queued',p_change->'queued');
+     end if;
+     if p_change ? 'observed_at' then
+       if jsonb_typeof(p_change->'observed_at') <> 'string' or
+          (p_change->>'observed_at') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?Z$' then
+         raise exception using errcode='22023', message=invalid;
+       end if;
+       begin
+         observed_at := (p_change->>'observed_at')::timestamptz;
+       exception when datetime_field_overflow or invalid_datetime_format then
+         raise exception using errcode='22023', message=invalid;
+       end;
+       select ended_at into run_start from traumasim_private.exercise_runs
+         where session_id=p_session and run_no=session_row.run_no-1;
+       if observed_at < coalesce(run_start,session_row.created_at)
+          or observed_at > saved_at + interval '5 seconds' then
+         event_time := event_time || jsonb_build_object('clock_fallback',true);
+       else
+         event_time := event_time || jsonb_build_object('observed_at',least(observed_at,saved_at));
+       end if;
+     end if;
+     p_change := p_change-'run_no'-'observed_at'-'queued';
+   end if;
    old_sheet := sheet;
    if p_change ? 'undo' then
      if undo_state is null or p_change is distinct from jsonb_build_object('undo',undo_state->'id') then
        raise exception using errcode='40001',message='Die letzte Änderung hat sich inzwischen geändert.';
      end if;
      sheet := undo_state->'sheet';
-     change_entry := jsonb_build_object('at',clock_timestamp(),'path',undo_state->'path',
+     change_entry := event_time || jsonb_build_object('path',undo_state->'path',
        'previous',undo_state->'value','value',undo_state->'previous','undone',true);
      insert into traumasim_private.exercise_events(session_id,run_no,entry) values(p_session,session_row.run_no,change_entry);
      update traumasim_private.exercise_observation_sheets o set sheet=undo_state->'sheet',undo=null where o.session_id=p_session;
@@ -2954,7 +2989,7 @@ begin
          sheet := jsonb_set(sheet,'{order_ids}',(sheet->'order_ids')||jsonb_build_array(field_path[2]));
        end if;
      end if;
-     change_entry := jsonb_build_object('at',clock_timestamp(),'path',field_path,
+     change_entry := event_time || jsonb_build_object('path',field_path,
        'value',case when field_path[1]='recon_targets' then p_change->'value' else target end,
        'previous',case when field_path[1]='recon_targets' then p_change->'expected' else previous end);
      insert into traumasim_private.exercise_events(session_id,run_no,entry) values(p_session,session_row.run_no,change_entry);

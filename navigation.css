@@ -86,3 +86,14 @@ body[data-training-mode=self] .trainer-banner{border-top-color:#209a88}
 body[data-training-mode=self] main.trainer-shell:has(#workspace){max-width:66rem}
 #b3admin .msSearch button{min-width:min(100%,7rem)}
 @media(max-width:365px){#b3admin .msCase>.line>*{flex-basis:100%}}
+#reviewDrafts,#commandStatus[data-state]{font-size:.94rem;padding:.65rem .85rem;border-radius:.5rem;border:1px solid var(--line);border-left:5px solid var(--blue);background:var(--surface);color:var(--ink);text-align:left;overflow-wrap:anywhere}
+#reviewDrafts{margin:0 0 .85rem;width:100%;border-left-color:#d58b16}
+#reviewDrafts:hover{background:var(--active-surface)}
+#commandStatus[data-state=saved]{border-left-color:#139574}
+#commandStatus[data-state=pending]{border-left-color:#d58b16}
+#commandStatus:is([data-state=error],[data-state=offline]){border-left-color:#d54338}
+#draftList>div{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;border-top:1px solid var(--line);padding:.8rem 0}
+#draftList strong,#draftList small{display:block;overflow-wrap:anywhere}
+#draftList small{margin-top:.25rem}
+#discardOnLogout{margin-top:1rem}
+@media print{#reviewDrafts{display:none!important}}

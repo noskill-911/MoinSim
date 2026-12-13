@@ -1433,6 +1433,8 @@
     auth = null;
     window.MoinTeam.clear();
     closeRun();
+    draftDialog.close();
+    el('draftList').replaceChildren();
     commandSheet.clearDrafts();
     if (el('shareExerciseDialog').open) el('shareExerciseDialog').close();
     persistentSession = false;
@@ -1576,13 +1578,15 @@
     el('selectRun').replaceChildren();
     el('runStatus').textContent = '';
   }
-  async function loadRun(number = null) {
+  async function loadRun(number = null, exportKind = null) {
     if (!runSession) return;
     const generation = ++runRequest;
     const select = el('selectRun');
     select.disabled = true;
     el('runContent').replaceChildren();
-    el('runStatus').textContent = 'Bericht wird geladen …';
+    el('refreshRun').disabled = true;
+    const before = commandSheet.pendingAll().filter(d => d.id === runSession);
+    el('runStatus').textContent = exportKind ? 'Bericht wird vor dem Export aktualisiert …' : 'Bericht wird geladen …';
     try {
       const data = await rpc({p_session:runSession,p_run:number},api.report);
       if (generation !== runRequest) return;
@@ -1590,14 +1594,22 @@
         ...data.runs.map(r => new Option('Durchlauf ' + r.number + ' · ' + archiveTimestamp(r.ended_at) +
           (r.reason === 'midnight' ? ' · Tageswechsel' : ''),r.number)));
       select.value = String(data.run_no);
-      el('runStatus').textContent = commandSheet.pending(runSession) ?
-        'Der Bericht enthält nur gespeicherte Angaben. Im Bogen sind noch Eingaben offen.' :
+      // Pending writes may finish while the snapshot is being read.
+      const remote = await otherTabPending(runSession,data.run_no);
+      if (generation !== runRequest) return;
+      const pending = remote || before.some(d => d.run === data.run_no) || commandSheet.pending(runSession, data.run_no);
+      el('runStatus').textContent = pending ?
+        (remote ? 'In einem anderen Tab sind Eingaben offen. Der Bericht ist vorläufig.' :
+          'Der Bericht enthält nur gespeicherte Angaben. Im Bogen sind noch Eingaben offen.') :
         'Gespeicherter Stand · ' + new Date().toLocaleTimeString('de-DE') + ' Uhr';
-      window.renderRunReport(el('runContent'),data);
+      const report = window.renderRunReport(el('runContent'),data,{
+        pending, onExport: kind => void loadRun(data.run_no,kind)
+      });
+      if (exportKind) report.export(exportKind);
     } catch (error) {
       if (generation === runRequest) el('runStatus').textContent = 'Bericht konnte nicht geladen werden. ' + error.message;
     } finally {
-      if (generation === runRequest) select.disabled = false;
+      if (generation === runRequest) select.disabled = el('refreshRun').disabled = false;
     }
   }
   function showRuns(id) {
@@ -1862,13 +1874,25 @@
     event.currentTarget.close('cancel');
   });
 
-  function confirmExerciseAction(action, item, patient) {
+  async function confirmExerciseAction(action, item, patient) {
+    if (['reset_all','close','delete'].includes(action)) {
+      const session = auth?.id;
+      if (await otherTabPending(item.id, action === 'delete' ? null : item.run_no)) {
+        alert('In einem anderen Tab sind Beobachtungen zu dieser Übung offen. Bitte dort zuerst speichern oder verwerfen.');
+        return false;
+      }
+      if (!session || session !== auth?.id) return false;
+    }
+    if (['reset_all','close','delete'].includes(action) &&
+        commandSheet.pendingAll().some(d => d.id === item.id && (action === 'delete' || !d.missed))) {
+      showDrafts();
+      return false;
+    }
     const title = 'Übung „' + item.title + '“';
     const prompt = {
       close: [title + ' deaktivieren?', 'QR-Zugänge werden gesperrt und Teamrollen beendet. Du kannst die Übung später reaktivieren.', 'Übung deaktivieren'],
       delete: [title + ' endgültig löschen?', 'Alle Durchläufe, Patienten, Beobachtungsbögen, Zeitverläufe und Berichte dieser Übung werden dauerhaft gelöscht.', 'Endgültig löschen'],
-      reset_all: ['Neuen Durchlauf für ' + title + ' starten?', (commandSheet.pending(item.id) ? 'Achtung, ungespeicherte Eingaben werden verworfen. ' : '') +
-        'Der bisherige Bericht mit Patienten und Bogen bleibt in der Auswertung. Zeiten, Patientenverläufe und Bogen starten leer. Teamrollen enden. Besetzung und QR-Codes bleiben erhalten.', 'Neuen Durchlauf starten'],
+      reset_all: ['Neuen Durchlauf für ' + title + ' starten?', 'Der bisherige Bericht mit Patienten und Bogen bleibt in der Auswertung. Zeiten, Patientenverläufe und Bogen starten leer. Teamrollen enden. Besetzung und QR-Codes bleiben erhalten.', 'Neuen Durchlauf starten'],
       clear_arrival: ['Eintreffzeit für ' + title + ' zurücksetzen?', 'Nur die Referenzzeit wird entfernt. Patientenverläufe und dokumentierte Zeitpunkte bleiben erhalten.', 'Zeitmessung zurücksetzen'],
       reset: [patient && patientOptionLabel(patient) + ' zurücksetzen?', 'In der ' + title + ' werden Verlauf und Zeitpunkte dieser Person zurückgesetzt. Alle übrigen Patienten behalten ihren Stand.', 'Patient zurücksetzen']
     }[action];
@@ -2309,16 +2333,128 @@
     }, 'enrollmentFeedback');
   });
 
-  el('logout').addEventListener('click', () => {
-    if (!b3.canLeave()) return;
-    if (exercise && commandSheet.pending(exercise.id) && !confirm('Abmelden und offene Eingaben im Beobachtungsbogen verwerfen?')) return;
-    if (busy) return;
-    void run(async () => {
+  const draftDialog = el('draftDialog');
+  let logoutReview = false;
+  // Shared Web Locks act as transient, tab-scoped flags. No form contents
+  // are sent to other tabs. Closing a tab automatically releases its flags.
+  const draftFlags = new Map();
+  const tabId = crypto.randomUUID();
+  function flagName(id, run) {
+    return 'moinsim:pending:' + auth?.id + ':' + id + ':' + run + ':';
+  }
+  function syncDraftFlags(drafts) {
+    if (!navigator.locks?.query) return;
+    const wanted = new Set(drafts.map(d => flagName(d.id,d.run) + tabId));
+    for (const [key,release] of draftFlags) {
+      if (!wanted.has(key)) {
+        draftFlags.delete(key);
+        release();
+      }
+    }
+    for (const key of wanted) {
+      if (draftFlags.has(key)) continue;
+      const held = new Promise(resolve => draftFlags.set(key,resolve));
+      navigator.locks.request(key,{mode:'shared'},() => held).catch(() => draftFlags.delete(key));
+    }
+  }
+  async function otherTabPending(id, run) {
+    if (!navigator.locks?.query || !auth) return false;
+    const prefix = 'moinsim:pending:' + auth.id + ':' + (id ? id + ':' + (run ? run + ':' : '') : '');
+    try {
+      const flags = await navigator.locks.query();
+      return [...flags.held,...flags.pending].some(f => f.name?.startsWith(prefix) && !f.name.endsWith(':' + tabId));
+    } catch { return false; }
+  }
+  function refreshDrafts() {
+    const drafts = commandSheet.pendingAll();
+    syncDraftFlags(drafts);
+    const count = drafts.reduce((n, d) => n + d.count, 0);
+    const review = el('reviewDrafts');
+    review.hidden = !count;
+    review.textContent = (count === 1 ? '1 offene Eingabe' : count + ' offene Eingaben') +
+      ' im Live-Training · Prüfen' + (navigator.onLine === false ? ' · Offline' : '');
+    if (!draftDialog.open) return;
+    const list = el('draftList');
+    list.replaceChildren();
+    for (const draft of drafts) {
+      const row = document.createElement('div');
+      const info = document.createElement('div');
+      const name = document.createElement('strong');
+      const status = document.createElement('small');
+      name.textContent = draft.title + ' · Durchlauf ' + draft.run;
+      status.textContent = (draft.writing ? 'Wird gespeichert …' :
+        draft.count === 1 ? '1 offene Eingabe' : draft.count + ' offene Eingaben') +
+        (draft.missed ? ' · früherer Durchlauf' : draft.team ? ' · Teamübung' : '');
+      info.append(name,status);
+      row.append(info);
+      if (!draft.team && !draft.writing) {
+        const save = document.createElement('button');
+        save.type = 'button';
+        save.className = 'action-secondary';
+        save.textContent = 'Als Text sichern';
+        save.onclick = () => commandSheet.downloadDraft(draft.id,draft.run);
+        row.append(save);
+      }
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.textContent = draft.missed ? 'Kopie ansehen' : draft.team ? 'Teamübungen' : 'Zum Bogen';
+      open.onclick = () => {
+        if (busy) return;
+        draftDialog.close();
+        if (draft.missed) return commandSheet.reviewMissed(draft.id,draft.run);
+        void run(async () => {
+          if (draft.team) {
+            changeMode(false);
+            el('openTeam').click();
+            return;
+          }
+          if (draft.id !== exercise?.id) {
+            if (!await confirmCarChanges()) return;
+            await switchExercise(draft.id);
+            if (draft.id !== exercise?.id) return;
+          }
+          changeMode(false);
+          showView('exercise');
+          if (exercise.run_no !== draft.run && commandSheet.reviewMissed(draft.id,draft.run)) return;
+          commandSheet.openPending(draft.id);
+        });
+      };
+      row.append(open);
+      list.append(row);
+    }
+    if (!drafts.length) list.textContent = 'Keine offenen Eingaben mehr.';
+    el('discardOnLogout').hidden = !logoutReview || !count;
+    el('discardOnLogout').disabled = drafts.some(d => d.writing);
+    el('closeDrafts').textContent = count ? 'Zurück' : 'Schließen';
+  }
+  function showDrafts(logout = false) {
+    logoutReview = logout;
+    el('draftHeading').textContent = logout ? 'Vor dem Abmelden prüfen' : 'Offene Beobachtungen';
+    if (!draftDialog.open) draftDialog.showModal();
+    refreshDrafts();
+  }
+  document.addEventListener('commandstatuschange', refreshDrafts);
+  el('reviewDrafts').onclick = () => showDrafts();
+  el('closeDrafts').onclick = () => draftDialog.close();
+  el('discardOnLogout').onclick = () => {
+    if (busy || !logoutReview || commandSheet.pendingAll().some(d => d.writing)) return;
+    if (!confirm('Alle offenen Beobachtungen in diesem Tab endgültig verwerfen und abmelden?')) return;
+    draftDialog.close();
+    void logout(true);
+  };
+  function logout(discard = false) {
+    if (busy || !b3.canLeave()) return;
+    if (!discard && commandSheet.pendingAll().length) return showDrafts(true);
+    return run(async () => {
       if (!await confirmCarChanges()) return;
+      const session = auth?.id;
+      if (await otherTabPending() && !confirm('In einem anderen Tab gibt es offene Beobachtungen. Beim Abmelden gehen sie verloren. Trotzdem alle Tabs abmelden?')) return;
+      if (!session || session !== auth?.id) return;
+      if (!discard && commandSheet.pendingAll().length) return showDrafts(true);
       signedOut(true);
-      message('Abgemeldet.');
     });
-  });
+  }
+  el('logout').addEventListener('click', () => void logout());
   el('exercise').addEventListener('change', () => {
     const id = el('exercise').value;
     el('exercise').value = exercise?.id ?? '';

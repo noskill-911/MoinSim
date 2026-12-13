@@ -54,7 +54,7 @@
       const first = node('th', cells[0]);
       first.scope = 'row';
       tr.append(first);
-      for (const value of cells.slice(1)) tr.insertCell().textContent = value;
+      for (const value of cells.slice(1)) tr.insertCell().append(value ?? '');
     }
     frame.append(tab);
     parent.append(frame);
@@ -83,7 +83,17 @@
     }
   }
 
-  function exportRows(rows, run) {
+  function observationTime(event) {
+    const saved = Number.isFinite(Date.parse(event.at)) ? event.at : null;
+    const observed = !event.clock_fallback && Number.isFinite(Date.parse(event.observed_at)) ? event.observed_at : null;
+    const at = observed || saved;
+    const basis = !at ? 'Zeit unbekannt' : observed ? 'Erfassungszeit' :
+      event.clock_fallback ? 'Speicherzeit · Gerätezeit unplausibel' : 'Nur Speicherzeit';
+    const source = basis + (event.queued ? ' · nachträglich synchronisiert' : '');
+    return { at, observed, saved, source };
+  }
+
+  function exportRows(rows, run, pending) {
     function cell(value) {
       let text = String(value ?? '');
       if (/^(?:[\u0000-\u001f]|[\s\u200b]*[=+\-@＝＋－＠])/u.test(text)) text = "'" + text;
@@ -92,7 +102,7 @@
     const csv = rows.map(row => row.map(cell).join(';')).join('\r\n') + '\r\n';
     const link = node('a');
     link.href = URL.createObjectURL(new Blob(['\uFEFF', csv], {type:'text/csv;charset=utf-8'}));
-    link.download = 'moinsim-durchlauf-' + run + '.csv';
+    link.download = 'moinsim-durchlauf-' + run + (pending ? '-vorlaeufig' : '') + '.csv';
     document.body.append(link);
     link.click();
     link.remove();
@@ -113,7 +123,7 @@
   });
   window.addEventListener('afterprint', clearPrint);
 
-  window.renderRunReport = function renderRunReport(root, data) {
+  window.renderRunReport = function renderRunReport(root, data, options = {}) {
     const { report, sheet, run_no: run, reason, events = [] } = data;
     const patients = report.patients || [];
     const people = new Map(patients.map(p => [p.id, displayName(p)]));
@@ -122,20 +132,29 @@
     const time = at => Number.isFinite(arrival) ? clock(relative(at)) : stamp(at);
     const state = reason === 'midnight' ? 'Tageswechsel' : reason === 'manual' ? 'Vor Neustart' :
       report.active ? 'Laufender Durchlauf' : 'Abgeschlossen';
+    const pending = options.pending === true;
+    const reportStatus = pending ? 'Vorläufig · offene Eingaben fehlen' : 'Gespeicherter Stand';
     const csv = [['Übung', 'Durchlauf', 'Bereich', 'Bezug', 'Eintrag', 'Datum und Uhrzeit (Berlin)',
-      'Sekunden ab Eintreffen', 'Gewählte SK', 'Soll-SK bei Auswahl', 'Patientenuhr (s)']];
-    function record(group, label, value, at, decision) {
+      'Sekunden ab Eintreffen', 'Gewählte SK', 'Soll-SK bei Auswahl', 'Patientenuhr (s)',
+      'Erfasst (Berlin)', 'Gespeichert (Berlin)', 'Zeitgrundlage', 'Berichtsstand']];
+    function record(group, label, value, at, decision, observation) {
       const delta = relative(at);
       csv.push([report.title, run, group, label, value, at ? stamp(at) : '',
-        Number.isFinite(delta) ? delta : '', sk[decision?.selection], sk[decision?.target], decision?.elapsed]);
+        Number.isFinite(delta) ? delta : '', sk[decision?.selection], sk[decision?.target], decision?.elapsed,
+        observation?.observed ? stamp(observation.observed) : '', observation?.saved ? stamp(observation.saved) : '',
+        observation?.source, reportStatus]);
     }
     const content = node('article', null, 'ms-run');
     const actions = node('div', null, 'run-actions');
-    for (const [label, action] of [['Drucken / PDF', () => window.print()], ['CSV herunterladen', () => exportRows(csv, run)]]) {
+    function exportReport(kind) {
+      if (kind === 'pdf') window.print();
+      if (kind === 'csv') exportRows(csv, run, pending);
+    }
+    for (const [label, kind] of [['Drucken / PDF', 'pdf'], ['CSV herunterladen', 'csv']]) {
       const button = node('button', label);
       button.type = 'button';
       if (actions.childElementCount) button.className = 'action-secondary';
-      button.addEventListener('click', action);
+      button.addEventListener('click', () => options.onExport ? options.onExport(kind) : exportReport(kind));
       actions.append(button);
     }
     const title = node('header');
@@ -153,7 +172,14 @@
       facts.append(fact);
       record('Übung', label, value, at);
     }
-    content.append(title, facts);
+    content.append(title);
+    if (pending) {
+      const notice = node('p', null, 'run-provisional');
+      notice.setAttribute('role', 'status');
+      notice.append(node('strong', 'Vorläufiger Bericht'), 'Offene Eingaben im Beobachtungsbogen fehlen. Nach dem Speichern erneut exportieren.');
+      content.append(notice);
+    }
+    content.append(facts);
     function block(heading) {
       const section = node('section');
       section.append(node('h3', heading));
@@ -209,13 +235,17 @@
       'Eintreffen wurde nicht erfasst. Alle Zeiten sind Ortszeiten in Hamburg.';
     patientBlock.append(node('p', timingNote));
     const sequence = [];
-    function add(at, label, value, decision) {
-      if (Number.isFinite(Date.parse(at))) sequence.push({ at, label, value, decision });
+    function add(at, label, value, decision, observation) {
+      const millis = Date.parse(at);
+      if (Number.isFinite(millis) || observation) {
+        sequence.push({ at, label, value, decision, observation, sortTime: Number.isFinite(millis) ? millis : Infinity });
+      }
     }
     add(report.arrived_at, 'Übung', 'Eintreffen');
     for (const event of events) {
       const [subject, detail] = describe(event, people);
-      add(event.at, subject, (event.undone ? 'Rückgängig · ' : '') + detail);
+      const observation = observationTime(event);
+      add(observation.at, subject, (event.undone ? 'Rückgängig · ' : '') + detail, null, observation);
     }
     const patientRows = [], choices = [];
     for (const patient of patients) {
@@ -255,17 +285,24 @@
 
     const timeline = block('04 · Gemeinsamer Zeitverlauf');
     add(report.ended_at, 'Übung', 'Ende des Durchlaufs');
-    sequence.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    sequence.sort((a, b) => a.sortTime === b.sortTime ? 0 : a.sortTime - b.sortTime);
     if (!sequence.length) timeline.append(node('p', 'Keine Ereignisse mit Zeitangabe erfasst.'));
     else {
-      timeline.append(node('p', 'Beobachtungen erscheinen zum Speicherzeitpunkt. Für ältere Einträge kann die Zeitangabe fehlen.'));
+      timeline.append(node('p', 'Beobachtungen sind nach Erfassungszeit sortiert. Fehlt eine verlässliche Gerätezeit, gilt die Speicherzeit. Einträge ohne Zeit stehen am Ende.'));
       table(timeline, 'Ereignisse in zeitlicher Reihenfolge',
         timing ? ['Ab Eintreffen', 'Ortszeit', 'Bezug', 'Ereignis'] : ['Ortszeit', 'Bezug', 'Ereignis'],
-        sequence.map(({at, label, value, decision}) => {
-          record('Zeitverlauf', label, value, at, decision);
-          return [...(timing ? [time(at)] : []), stamp(at), label, value];
+        sequence.map(({at, label, value, decision, observation}) => {
+          record('Zeitverlauf', label, value, at, decision, observation);
+          const entry = node('span', value);
+          if (observation) {
+            const note = observation.source +
+              (observation.observed && observation.saved ? ' · gespeichert ' + stamp(observation.saved) : '');
+            entry.append(node('span', note, 'run-time-note'));
+          }
+          return [...(timing ? [time(at)] : []), stamp(at), label, entry];
         }));
     }
     root.replaceChildren(content);
+    return { export: exportReport };
   };
 })();

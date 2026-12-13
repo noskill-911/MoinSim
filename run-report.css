@@ -31,6 +31,18 @@
   gap: .5rem;
 }
 .ms-run .run-actions button { min-height: 2.8rem; margin: 0; }
+.ms-run .run-provisional {
+  margin: .85rem 0;
+  padding: .65rem .85rem;
+  border: 1px solid #aa6706;
+  border-left-width: .32rem;
+  border-radius: var(--radius);
+  color: #603707;
+  background: #fff4d8;
+  break-inside: avoid;
+}
+.ms-run .run-provisional strong { display: block; font-size: 1.05em; }
+.ms-run .run-time-note { display: block; margin-top: .2em; color: var(--muted); font-size: .9em; }
 .ms-run .run-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
@@ -98,6 +110,7 @@
     font: 10pt/1.35 system-ui, sans-serif;
   }
   #msRunPrint header { margin: 0; padding: 0; border-top: 0; }
+  #msRunPrint .run-provisional { color: #111; border-color: #111; background: white; }
   #msRunPrint .run-facts { grid-template-columns: repeat(4, 1fr); }
   #msRunPrint .run-facts div { padding: 2mm; }
   #msRunPrint .run-scroll { overflow: visible; }

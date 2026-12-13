@@ -165,9 +165,17 @@ bleiben beim Durchlaufwechsel bestehen. Sie enthalten keinen Beobachtungsbogen.
 sowie die gesicherten Berichte. Bei inaktiven Übungen führt **Bericht ansehen →
 Auswertung aller Durchläufe** zur Auswahl. **Drucken / PDF** öffnet den
 Druckdialog. Dort kann der Bericht als PDF gespeichert werden. **CSV herunterladen**
-exportiert den gewählten Durchlauf. Vor dem Export offene Entwürfe speichern
-und den Bericht aktualisieren. Die Zeitleiste ordnet Patientenereignisse und
-Beobachtungen nach Zeitpunkt. Ohne Eintreffzeit erscheinen Ortszeiten.
+exportiert den gewählten Durchlauf. Beide Schaltflächen laden den gewählten
+Durchlauf vor der Ausgabe neu. Scheitert der Abruf, erneut aktualisieren.
+Offene Eingaben für diesen Durchlauf führen zum Hinweis **Vorläufig** im
+Bericht und in der CSV-Datei. Der Export enthält nur die gespeicherten Angaben.
+Die Prüfung berücksichtigt den aktuellen Tab und bei Unterstützung der Web Locks
+API weitere aktive Tabs derselben Anmeldung im selben Browserprofil. Fremde
+Geräte und andere Teammitglieder können eigene, noch offene Entwürfe haben.
+Vor der gemeinsamen Auswertung deshalb den Speicherstand im Team klären.
+
+Die Zeitleiste ordnet Patientenereignisse und Beobachtungen nach Zeitpunkt.
+Ohne Eintreffzeit erscheinen Ortszeiten.
 Die Soll-SK bezieht sich bei jeder Entscheidung auf den Zeitpunkt der Auswahl.
 Für frühere Bogeneinträge ohne Zeitstempel wird keine Uhrzeit nachträglich erfunden.
 **Übung löschen** entfernt auch alle zugehörigen Durchläufe und Berichte.
@@ -178,11 +186,31 @@ Im geöffneten Bogen der Übungsleitung lassen sich bei erkannter Netzunterbrech
 Maßnahmen, Abschnitts- und Fahrzeugzuordnungen und Führungsbeobachtungen vormerken.
 Die Einträge liegen nur im geöffneten Tab. Bis zum Abgleich angemeldet bleiben,
 die Seite weder neu laden noch schließen. Nach Wiederverbindung den Speicherstatus
-prüfen und gegebenenfalls **Jetzt abgleichen** wählen. Im Zeitverlauf zählt der
-Speicherzeitpunkt auf dem Server. Bei Konflikten bleibt der Abgleich stehen.
-Offene Angaben vor dem Verwerfen separat sichern. Wenn inzwischen ein neuer
-Durchlauf läuft, zeigt der Bogen die lokale Kopie separat an. Erkundung,
-Rückgängig, Teamzugriff und Patientensteuerung benötigen eine Verbindung.
+prüfen und gegebenenfalls **Jetzt abgleichen** wählen. Bei Konflikten bleibt
+der Abgleich stehen. Erkundung, Rückgängig, Teamzugriff und Patientensteuerung
+benötigen eine Verbindung.
+
+**Offene Eingaben im Live-Training** zeigt Entwürfe und vorgemerkte Änderungen
+aller Übungen dieses Tabs. **Zum Bogen** öffnet die zugehörige Übung.
+Mit **Als Text sichern** lässt sich eine unbestätigte lokale Kopie der eigenen
+Angaben herunterladen. Diese Datei dient zum Nachlesen. Sie wird nicht
+automatisch importiert. Bei einem Durchlaufwechsel bleiben alte offene Angaben
+separat. Vor Abmelden, Neustart oder Deaktivieren die Übersicht prüfen.
+Ein abgelaufener Zugang, das Schließen des Tabs oder Neuladen kann ungesicherte
+Änderungen löschen. Eine Warnung vor dem Schließen ist browserabhängig.
+
+Neue Beobachtungen verwenden die Gerätezeit beim Auslösen der Änderung.
+Bei Textfeldern ist dies die Bestätigung über **Speichern**. Die Serverzeit
+bleibt zusätzlich erhalten. Beim späteren Abgleich steht im Bericht
+**nachträglich synchronisiert**. Vor dem Beginn des Durchlaufs oder mehr als
+fünf Sekunden in der Zukunft liegende Zeitangaben werden markiert und durch
+die Speicherzeit ersetzt. Geringe Abweichungen in die Zukunft sind auf den
+Speicherzeitpunkt begrenzt. Ältere Einträge behalten ihre bisherige Zeit.
+Die Erfassungszeit belegt keine mündliche Auftragserteilung.
+
+Für die technische Prüfung mit simulierten Daten dient `node tests/live_stability.cjs`
+mit Playwright und Chromium, bei Bedarf mit der Umgebungsvariable `CHROME_PATH`.
+Der Datenbanktest `supabase/tests/observation_times.sql` endet mit Rollback.
 
 Unter **Konfiguration → Sichtung in der Schüleransicht** können Ausbilder
 pro Übung **Eigene Sichtung vor Auflösung** aktivieren. Teilnehmende wählen

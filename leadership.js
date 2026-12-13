@@ -256,5 +256,7 @@ window.MoinLeadership = (() => {
     state.groups.forEach(fn => fn());
   }
   return { render, label, format, hasDrafts: sheet => !!sheet && Boolean(drafts.get(run(sheet))?.size),
+    draftEntries: sheet => sheet ? [...(drafts.get(run(sheet)) ?? [])].map(([key,d]) => [key,d.text]) : [],
+    discardDrafts: sheet => drafts.delete(run(sheet)),
     clearDrafts: () => drafts.clear() };
 })();
