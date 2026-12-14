@@ -97,29 +97,21 @@
       confirm: 'Ja, Gespräch beenden', recorded: 'Gespräch beendet'
     },
     support: {
-      field: 'first_support_at', heading: 'Betreuung', button: 'Betreuung übernommen',
-      question: 'Habt ihr die Betreuung der betroffenen Person übernommen?',
-      confirm: 'Ja, Betreuung erfassen', recorded: 'Betreuung übernommen'
-    },
-    finding: {
-      field: 'first_finding_at', heading: 'Feststellung im Übungsmodell', button: 'SK Schwarz dokumentieren',
-      question: 'Habt ihr SK Schwarz bei dieser Übungsperson festgestellt?',
-      confirm: 'Ja, Feststellung dokumentieren', recorded: 'SK Schwarz dokumentiert'
-    }
-  };
-
-  const examActions = {
-    medical: roleActions.medical,
-    support: {
       field: 'first_support_at', heading: 'Binden und Betreuen', button: 'Binden und Betreuen eingeleitet',
       question: 'Habt ihr das Binden und Betreuen der Person eingeleitet?',
       confirm: 'Ja, Betreuung erfassen', recorded: 'Binden und Betreuen eingeleitet'
     },
     finding: {
-      field: 'first_finding_at', heading: 'Gespräch', button: 'Gespräch beenden',
-      question: 'Möchtest du das Gespräch mit dieser Person beenden?',
-      confirm: 'Ja, Gespräch beenden', recorded: 'Gespräch beendet'
+      field: 'first_finding_at', heading: 'SK Schwarz im Übungsmodell', button: 'Gespräch beenden',
+      question: 'Gespräch beenden und SK Schwarz für diese Übungsperson dokumentieren?',
+      confirm: 'Ja, Gespräch beenden', recorded: 'Gespräch beendet · SK Schwarz dokumentiert'
     }
+  };
+
+  const examActions = {
+    medical: roleActions.medical,
+    support: roleActions.support,
+    finding: { ...roleActions.conversation, field: 'first_finding_at' }
   };
 
   function resetReview() {

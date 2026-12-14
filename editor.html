@@ -13,33 +13,36 @@
     <p>Speichere einen Entwurf und starte ihn anschließend in der Ausbilderansicht als gemeinsame Übung.</p>
     <a href="trainer.html?bereich=live">Zurück zu den Live-Übungen</a>
     <label>Bezeichnung der Übungslage <input id="caseTitle" maxlength="120"></label>
-    <label>Patient auswählen <select id="choose"></select></label>
-    <button id="add">Patient hinzufügen</button>
-    <button id="remove">Patient entfernen</button>
+    <label>Person auswählen <select id="choose"></select></label>
+    <button id="add">Person hinzufügen</button>
+    <button id="remove">Person entfernen</button>
   </section>
   <section class="panel">
-    <h2>Patient</h2>
+    <h2>Person und Rolle</h2>
     <label>Name / Kennung <input id="name" maxlength="100"></label>
     <label>Sichtungsvorgabe
       <select id="triageMode">
         <option value="" disabled hidden>Sichtungsvorgabe auswählen</option>
         <option value="automatic">Automatisch (vereinfachtes Übungsmodell)</option>
         <option value="unaffected">Nicht betroffen · z. B. Ersthelfer</option>
-                    <option value="affected">SK B · Betroffene</option>
+        <option value="affected">SK B · Betroffene</option>
         <option value="black">SK Schwarz</option>
       </select>
     </label>
-    <label><input id="walkable" type="checkbox"> Gehfähig</label>
+    <p id="roleHint" role="status" class="muted small"></p>
+    <label id="mobility"><input id="walkable" type="checkbox"> Gehfähig</label>
     <label>Für Schüler sichtbare Lagebeschreibung <textarea id="intro" rows="3" maxlength="2000"></textarea></label>
-    <label>Patientenaussage <textarea id="story" rows="4" maxlength="2000"></textarea></label>
+    <label>Aussage oder Reaktion <textarea id="story" rows="4" maxlength="2000"></textarea></label>
     <label>Auf Nachfrage <textarea id="questions" rows="3" maxlength="2000"></textarea></label>
     <label>Information nur für Ausbilder <textarea id="secret" rows="3" maxlength="2000"></textarea></label>
-    <h2>Simulierter Vitalverlauf</h2>
+    <details id="curve" open>
+    <summary>Simulierter Vitalverlauf</summary>
     <p>Gib die Werte bis Minute 25 ein. MoinSim berechnet die Zwischenwerte und hält anschließend die letzten Basiswerte bis Minute 45.</p>
     <div class="curve-table"><table>
       <thead><tr><th scope="col">Minute</th><th scope="col">Sys.</th><th scope="col">Dia.</th><th scope="col">Puls</th><th scope="col">AF</th><th scope="col">SpO₂</th><th scope="col">GCS</th></tr></thead>
       <tbody id="points"></tbody>
     </table></div>
+    </details>
   </section>
   <section class="panel">
     <p>Entwürfe werden in diesem Browser gespeichert. Bitte verwende fiktive Patientendaten.</p>
@@ -51,6 +54,6 @@
 </main>
 <script src="patients.js"></script>
 <script src="scenario-validation.js?v=review24"></script>
-<script src="editor.js?v=review24"></script>
+<script src="editor.js?v=roles241"></script>
 </body>
 </html>

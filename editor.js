@@ -10,6 +10,56 @@
   let current = 0;
   let inputs = [];
 
+  const examples = {
+    unaffected: {
+      intro: 'Die Person steht am Rand der Einsatzstelle und weist die Einsatzkräfte ein.',
+      story: 'Ich habe den Unfall gesehen und helfe hier mit. Mir geht es gut.',
+      questions: 'Ich war schon vor dem Unfall hier. Ich kann euch zeigen, was passiert ist.'
+    },
+    affected: {
+      intro: 'Die Person wirkt aufgewühlt und sucht den Kontakt zu den Einsatzkräften.',
+      story: 'Ich habe mich so erschrocken. Kann bitte jemand bei mir bleiben?',
+      questions: 'Ich habe keine Schmerzen. Ich bekomme die Bilder gerade nicht aus dem Kopf.'
+    },
+    black: {
+      intro: 'Die Person liegt reglos da.',
+      story: 'Die Person reagiert nicht auf Ansprache. Es sind keine Atembewegungen erkennbar.',
+      questions: ''
+    }
+  };
+
+  // Only replace built-in text. A role change must never discard a custom scenario.
+  function adaptExample(patient, mode, repair = false) {
+    if (!mode) return;
+    const original = window.TRAUMA_CASES[0].patients.find(item => item.id === patient.id);
+    const next = mode === 'automatic' ? original : examples[mode];
+    for (const key of ['intro', 'story', 'questions']) {
+      const currentText = patient[key] || '';
+      if (repair && currentText !== original?.[key]) continue;
+      if (!currentText || currentText === original?.[key] ||
+          Object.values(examples).some(example => currentText === example[key])) {
+        patient[key] = next?.[key] ?? '';
+      }
+    }
+    if (original) {
+      const neutral = original.name.split(' · ')[0].replace(/^Patient /, 'Person ');
+      if (patient.name === original.name || patient.name === neutral) {
+        patient.name = mode === 'automatic' ? original.name : neutral;
+      }
+    }
+  }
+
+  function showRole(mode) {
+    const fixed = Boolean(examples[mode]);
+    el('mobility').hidden = fixed;
+    el('walkable').disabled = mode !== 'automatic';
+    el('curve').open = !fixed || inputs.some(row =>
+      row.some(input => !input.validity.valid) || row[0].valueAsNumber < row[1].valueAsNumber);
+    el('roleHint').textContent = fixed
+      ? 'Diese Rolle hat keinen Monitor. Prüfe, ob deine eigenen Texte zur Rolle passen.'
+      : 'Die Sichtung ergibt sich aus dem Übungsmodell. Prüfe die Aussage und den Vitalverlauf.';
+  }
+
   function validDraft(draft) {
     return typeof draft?.title === 'string' && Array.isArray(draft.patients)
       && draft.patients.length >= 1 && draft.patients.length <= 100
@@ -19,6 +69,8 @@
   function fillMissingPoints(draft) {
     for (const patient of draft.patients) {
       if (!Array.isArray(patient.points)) patient.points = initialPoints();
+      const mode = triageMode(patient);
+      if (examples[mode]) adaptExample(patient, mode, true);
     }
     return draft;
   }
@@ -54,7 +106,6 @@
     for (const field of fields) el(field).value = patient[field] ?? '';
     const mode = triageMode(patient);
     el('triageMode').value = mode ?? '';
-    el('walkable').disabled = mode !== 'automatic';
     el('walkable').checked = patient.walkable === true;
 
     const points = Array.isArray(patient.points) ? patient.points : initialPoints();
@@ -83,6 +134,7 @@
       return row;
     });
     el('points').replaceChildren(...rows);
+    showRole(mode);
   }
 
   el('choose').addEventListener('change', () => {
@@ -92,12 +144,15 @@
   });
 
   el('triageMode').addEventListener('change', () => {
+    commit();
     const patient = data.patients[current];
     const mode = el('triageMode').value;
+    adaptExample(patient, mode);
     patient.unaffected = mode === 'unaffected';
     patient.affected = mode === 'affected';
     patient.black = mode === 'black';
-    el('walkable').disabled = mode !== 'automatic';
+    message('');
+    render();
   });
 
   el('add').addEventListener('click', () => {
