@@ -23,6 +23,61 @@ const assert = require('node:assert/strict');
       vehicles:{},orders:{},order_ids:[],include_gwr2:false,leadership:{}};
   }
   const sheets = {A:empty('A'),B:empty('B')};
+  // Independent browser storage, shared exercise. Decisions belong to the receipt,
+  // even when two phones open the same patient.
+  async function student(ex, selection) {
+    const phone = await browser.newPage({viewport:{width:360,height:800}});
+    phone.setDefaultTimeout(7500);
+    phone.on('pageerror', e => errors.push(e.message));
+    const person = ex.patients[0];
+    let id, decision, field;
+    await phone.route('**/*',async r => {
+      const url = new URL(r.request().url()), file = url.pathname.slice(1);
+      if (file === 'supabase-config.js') return r.fulfill({contentType:'text/javascript',
+        body:'window.TRAUMASIM_SUPABASE={url:"'+api+'",publishableKey:"mock"}'});
+      if (file.startsWith('rest/')) {
+        const x = r.request().postDataJSON(), released = Boolean(ex.review_released_at);
+        const now = new Date().toISOString();
+        if (file.endsWith('record_choice')) {
+          id = x.p_event_id;
+          decision = {at:now,elapsed:10,selection:x.p_selection,target:person.category};
+          person.triage_decisions.push(decision);
+          return r.fulfill({json:{recorded:true}});
+        }
+        if (file.endsWith('mark_care')) {
+          const support = selection === 'affected';
+          if (x.p_action !== (support?'support:':'finding:') + id) errors.push('Wrong action ' + x.p_action);
+          field = support?'first_support_at':'first_finding_at';
+          person[field] = decision.action_at = now;
+          return r.fulfill({json:{recorded:true,[field]:now}});
+        }
+        if (file.endsWith('student_review')) {
+          if (!released || x.p_receipts.length !== 1 || x.p_receipts[0].id !== id) errors.push('Unexpected receipts');
+          return r.fulfill({json:released ? x.p_receipts.filter(row=>row.id === id)
+            .map(row=>({...decision,patient:row.patient,name:person.name})) : []});
+        }
+        const matched = id && x.p_selection === id;
+        return r.fulfill({json:{exercise_id:ex.id,run_no:1,revision:0,elapsed:10,server_time:now,
+          status:'running',triage_mode:'exam',triage_selectable:!released,review_released:released,
+          observation:'Ansprechbar',triage:matched && released ? {category:person.category} : null,
+          ...(field && matched ? {[field]:decision.action_at} : {})}});
+      }
+      if (url.hostname === 'localhost' && !file.includes('..') && fs.existsSync(file) && fs.statSync(file).isFile())
+        return r.fulfill({path:file});
+      return r.fulfill({body:''});
+    });
+    await phone.goto('https://localhost/patient.html#code=test');
+    await phone.click('[data-category='+selection+']');
+    await phone.waitForSelector('#markCare:enabled');
+    return phone;
+  }
+  async function confirmAction(phone) {
+    await phone.click('#markCare');
+    await phone.click('#confirmCare');
+    await phone.waitForSelector('#examReflection');
+    assert(!await phone.isVisible('#triageTargetLabel'));
+    assert(!await phone.isVisible('#deviceReview'));
+  }
   let reads = 0, failReport = false;
   await p.context().route('**/*',async r => {
     const url = new URL(r.request().url()), file = url.pathname.slice(1);
@@ -60,7 +115,9 @@ const assert = require('node:assert/strict');
         const run = x.p_run ?? ex.run_no;
         res = {run_no:run,current:ex.run_no,reason:'current',runs:[],events:[
           {path:['sections','1','medical_count'],value:1,at:'2026-12-13T09:06:00Z',observed_at:'2026-12-13T09:03:00Z',queued:true},
-          {path:['leadership','rtw'],value:1,at:'2026-12-13T09:04:00Z'}
+          {path:['leadership','rtw'],value:1,at:'2026-12-13T09:04:00Z'},
+          {path:['leadership','strengths'],value:'Vertraulicher Hinweis',at:'2026-12-13T09:05:00Z'},
+          {path:['recon_targets','Melder'],value:['Umfeld'],at:'2026-12-13T09:05:30Z'}
         ],report:{...ex,title:'Bericht '+reads,active:true},sheet:empty(ex.id,run)};
       }
       return r.fulfill({json:res});
@@ -180,12 +237,32 @@ const assert = require('node:assert/strict');
     exercises[1].patients = [{
       id:'fahrer',name:'Testperson',status:'running',category:'affected',triage_mode:'exam',
       revision:0,elapsed:20,model:{affected:true,name:'Testperson',duration:2700},first_contact_at:at,
-      first_triage_at:at,first_triage_source:'student_choice',first_finding_at:at,
-      triage_decisions:[{elapsed:10,at,selection:'unaffected',target:'affected',action_at:at}]
+      first_triage_at:at,first_triage_source:'student_choice',
+      triage_decisions:[]
     }];
+    const firstPhone = await student(exercises[1],'affected');
+    await confirmAction(firstPhone);
+    const secondPhone = await student(exercises[1],'unaffected');
+    assert.equal(await secondPhone.innerText('#markCare'),'Gespräch beenden');
     await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     await see('#releaseReview:enabled');
+    await p.waitForFunction(()=>document.querySelector('#openCareList').textContent.includes('Gespräch beenden'));
     assert.match(await p.innerText('#liveModeHint'),/1 von 1/);
+    await click('#openCare summary');
+    assert.match(await p.innerText('#openCareList'),/Gespräch beenden/);
+    await click('#showCommandSheet');
+    await click('[data-open-person=fahrer]');
+    await see('#patientDetail[open]');
+    assert.match(await p.innerText('#patientDetailTitle'),/Testperson/);
+    await click('#backToPatients');
+    await click('#showLivePatients');
+    await click('#showRun');
+    await see('.ms-launch:disabled');
+    assert.equal(await p.locator('.ms-screen').count(),0);
+    await click('#closeRun');
+    await confirmAction(secondPhone);
+    await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await p.waitForFunction(()=>document.querySelector('#openCareCounts').textContent.includes('Alle Personen'));
     p.once('dialog',d=>d.dismiss());
     await click('#releaseReview');
     assert.equal(exercises[1].review_released_at,undefined);
@@ -193,9 +270,38 @@ const assert = require('node:assert/strict');
     await click('#releaseReview');
     await p.waitForSelector('#liveMode[data-released=true]');
     assert.equal(await p.isVisible('#releaseReview'),false);
+    await Promise.all([firstPhone,secondPhone].map(async (phone,i)=>{
+      await phone.click('#loadDecisions');
+      await phone.waitForSelector('#deviceRows article');
+      assert.equal(await phone.locator('#deviceRows article').count(),1);
+      assert.equal((await phone.innerText('#deviceRows')).includes('Nicht betroffen'),i === 1);
+      await phone.close();
+    }));
     await click('#showRun');
     await see('.run-actions');
     await click('.run-filters [data-focus=difference]');
+    assert.equal(await p.locator('.ms-plot circle').count(),2);
+    await click('.ms-launch');
+    await see('.ms-screen[open]');
+    assert.match(await p.innerText('.ms-screen'),/Nicht betroffen/);
+    await p.keyboard.press('ArrowRight');
+    assert.match(await p.innerText('.ms-screen .ms-step strong'),/2 \/ 2/);
+    await click('.ms-screen [data-topic=all]');
+    assert.equal(await p.locator('.ms-screen .ms-lane[data-topic=command] circle').count(),1);
+    assert.doesNotMatch(await p.innerText('.ms-screen'),/undefined/);
+    assert.doesNotMatch(await p.textContent('.ms-screen'),/Vertraulicher Hinweis/);
+    assert.match(await p.textContent('.ms-screen'),/Nachforderung/);
+    assert(await p.evaluate(()=>document.querySelector('.ms-stage').scrollWidth<=innerWidth+1));
+    await p.setViewportSize({width:1280,height:720});
+    assert(await p.locator('.ms-screen .ms-prompt').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>22));
+    if(process.env.MOIN_SCREEN) await p.screenshot({path:'../beamer.png'});
+    await click('.ms-screen header button');
+    await see('.ms-screen .ms-return');
+    assert.doesNotMatch(await p.textContent('.ms-screen'),/Vertraulicher Hinweis|Testperson/);
+    await p.keyboard.press('Escape');
+    await click('.ms-screen .ms-return');
+    await p.waitForSelector('.ms-screen',{state:'detached'});
+    await p.setViewportSize({width:390,height:844});
     const filteredTimeline = p.locator('.run-guide + .run-scroll');
     assert.match(await filteredTimeline.innerText(),/Nicht betroffen/);
     assert.doesNotMatch(await filteredTimeline.innerText(),/Erstversorgung/);

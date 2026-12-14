@@ -64,7 +64,8 @@
   function describe(event, people) {
     const [branch, key, field, measure] = event.path;
     const {value, previous} = event;
-    const change = (format = v => v || '–') => [previous, value].map(format).join(' → ');
+    const change = (format = v => v || '–') =>
+      [previous, value].map(v => v == null ? '–' : format(v)).join(' → ');
     const toggle = v => v ? 'Ja' : 'Nein';
     switch (branch) {
       case 'patient': return [people.get(key) || key, value];
@@ -244,10 +245,10 @@
       'Eintreffen wurde nicht erfasst. Alle Zeiten sind Ortszeiten in Hamburg.';
     patientBlock.append(node('p', timingNote));
     const sequence = [];
-    function add(at, label, value, decision, observation, topic = label === 'Übung' ? 'run' : 'triage') {
+    function add(at, label, value, decision, observation, topic = label === 'Übung' ? 'run' : 'triage', privateNote = false) {
       const millis = Date.parse(at);
       if (Number.isFinite(millis) || observation) {
-        sequence.push({ at, label, value, decision, observation, topic, sortTime: Number.isFinite(millis) ? millis : Infinity });
+        sequence.push({ at, label, value, decision, observation, topic, privateNote, sortTime: Number.isFinite(millis) ? millis : Infinity });
       }
     }
     add(report.arrived_at, 'Übung', 'Eintreffen');
@@ -258,7 +259,10 @@
       const branch = event.path[0];
       const topic = branch === 'patient' ? 'triage' : ['orders','recon_targets'].includes(branch) ? 'recon' :
         branch === 'sections' && event.path[2] !== 'name' ? 'measures' : 'command';
-      add(observation.at, subject, (event.undone ? 'Rückgängig · ' : '') + detail, null, observation, topic);
+      const requestCount = ['rtw','nef','hlf','gwr2','command','police','other'].includes(event.path[1])
+        && Number.isInteger(event.value) && (event.previous == null || Number.isInteger(event.previous));
+      add(observation.at, subject, (event.undone ? 'Rückgängig · ' : '') + detail, null, observation, topic,
+        branch === 'leadership' && !requestCount);
     }
     const patientRows = [], choices = [];
     for (const patient of patients) {
@@ -339,6 +343,11 @@
         ['triage','Sichtung','Was war bei der jeweiligen Sichtung bekannt? Wann folgte die erste Maßnahme?'],
         ['difference','Abweichungen','Welche Beobachtung erklärt die andere Einschätzung? Wie würdet ihr heute entscheiden?']
       ];
+      const graph = window.MoinDebrief({
+        sequence, topics, time, run, pending, title:report.title,
+        locked:exam && !report.review_released_at
+      });
+      guide.append(graph.view);
       for (const [key,label,prompt] of topics) {
         const button = node('button',label);
         button.type = 'button';
@@ -351,6 +360,7 @@
           for (const tab of filters.children) tab.setAttribute('aria-pressed',String(tab === button));
           for (const [i,event] of sequence.entries()) body.rows[i].hidden = !matches(event);
           question.textContent = prompt;
+          graph.filter(key, sequence.filter(matches));
           count.textContent = total + ' von ' + sequence.length + ' Ereignissen · PDF und CSV enthalten den Gesamtverlauf.';
         });
         filters.append(button);
@@ -358,6 +368,7 @@
       filters.firstElementChild.click();
       const nav = node('nav',null,'run-filters');
       nav.setAttribute('aria-label','Nachbesprechung');
+      nav.append(graph.launch);
       for (const [target,label] of [[timeline,'Zeitverlauf besprechen'],[command,'Erkundung & Abschnitte'],
         [leadership,'Beobachtungsbogen'],[patientBlock,'Sichtungen vergleichen']]) {
         const jump = node('button',label);
@@ -370,6 +381,7 @@
         nav.append(jump);
       }
       facts.after(nav);
+      if (graph.notice) nav.after(graph.notice);
     }
     root.replaceChildren(content);
     return { export: exportReport };

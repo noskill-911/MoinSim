@@ -424,6 +424,30 @@ Nach der Übergabe Besitz und Zugriff prüfen, Freigaben bei Bedarf neu erteilen
 Die Funktion überträgt keine Projektadministration bei GitHub, Supabase oder
 im E-Mail-Konto. Die Zuständigkeiten für diese Dienste sind gesondert zu klären.
 
+## Live-Übung und Nachbesprechung
+
+„Offene Maßnahmen“ zeigt pro Person den nächsten offenen Schritt. Ein Klick
+öffnet die Person auch aus dem Beobachtungsbogen. Erstkontakt, Sichtung und
+Folgeaktion sind getrennt gezählt. Maßnahmen der Einsatzabschnitte werden
+weiterhin im Bogen dokumentiert. Im Überprüfungsmodus zählt die letzte
+Auswahl je Person, frühere Entscheidungen bleiben im Bericht. Nach Freigabe
+ist der Stand abgeschlossen. In den anderen Modi zählt die Bestätigung
+für die aktuelle Rolle. Bei Verbindungsproblemen kann die Liste veraltet sein.
+
+Unter „Auswertung & Nachbesprechung“ bildet der Zeitstrahl den geladenen
+Durchlauf ab. Punkt anklicken oder mit „Zurück“ und „Weiter“ blättern.
+So lassen sich auch zeitgleiche Ereignisse einzeln besprechen. Bei
+nachträglicher Synchronisierung ist die Zeitquelle angegeben. PDF und CSV
+enthalten auch die im Zeitstrahl ausgefilterten Ereignisse.
+
+Im Überprüfungsmodus ist die „Beameransicht“ erst nach Freigabe der Auflösung
+verfügbar. Bei einem bereits geöffneten Bericht diesen erneut laden.
+Die Projektion erst in der Beameransicht starten. Sie zeigt unter anderem
+Rollennamen, Erkundungsaufträge und Nachforderungszahlen. Freitexte aus
+der Führungsreflexion bleiben im Ausbilderbericht. Mit den Pfeiltasten
+links und rechts durch die Ereignisse blättern. Nach „Beenden“ zuerst die
+Projektion trennen und erst danach zum Ausbilderbericht zurückkehren.
+
 ## Abnahme
 
 In zwei getrennten Browserprofilen einmal den Übungs-QR und anschließend

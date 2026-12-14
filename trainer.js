@@ -342,7 +342,70 @@
       (started ? ' Der Wechsel in oder aus dem Überprüfungsmodus ist erst im nächsten Durchlauf möglich.' : '');
   }
   el('triageMode').addEventListener('change', describeMode);
+  const actionFields = { affected:'first_support_at', unaffected:'first_conversation_at', black:'first_finding_at' };
+  function paintOpenCare(next, changed) {
+    const box = el('openCare');
+    const list = el('openCareList');
+    if (changed) box.open = false;
+    box.hidden = !next?.patients.length;
+    if (box.hidden) {
+      list.replaceChildren();
+      delete list.dataset.key;
+      return;
+    }
+    const exam = next.triage_mode === 'exam';
+    const released = exam && !!next.review_released_at;
+    const groups = [[],[],[]];
+    let earlier = 0;
+    for (const p of next.patients) {
+      const last = p.triage_decisions?.at(-1);
+      if (exam) earlier += (p.triage_decisions || []).slice(0,-1).filter(d => !d.action_at).length;
+      if (exam ? !last : !p.first_triage_at && !last) {
+        const contacted = !!p.first_contact_at;
+        groups[contacted ? 1 : 2].push([p, contacted ? 'Sichtung' : 'Erstkontakt']);
+        continue;
+      }
+      const category = exam ? last.selection : currentModelCategory(p);
+      if (exam ? last.action_at : p[actionFields[category] || 'first_care_at']) continue;
+      const task = category === 'affected' ? 'Binden und Betreuen' :
+        ['black','unaffected'].includes(category) ? 'Gespräch beenden' : 'Medizinische Erstversorgung';
+      groups[0].push([p,task]);
+    }
+    const items = groups.flatMap((rows,group) => rows.map(([p,task]) => [p.id, patientOptionLabel(p),task,group]));
+    const key = JSON.stringify([next.id,next.run_no,items,earlier,released,exam]);
+    if (list.dataset.key === key) return;
+    list.dataset.key = key;
+    el('openCareTitle').textContent = released ? 'Stand bei Freigabe' : 'Offene Maßnahmen';
+    el('openCareCounts').textContent = items.length ?
+      groups[0].length + ' Folgeaktionen · ' + groups[1].length + ' Sichtungen · ' + groups[2].length + ' Erstkontakte' :
+      'Alle Personen bearbeitet';
+    el('openCareNote').textContent = (exam ?
+      'Je Person zählt die letzte Auswahl.' + (earlier ? ' Frühere Auswahlen ohne Bestätigung im Bericht · ' + earlier : '') :
+      'Je Person zählt die Bestätigung für die aktuelle Rolle.') +
+      (released ? ' Die Eingabe ist abgeschlossen.' : '') + ' Person auswählen, um Details zu öffnen.';
+    const focus = document.activeElement?.dataset.openPerson;
+    list.replaceChildren(...items.map(([id,name,task,group]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.openPerson = id;
+      button.dataset.group = group;
+      button.setAttribute('aria-haspopup','dialog');
+      const title = document.createElement('strong');
+      title.textContent = name;
+      const label = document.createElement('span');
+      label.textContent = task;
+      button.append(title,label);
+      button.addEventListener('click', () => openPerson(id, true));
+      return button;
+    }));
+    if (focus) focusOpenPerson(focus);
+  }
+  function focusOpenPerson(id) {
+    const item = el('openCareList').querySelector('[data-open-person="' + CSS.escape(id) + '"]');
+    (item || el('openCare').querySelector('summary')).focus({preventScroll:true});
+  }
   function paintTrainingMode(next, changed) {
+    paintOpenCare(next, changed);
     const panel = el('liveMode');
     panel.hidden = !next;
     if (changed) el('releaseMessage').hidden = true;
@@ -372,9 +435,7 @@
     const missed = patients.filter(p => !p.first_contact_at && !p.first_triage_at && !p.triage_decisions?.length);
     const unseen = patients.filter(p => p.first_contact_at && !p.first_triage_at && !p.triage_decisions?.length);
     const pending = exam ? selected.filter(d => !d.action_at).length :
-      patients.filter(p => p.first_triage_at && !p[({
-        affected:'first_support_at', unaffected:'first_conversation_at',black:'first_finding_at'
-      })[p.category] || 'first_care_at']).length;
+      patients.filter(p => p.first_triage_at && !p[actionFields[p.category] || 'first_care_at']).length;
     if (missed.length) warnings.push('Ohne Erstkontakt · ' + missed.length + ' von ' + patients.length);
     if (unseen.length) warnings.push('Erstkontakt ohne Sichtung · ' + unseen.length);
     if (pending) warnings.push((exam ? 'Entscheidungen ohne bestätigte Folgeaktion, einschließlich früherer Auswahlen' :
@@ -733,6 +794,8 @@
 
   function renderOverviewSync(problem = '') {
     const notice = el('overviewSync');
+    el('openCareSync').hidden = !problem;
+    el('openCareSync').textContent = problem;
     notice.hidden = !lastOverviewUpdate;
     if (!lastOverviewUpdate) return;
     notice.dataset.stale = String(Boolean(problem));
@@ -1161,13 +1224,7 @@
       const firstTriage = document.createElement('span');
       firstTriage.className = 'patient-first-triage';
       button.append(rowHeading, category, status, forecast, firstTriage);
-      button.addEventListener('click', () => {
-        if (busy) return;
-        const changed = el('choose').value !== patient.id;
-        el('choose').value = patient.id;
-        if (changed) el('choose').dispatchEvent(new Event('change'));
-        setPatientDetailOpen(true);
-      });
+      button.addEventListener('click', () => openPerson(patient.id));
       row.append(button);
       list.append(row);
     }
@@ -1371,6 +1428,14 @@
   });
 
   let patientListPosition = null;
+  function openPerson(id, fromList = false) {
+    if (busy || !exercise?.patients.some(p => p.id === id)) return;
+    const changed = el('choose').value !== id;
+    el('choose').value = id;
+    if (changed) el('choose').dispatchEvent(new Event('change'));
+    setPatientDetailOpen(true);
+    if (patientListPosition) patientListPosition.fromList = fromList;
+  }
 
   function setPatientDetailOpen(open) {
     const detail = el('patientDetail');
@@ -1406,7 +1471,8 @@
     const position = patientListPosition;
     patientListPosition = null;
     if (position?.exerciseId !== exercise?.id || el('exerciseView').hidden) return;
-    focusPatientRow(el('choose').value);
+    if (position.fromList) focusOpenPerson(el('choose').value);
+    else focusPatientRow(el('choose').value);
     window.scrollTo(position.x, position.y);
   });
 

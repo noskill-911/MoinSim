@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="style.css?v=runs1">
   <link rel="stylesheet" href="leadership.css?v=runs1">
   <link rel="stylesheet" href="run-report.css?v=review24">
+  <link rel="stylesheet" href="debrief.css?v=25">
   <link rel="stylesheet" href="team.css?v=review24">
   <link rel="stylesheet" href="b3.css?v=5">
   <link rel="stylesheet" href="navigation.css?v=modus1">
@@ -397,6 +398,11 @@
         <button id="releaseReview" type="button" hidden>Auflösung freigeben</button>
         <p id="releaseMessage" role="status" hidden></p>
       </section>
+      <details id="openCare" hidden>
+        <summary><strong id="openCareTitle">Offene Maßnahmen</strong><span id="openCareCounts"></span><span id="openCareSync" hidden></span></summary>
+        <p id="openCareNote" class="small muted"></p>
+        <div id="openCareList"></div>
+      </details>
       <nav id="commandNavigation" class="command-nav" aria-label="Ansicht in der Live-Übung" hidden>
         <button id="showLivePatients" class="action-secondary" type="button" aria-controls="patientWorkspace" aria-pressed="true">Patienten</button>
         <button id="showCommandSheet" class="action-secondary" type="button" aria-controls="commandSheet" aria-pressed="false">Beobachtungsbogen Zugführung</button>
@@ -515,6 +521,7 @@
 
           <ul id="patientOverview" class="patient-groups" aria-label="Live-Zustand der Patienten"></ul>
         </section>
+      </div>
         <dialog id="patientDetail" class="patient-detail" aria-labelledby="patientDetailTitle">
           <header class="detail-heading">
             <div>
@@ -643,7 +650,6 @@
             </details>
           </div>
         </dialog>
-      </div>
     </div>
     </div>
     <section class="b3 panel" id="b3admin" aria-labelledby="b3title" hidden>
@@ -796,11 +802,12 @@
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=clinical-values"></script>
 <script src="leadership.js?v=stabil1"></script>
-<script src="run-report.js?v=review24"></script>
+<script src="debrief.js?v=25"></script>
+<script src="run-report.js?v=25"></script>
 <script src="team.js?v=review24"></script>
 <script src="observation.js?v=stabil1"></script>
 <script src="b3-common.js?v=1"></script>
 <script src="b3-admin.js?v=review24"></script>
-<script src="trainer.js?v=review24"></script>
+<script src="trainer.js?v=25"></script>
 </body>
 </html>

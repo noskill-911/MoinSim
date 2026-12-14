@@ -1,0 +1,83 @@
+#openCare {
+  grid-column:1/-1;
+  background:var(--surface);
+  color:var(--ink);
+  border:1px solid var(--line);
+  border-radius:.7rem;
+  margin:0 0 .75rem;
+  padding:.8rem 1rem;
+}
+#openCare summary { cursor:pointer; font-size:.98rem; }
+#openCareCounts, #openCareSync { display:inline-block; margin-left:.8rem; font-size:.9rem; color:var(--muted); }
+#openCareSync {color:var(--ink);font-weight:bold;text-decoration:underline}
+#openCareNote { margin:.5rem 0; }
+#openCareList {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.5rem;max-height:40vh;overflow:auto}
+#openCareList button {
+  background:var(--surface-soft);color:var(--ink);border:1px solid var(--line);
+  border-left:4px solid #d28a22;text-align:left;margin:0;overflow-wrap:anywhere;
+}
+#openCareList button:hover {background:var(--hover-surface)}
+#openCareList button[data-group="1"] {border-left-color:#3d8ac9}
+#openCareList button[data-group="2"] {border-left-color:#8594a2}
+#openCareList strong {display:block;margin-bottom:.3rem}
+.ms-graph {margin:1rem 0 .2rem; font-variant-numeric:tabular-nums;}
+.ms-graph [data-topic="run"] {--accent:#8797ab}
+.ms-graph [data-topic="triage"] {--accent:#a678db}
+.ms-graph [data-topic="measures"] {--accent:#0cae94}
+.ms-graph [data-topic="command"] {--accent:#d79027}
+.ms-graph [data-topic="recon"] {--accent:#3997da}
+.ms-plot {--lane:7.5em; font-size:.86rem;}
+.ms-lane {display:grid;grid-template-columns:var(--lane) minmax(0,1fr);align-items:center;font-weight:650}
+.ms-lane svg {display:block;cursor:pointer;height:2.1rem;color:var(--accent);overflow:visible}
+.ms-lane circle[r="9"] {stroke:var(--ink);stroke-width:2}
+.ms-axis {display:flex;justify-content:space-between;margin-left:var(--lane);gap:.5rem;flex-wrap:wrap;font-size:inherit}
+.ms-axis.single {justify-content:center}
+.ms-event {display:grid;gap:.32rem;border-left:5px solid var(--accent);border-radius:.5rem;background:var(--surface-soft);padding:.8rem 1rem;overflow-wrap:anywhere;margin:.9rem 0}
+.ms-when,.ms-event small {font-size:.87rem;color:var(--muted)}
+.ms-step {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:.5rem;text-align:center}
+.ms-step button {margin:0;justify-self:start}
+.ms-step button:last-child {justify-self:end}
+.ms-run .ms-screen {
+  --ink:#f4f8ff;--muted:#c0d0e1;--surface-soft:#152f48;
+  inset:0;margin:0;border:0;border-radius:0;padding:0;
+  width:100vw;max-width:none;height:100dvh;max-height:none;
+  background:#091b2b;color:var(--ink);color-scheme:dark;
+}
+.ms-screen::backdrop {background:#091b2b}
+.ms-screen .ms-stage {
+  box-sizing:border-box;min-height:100%;padding:clamp(1rem,3vw,3rem) 5vw;
+  background:#091b2b;color:var(--ink);overflow:auto;
+}
+.ms-screen .ms-stage:fullscreen {width:100%;height:100%}
+.ms-screen .ms-finished {display:grid;align-content:center;justify-items:center;text-align:center;gap:1rem}
+.ms-screen .ms-finished .ms-prompt {max-width:38em}
+.ms-screen header {display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.ms-screen header small,.ms-tip {color:var(--muted);font-size:clamp(.85rem,1.3vw,1.25rem)}
+.ms-screen h2 {font-size:clamp(1.25rem,2.4vw,2.75rem);color:var(--ink);margin:.2em 0;line-height:1.2}
+.ms-screen .ms-topics {display:flex;flex-wrap:wrap;gap:.5rem;margin:1.1rem 0}
+.ms-screen button {color:#eef6ff;background:#18364f;border:1px solid #56718c;font-size:clamp(.92rem,1.3vw,1.4rem);margin:0;min-height:2.85rem}
+.ms-screen button[aria-pressed=true],.ms-screen .ms-step button:last-child {background:#d9ecff;color:#09213c}
+.ms-screen button:not(:disabled):hover {background:#a1dbff;color:#09213c}
+.ms-run .ms-screen .ms-prompt {font-weight:600;line-height:1.3;font-size:clamp(1.1rem,2vw,2.4rem);color:#eaf3ff;margin:.7em 0}
+.ms-screen .ms-plot,.ms-screen .ms-step {font-size:clamp(.95rem,1.45vw,1.75rem)}
+.ms-screen .ms-lane svg {height:clamp(2rem,4.2vh,4rem)}
+.ms-screen .ms-event {font-size:clamp(1.25rem,2.3vw,3rem);line-height:1.23;padding:.7em 1em;margin:.6em 0;gap:.2em}
+.ms-screen .ms-event small,.ms-screen .ms-when {font-size:clamp(.95rem,1.4vw,1.7rem)}
+.ms-screen .ms-when {color:var(--accent)}
+.ms-screen .ms-tip {display:block;text-align:center;margin-top:1rem}
+@media(min-width:950px) and (max-height:800px){
+  .ms-screen .ms-stage {padding:1.15rem 4vw}
+  .ms-screen .ms-topics {margin:.7rem 0}
+  .ms-screen .ms-lane svg {height:1.8rem}
+  .ms-screen .ms-event {font-size:clamp(1.25rem,2vw,1.8rem);padding:.55em .9em}
+  .ms-screen .ms-tip {margin-top:.65rem}
+}
+@media(max-width:600px){
+  #openCareCounts,#openCareSync {display:block;margin:.3rem 0 0}
+  .ms-plot {--lane:6.5em;font-size:.8rem}
+  .ms-step button {padding:.45rem .55rem}
+  .ms-screen .ms-stage {padding:1rem}
+  .ms-screen .ms-topics {gap:.35rem}
+  .ms-screen .ms-topics button {padding:.45rem .6rem}
+}
+@media print {#openCare,.ms-graph,.ms-screen {display:none!important}}
