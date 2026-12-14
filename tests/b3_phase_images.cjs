@@ -127,6 +127,10 @@ if(process.env.B3_MEDIA_DIR){
        }
      }
      if(n===10){
+       if(mode==='guide'){
+         await next();await ready();
+         assert.equal(await page.locator('#b3Summary input').count(),7);
+       }
        await next();await ready();await next();await ready();
        assert(!seen.includes(imgs.medic.file));await next();await zoom('#b3phaseImage .photo');
        assert.equal(seen.at(-1),imgs.medic.file);assert(!seen.includes(imgs.handover.file));

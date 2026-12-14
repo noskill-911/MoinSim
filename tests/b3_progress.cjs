@@ -60,7 +60,7 @@ const fs=require('node:fs'),crypto=require('node:crypto');
    assert.equal(pinned.attempt.mode,mode);
    if(change)rev++;
    let reports=0;
-   for(let i=0;i<10;i++){
+   for(let i=0;i<11;i++){
      if(await button('reported').count()){
        await button('reported').click();reports++;
      }

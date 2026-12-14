@@ -73,16 +73,10 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      await command('spoken');
      assert.doesNotMatch(await page.locator('[data-part="1"]').textContent(),/Ersthelfer/);
      await page.fill('#wp-free','EigenerBefehl <Test>');await command('submit');
-     assert.equal(await count(points+' input'),guided?7:0);
+     assert.equal(await count(points),0);
      assert.equal(await count('.bpLinks'),0);
-     if(guided){
-       await page.click(points+' summary');
-       await page.locator(points+' input').first().check();
-       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-       if(process.env.MOIN_SCREEN)await page.locator(points).screenshot({path:'../recon27.png'});
-     }
      await next();
-     assert.equal(await count(points+' input:checked'),guided?1:0);
+     assert.equal(await count(points),0);
      assert.equal(await count('[data-b3="person:2"]'),0);
      await open(0);
      assert.equal(await count(questions),guided?1:0);
@@ -101,15 +95,25 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      }
      await close();await next();
      await page.waitForSelector('[data-b3="person:2"]');
+     assert.equal(await count(points),0);
      await go('back');
      assert.equal(await count('[data-b3="person:2"]'),0);
      await go('back');await open(0);
      assert.equal(await count('[data-question=staff]:checked'),guided?1:0);
      await close();
-     for(let i=0;i<8 && !await count('.brRating');i++){
+     let summaries=0;
+     for(let i=0;i<12 && !await count('.brRating');i++){
        if(!guided)assert.equal(await count('.b3-checklist'),0);
        await next();
+       if(await count('#b3Summary')){
+         assert(guided);summaries++;
+         assert.equal(await count(points+'[open] input'),7);
+         assert.equal(await count('.photo'),0);
+         await page.locator(points+' input').first().check();
+         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+       }else if(!await count('.brRating'))assert.equal(await count(points),0);
        if(await count('#bc-stage')&&await page.locator('h2').first().textContent()==='Erste Arbeitsphase'){
+         assert.equal(summaries,guided?1:0);
          await command('brief');await command('unit');await command('to:3');await command('spoken');
          assert.equal(await count('[name=wpTask]'),27);
          assert.match(await page.locator('[data-part="1"]').textContent(),/Ersthelfer/);
@@ -122,8 +126,9 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      }
      assert.equal(await count('.brRating'),1);
      assert.equal(await count(questions),3);
-     assert.equal(await count(points+' input'),7);
-     assert.equal(await count('.b3-checklist input:checked'),guided?2:0);
+     assert.equal(summaries,guided?1:0);
+     assert.equal(await count(points+' input'),guided?0:7);
+     assert.equal(await count('.b3-checklist input:checked'),guided?1:0);
      const [download]=await Promise.all([page.waitForEvent('download'),button('report').click()]);
      const body=fs.readFileSync(await download.path(),'utf8');
      assert.match(body,/EigenerBefehl <Test>/);
@@ -134,13 +139,44 @@ const fs=require('node:fs'),crypto=require('node:crypto');
    }
    for(const no of [20,21,22]){
      await go('guide:'+no);await next();
-     assert.equal(await count(points+' input:checked'),0);
+     assert.equal(await count(points),0);
      assert.equal(await count(questions),no===22?1:0);
      await next();
      assert.equal(await count(questions),no===20?1:0);
      assert.equal(await count('[data-question=drive]'),0);
+     assert.equal(await count(points),0);
+     await next();
+     assert.equal(await count(points+'[open] input'),7);
+     await next();
+     assert.equal(await count(points),0);
+     await go('back');
+     assert.equal(await count(points),0);
+     await next();
+     assert.equal(await count(points),0);
      await go('home');
    }
+   // The independent work phase has no linear "last image". Require every enquiry
+   // and the driver view before offering one explicit completion.
+   await page.evaluate(()=>{
+     const root=document.createElement('main');document.body.replaceChildren(root);
+     window.stopTest=B3WorkView(root,{n:12,no:'12',phase:{initial:[],actions:{},units:['Trupp']}},{
+       guide:true,preview:true,explore:async i=>({findings:i?[['Detail','C']]:[['Frage A','A'],['Frage B','B']]}),
+       photo:async()=>URL.createObjectURL(new Blob([Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='),c=>c.charCodeAt(0))],{type:'image/gif'})),
+       error:e=>{throw e}
+     });
+   });
+   const work=k=>page.click('[data-work="'+k+'"]');
+   await work('look');await work('ask:0');await work('detail');
+   assert.equal(await count(points),0);
+   assert.equal(await count('[data-work=summary]'),0);
+   await work('look');await work('ask:1');
+   assert.equal(await count(points),0);
+   await work('summary');
+   assert.equal(await count(points+'[open] input'),7);
+   await work('close');await work('look');
+   assert.equal(await count(points),0);
+   assert.equal(await count('[data-work=summary]'),0);
+   await page.evaluate(()=>window.stopTest());
    assert.deepEqual(errors,[]);
    console.log('OK · seven points, staged interview, return, exam, local export and tactical cases');
  }catch(err){console.error(errors,await page.locator('#b3main').innerText());throw err}

@@ -93,9 +93,9 @@
    show(window.MoinDashboard(home,linkBox()));
    if(data||read(storage)!==key)root.querySelector('#personal').closest('details').open=true
  }
- let overview;
+ let overview,showSummary=false;
  function start(){
-   encountered.clear();revealed.clear();
+   encountered.clear();revealed.clear();showSummary=false;
    commands=null;
    if(item.phase?.version===1){
      reset();steps=[];overview=null;people.reset();attempt=recon=null;
@@ -130,7 +130,7 @@
  const list=arr=>'<ol>'+arr.map(t=>'<li>'+e(t)+'</li>').join('')+'</ol>';
  const hint=t=>'<p class="hint">'+e(t)+'</p>';
  function render(){
-   const d=item,s=steps[step],guide=mode==='guide',th=d.group==='th';
+   const d=item,s=showSummary?'summary':steps[step],guide=mode==='guide',th=d.group==='th';
    const task=(intro,arr)=>hint(intro)+(guide?list(arr):'');
    const photo=i=>'<button type="button" class="photo z'+Number(d.phaseImages?.['view:'+d.nums[i]]?0:d.zoom?.[i]||0)+'" data-b3="zoom" disabled>Bild wird geladen …</button><p class="sub" hidden>'+d.n+'.'+Number(d.nums[i])+' · Bild '+(i+1)+' von '+d.media.length+'</p>'+
       (i===1&&d.video?'<div id="clip">'+b('clip','Film ansehen')+'</div>':'');
@@ -144,6 +144,9 @@
      title='Anfahrtsphase';body=(d.radio?'<h3>Funkspruch der Leitstelle</h3>':'')+task(d.radio||d.info,['Informiert die Mannschaft im Wortlaut über Einsatzort, Meldung und offene Fragen.','Welches Messgerät nehmt ihr selbst mit? Was klärt ihr über Funk?',d.approach||'Welche Befehle erteilt ihr auf der Anfahrt?','Ist eine Wasserversorgung erforderlich? Wo ist die geeignete Entnahmestelle?','Nehmt ihr einen vorhandenen Melder beim Eintreffen zur Erkundung mit?'])
    }else if(s==='explore'){
      title='Erkundung';body=photo(0)+task('Erkundet die Lage mündlich. Öffnet eine Auskunft erst nach der zugehörigen Frage.', ['Welchen Bereich wollt ihr zuerst prüfen?','Wen sprecht ihr an und was fragt ihr im Wortlaut?','Wer erkundet welchen Bereich? Wann erwartet ihr eine Rückmeldung?']);
+   }else if(s==='summary'){
+     title='Erkundung abgeschlossen';
+     body='<div id="b3Summary"></div>';
    }else if(commands&&s==='work'){
      title='Erste Arbeitsphase';
      body=photo(0)+task('Weisen Sie Ihre Mannschaft in die erkundete Lage ein und erteilen Sie Ihre Befehle.', ['Was ist gesichert, was ist noch offen?','Welche Aufgaben haben Vorrang? Welche weiteren Maßnahmen planen Sie?']);
@@ -181,7 +184,8 @@
    if(exploring)body+='<div id="b3findings"></div>';
    else if(typeof s!=='number')body+=people.links(s);
    const next=steps[step+1],gate=next===1&&d.event;
-   const label=gate?'Entschluss steht':({trip:'Anfahrtsphase',explore:'Erkundung',work:'Erste Arbeitsphase',radio:'Rückmeldung',medic:'Rettungsdienst',handover:'Übergabe',end:'Einsatzende',discussion:'Nachbesprechung'}[next]||(next===undefined?'Abschließen & auswerten':next===0?'Eintreffen':'Weiter erkunden'));
+   const complete=guide&&!showSummary&&!recon.shown()&&s===d.media.length-1;
+   const label=complete?'Erkundung abschließen':gate?'Entschluss steht':({trip:'Anfahrtsphase',explore:'Erkundung',work:'Erste Arbeitsphase',radio:'Rückmeldung',medic:'Rettungsdienst',handover:'Übergabe',end:'Einsatzende',discussion:'Nachbesprechung'}[next]||(next===undefined?'Abschließen & auswerten':next===0?'Eintreffen':'Weiter erkunden'));
    show('<div class="tag">LAGE '+num(d.n)+' · V'+d.rev+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><h2>'+title+'</h2>'+body+'<div class="nav">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle',guide?'Zur Prüfungssimulation':'Zur geführten Ansicht')));
    if(phaseImage)extraPhoto($('b3phaseImage'),phaseImage,title);
    if(commandStep){
@@ -190,8 +194,8 @@
    }
    if(typeof view==='number')loadImage(view,exploring,guide,title);
    else if(s!=='discussion'){
-     if(guide && ['work','medic','handover'].includes(s))root.querySelector('.nav').before(recon.overview());
-     attempt.mark('step:'+step,title)
+     if(showSummary)$('b3Summary').append(recon.overview());
+     attempt.mark(showSummary?'summary':'step:'+step,title)
    }
  }
  function media(file){
@@ -305,7 +309,7 @@
     }
     if(guide&&caption)box.nextElementSibling.append(' · '+caption);
     const tools=document.createElement('div');
-    if(guide)tools.append(recon.overview());
+
     if(item.group==='tactic')recon.scene(tools,item,s,guide);
     if(tools.childElementCount)(root.querySelector('#b3findings')||root.querySelector('.nav')).before(tools);
     attempt.mark('step:'+step,title+' · Bild '+item.n+'.'+view);
@@ -363,8 +367,12 @@
    }
    if(action==='reload')return render();
    if(action==='reloadcase')return start();
-   if(action==='toggle'){attempt.remember(root);mode=mode==='guide'?'exam':'guide';return render()}
-   if(action==='back'&&step>0){attempt.remember(root);attempt.resume();step--;return render()}
+   if(action==='toggle'){attempt.remember(root);mode=mode==='guide'?'exam':'guide';showSummary=false;return render()}
+   if(action==='back'&&step>0){
+     attempt.remember(root);attempt.resume();
+     if(showSummary)showSummary=false;else step--;
+     return render()
+   }
    if(action==='next'){
      if(!root.querySelector('[data-b3=next]')||root.querySelector('[data-b3=next]').disabled)return;
      if(commands?.unfinished(steps[step]===0?'arrival':steps[step])&&!confirm('Ein Befehl ist noch nicht vermerkt. Trotzdem weitergehen?'))return;
@@ -373,7 +381,11 @@
        attempt.mark('decision','Erster Entschluss bestätigt')
      }
      if(step===steps.length-1){const f=preview?review:await call('finish',activeCase());steps=[];return self(f)}
-     if(!preview)await call('status',activeCase());step++;render()
+     if(!preview)await call('status',activeCase());
+     // A single, explicit completion screen after the last successfully loaded view.
+     if(mode==='guide'&&!recon.shown()&&steps[step]===item.media.length-1)showSummary=true;
+     else{showSummary=false;step++}
+     render()
    }
    if(action==='report')return attempt.report(root,[...(commands?.lines()||[]),...recon.lines()]);
    if(action==='rate'&&!preview){

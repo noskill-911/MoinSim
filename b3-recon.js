@@ -69,9 +69,13 @@ window.B3Recon = function () {
     refresh();
     return box;
   }
+  let presented=false;
   function overview() {
-    return checklist('7 Punkte der Erkundung',points,'points',
-      'Markiert, was ihr geprüft habt. Ein Punkt kann für diese Lage ohne Bedeutung sein.');
+    presented=true;
+    const box=checklist('7 Punkte der Erkundung',points,'points',
+      'Fasst eure Ergebnisse mündlich zusammen. Was ist gesichert, was bleibt offen? Markiert die besprochenen Punkte freiwillig.');
+    box.open=true;
+    return box;
   }
   function conversation(id) {
     const contact=contacts.get(id);
@@ -89,21 +93,23 @@ window.B3Recon = function () {
     remember(id,role);
     if (guide) container.append(conversation(id));
   }
-  function review(container,guide) {
+  function review(container,guide,complete=true) {
+    const includePoints=!guide&&complete&&!presented;
+    if(!contacts.size&&!includePoints)return;
     const group=element('section');
     group.className='b3-recon-review';
     group.append(element('h3','Erkundung im Rückblick'),element('p',guide ?
       'Welche Beobachtung hat euren Entschluss verändert? Ergänzt eure Markierungen für die Reflexion.' :
       'Geht die Punkte im Rückblick durch. Welche Fragen habt ihr gestellt?'));
-    group.append(overview());
+    if(includePoints)group.append(overview());
     for (const id of contacts.keys()) group.append(conversation(id));
     group.append(element('small','Freiwillig · nur für diesen Durchlauf und euren eigenen Download. Keine Bewertung.'));
     container.append(group);
   }
   function lines() {
     const list=rows=>rows.map(r=>(r.checked?'[x] ':'[ ] ')+r.label);
-    return ['Erkundung im Rückblick · eigene Markierungen','7 Punkte der Erkundung',...list(points),'',
+    return ['Erkundung im Rückblick · eigene Markierungen',...(presented?['7 Punkte der Erkundung',...list(points),'']:[]),
       ...[...contacts.values()].flatMap(c=>['Fragen an '+c.role,...list(c.rows),''])];
   }
-  return {remember,overview,conversation,scene,review,lines};
+  return {remember,overview,shown:()=>presented,conversation,scene,review,lines};
 };

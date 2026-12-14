@@ -16,7 +16,9 @@ window.B3WorkView=function(root,d,api){
  const intro='<p><b>'+e(d.keyword)+' · '+e(d.street)+'</b><br>'+e(d.info)+'</p><p>'+e(d.start)+' · '+e(c.weather)+'</p><p><strong>Florian Hamburg '+e(c.engine)+'</strong> · Stärke '+e(c.strength)+'</p><p>'+e(d.story)+'</p><p>'+e(c.initialText)+'</p><strong>Bereits alarmiert</strong><p>'+e(d.units)+'</p><strong>Letzte Rückmeldung an die RLST</strong><p>'+e(d.radio)+'</p>';
  const recon=B3Recon();
  let patient=null;
- const cache=new Map(), answers=new Map();
+ const cache=new Map(), answers=new Map(),asked=new Set();
+ const explored=()=>answers.has('detail')&&[...answers.keys()].every(k=>k==='detail'||asked.has(k));
+ const canSummarize=()=>guide&&explored()&&!recon.shown();
  let guide=api.guide, stopped=false, busy=false, revision=0, panel='', unit=0, flash='',feedback=null,reflection=[],questionList=[],idx=0;
  const help=(title,body)=>guide?details(title,body):'';
 
@@ -122,10 +124,13 @@ window.B3WorkView=function(root,d,api){
    if(get('command'))commands.mount(get('command'),{guide,stage:m.stage,
      open:panel==='order'?(commands.unfinished(m.stage)?'catalog':'unit'):'home',
      targets:Number(d.n)===12?['Roter Pkw','Gelber Pkw','Fahrerplatz','Geräteablage']:[]});
-   if(panel==='look'&&guide)get('panel').append(recon.overview());
+   if(panel==='summary')get('panel').prepend(recon.overview());
+   if(['look','detail'].includes(panel)&&canSummarize()){
+     get('panel').lastElementChild.insertAdjacentHTML('beforebegin',btn('summary','Erkundung abschließen',true));
+   }
    if(panel==='monitor'&&guide)get('panel').append(recon.conversation('patient'));
    if(stage==='review'){
-     const box=document.createElement('section');recon.review(box,guide);
+     const box=document.createElement('section');recon.review(box,guide,explored());
      root.querySelector('.brRating').before(box);
    }
    const focus=get('msg')||get('panel')||root.querySelector('h2');
@@ -168,12 +173,15 @@ window.B3WorkView=function(root,d,api){
         const data=await api.explore(0);if(stopped)return;
         data.findings.forEach((v,i)=>answers.set(i,v));panel='look';
       }else if(key==='ask'){
-        const [q,a]=answers.get(Number(arg));
+        const [q,a]=answers.get(Number(arg));asked.add(Number(arg));
         flash=Number(arg)===0&&m.stage==='change'?c.change:'Bei Übernahme · '+a;
         m.record('Erfragt · '+q);time=5;
       }else if(key==='detail'){
         const data=await api.explore(1);if(stopped)return;
         answers.set('detail',data.findings[0]);panel='detail';m.record('Fahrerplatz kontrolliert');time=5;
+      }else if(key==='summary'){
+        if(!canSummarize())return;
+        panel='summary';m.record('Erkundung abgeschlossen');
       }else if(key==='send'){
         m.report(get('kind').value,get('note').value.trim());flash='Funkspruch dokumentiert.';panel='';time=5;
       }else if(key==='change'){
