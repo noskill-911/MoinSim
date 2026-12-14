@@ -25,8 +25,9 @@
   const shortText = (value) => typeof value === 'string' && textLength(value) <= 2000;
 
   function triageMode(patient) {
-    if (['affected', 'black'].some((field) => Object.hasOwn(patient, field) && typeof patient[field] !== 'boolean') ||
-      (patient.affected === true && patient.black === true)) return null;
+    if (['affected', 'black', 'unaffected'].some((field) => Object.hasOwn(patient, field) && typeof patient[field] !== 'boolean') ||
+      [patient.affected,patient.black,patient.unaffected].filter(Boolean).length > 1) return null;
+    if (patient.unaffected === true) return 'unaffected';
     if (patient.affected === true) return 'affected';
     return patient.black === true ? 'black' : 'automatic';
   }
@@ -58,7 +59,7 @@
         return { patientIndex, field: 'name', message: label + ' benötigt einen Namen mit 1 bis 100 Zeichen.' };
       }
       if (triageMode(patient) === null) {
-        return { patientIndex, field: 'triageMode', message: label + ' benötigt eine eindeutige Sichtungsvorgabe. Wähle im Szenarioeditor „Automatisch“, „SK B“ oder „SK Schwarz“.' };
+        return { patientIndex, field: 'triageMode', message: label + ' benötigt eine eindeutige Sichtungsvorgabe. Wähle im Szenarioeditor „Automatisch“, „Nicht betroffen“, „SK B“ oder „SK Schwarz“.' };
       }
       for (const [field, title] of TEXT_FIELDS) {
         if (Object.hasOwn(patient, field) && !shortText(patient[field])) {

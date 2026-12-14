@@ -94,6 +94,7 @@
   el('triageMode').addEventListener('change', () => {
     const patient = data.patients[current];
     const mode = el('triageMode').value;
+    patient.unaffected = mode === 'unaffected';
     patient.affected = mode === 'affected';
     patient.black = mode === 'black';
     el('walkable').disabled = mode !== 'automatic';

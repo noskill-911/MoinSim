@@ -9,8 +9,8 @@
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css?v=runs1">
   <link rel="stylesheet" href="leadership.css?v=runs1">
-  <link rel="stylesheet" href="run-report.css?v=stabil1">
-  <link rel="stylesheet" href="team.css?v=runs1">
+  <link rel="stylesheet" href="run-report.css?v=review24">
+  <link rel="stylesheet" href="team.css?v=review24">
   <link rel="stylesheet" href="b3.css?v=5">
   <link rel="stylesheet" href="navigation.css?v=modus1">
   <link rel="stylesheet" href="b3-versions.css?v=2">
@@ -402,7 +402,7 @@
         <button id="showCommandSheet" class="action-secondary" type="button" aria-controls="commandSheet" aria-pressed="false">Beobachtungsbogen Zugführung</button>
         <button id="showSplit" class="action-secondary" type="button" aria-pressed="false" aria-controls="patientWorkspace commandSheet">Nebeneinander</button>
         <button id="manageTeam" class="action-secondary" type="button" aria-haspopup="dialog">Team einteilen</button>
-        <button id="showRun" type="button" aria-haspopup="dialog">Auswertung</button>
+        <button id="showRun" type="button" aria-haspopup="dialog">Auswertung &amp; Nachbesprechung</button>
       </nav>
       <section id="commandSheet" class="panel command-sheet" aria-labelledby="commandTitle" hidden>
         <header class="command-header">
@@ -497,6 +497,7 @@
                 <tr role="row" data-stage="contactOnly"><th scope="row" role="rowheader">Mit Erstkontakt · noch keine Maßnahme<small></small></th></tr>
                 <tr role="row" data-stage="first_care"><th scope="row" role="rowheader">Medizinische Erstversorgung eingeleitet<small></small></th></tr>
                 <tr role="row" data-stage="first_support" hidden><th scope="row" role="rowheader">Betreuung übernommen<small></small></th></tr>
+                <tr role="row" data-stage="first_conversation" hidden><th scope="row" role="rowheader">Gespräch beendet<small></small></th></tr>
                 <tr role="row" data-stage="first_finding" hidden><th scope="row" role="rowheader">SK Schwarz im Übungsmodell festgestellt<small></small></th></tr>
               </tbody>
             </table>
@@ -554,6 +555,7 @@
                     <option value="green">SK III · Grün</option>
                     <option value="yellow">SK II · Gelb</option>
                     <option value="red">SK I · Rot</option>
+                    <option value="unaffected">Nicht betroffen · z. B. Ersthelfer</option>
                     <option value="affected">SK B · Betroffene</option>
                     <option value="black">SK Schwarz</option>
                   </select>
@@ -767,10 +769,11 @@
     </div>
   </div>
 </dialog>
-<dialog id="confirmExerciseAction" aria-labelledby="confirmActionTitle" aria-describedby="confirmActionEffect">
+<dialog id="confirmExerciseAction" aria-labelledby="confirmActionTitle" aria-describedby="confirmActionEffect runWarnings">
   <form method="dialog">
     <h2 id="confirmActionTitle"></h2>
     <p id="confirmActionEffect"></p>
+    <div class="warning" id="runWarnings" hidden></div>
     <div class="exercise-tool-actions">
       <button id="cancelExerciseAction" type="submit" class="action-secondary" value="cancel" autofocus>Abbrechen</button>
       <button id="applyExerciseAction" type="submit" class="action-danger" value="confirm"></button>
@@ -787,17 +790,17 @@
 <div id="exercisePrint" class="exercise-print"></div>
 <script src="patients.js?v=verkehrsunfall"></script>
 <script src="supabase-config.js"></script>
-<script src="sync.js?v=runs1"></script>
+<script src="sync.js?v=review24"></script>
 <script src="vendor/qrcode-generator-2.0.4.js?v=2.0.4"></script>
-<script src="scenario-validation.js?v=clinical-values"></script>
+<script src="scenario-validation.js?v=review24"></script>
 <script src="print-person.js?v=paper-stations"></script>
 <script src="print-instructor.js?v=clinical-values"></script>
 <script src="leadership.js?v=stabil1"></script>
-<script src="run-report.js?v=modus1"></script>
-<script src="team.js?v=modus1"></script>
+<script src="run-report.js?v=review24"></script>
+<script src="team.js?v=review24"></script>
 <script src="observation.js?v=stabil1"></script>
 <script src="b3-common.js?v=1"></script>
-<script src="b3-admin.js?v=9"></script>
-<script src="trainer.js?v=modus1"></script>
+<script src="b3-admin.js?v=review24"></script>
+<script src="trainer.js?v=review24"></script>
 </body>
 </html>

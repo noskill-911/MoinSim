@@ -77,6 +77,9 @@ window.mountB3 = function(call){
   };
   return '<fieldset id="bvPackage" hidden disabled><legend>Eigene Auswahl</legend>'+
    '<p>Wähle die Lagen für diesen Lehrgang. Weitere Lagen kannst du später ergänzen.</p>'+
+   '<div id="bvReuse" hidden><label>Lehrgang als Vorlage<select id="bvSource"></select></label>'+
+   '<button type="button" class="action-secondary" id="bvApply">Lagenauswahl übernehmen</button>'+
+   '<p class="hint" id="bvReuseHint" role="status">Nur die aktuell freigegebenen Lagen werden übernommen. Fristen, Zugänge und Lernstände bleiben getrennt.</p></div>'+
    '<p id="bvCount" aria-live="polite"></p>'+
    '<div class="bvPickGrid">'+group('th')+group('tactic')+'</div>'+
    (retained.length?'<section class="bvRetained"><h4>Derzeit ausgeblendet</h4><p>Markierte Lagen bleiben im Lehrgang und sind nach erneuter Freigabe wieder verfügbar. Entferne den Haken, um sie aus der Auswahl zu nehmen.</p>'+
@@ -94,6 +97,22 @@ window.mountB3 = function(call){
    count.className=n?'hint':'warn';
    form.querySelector('button[type="submit"]').disabled=custom&&!n;
    return !custom||n>0
+  }
+  const templates=data.courses.filter(c=>c.id!==active?.id&&c.scope==='custom'&&c.case_nos?.length);
+  if(templates.length){
+   $('bvReuse').hidden=false;
+   const source=$('bvSource');
+   for (const c of templates) source.add(new Option(c.label+' · '+c.case_nos.map(num).join(', '),c.id));
+   $('bvApply').onclick=()=>{
+    const template=templates.find(c=>String(c.id)===source.value);
+    if(!template)return;
+    const wanted=new Set(template.case_nos.map(Number));
+    const matches=choices.filter(x=>wanted.has(Number(x.value)));
+    if(!matches.length){$('bvReuseHint').textContent='Keine Lage dieser Vorlage ist freigegeben. Deine Auswahl bleibt erhalten.';return}
+    for(const x of choices)x.checked=wanted.has(Number(x.value));
+    $('bvReuseHint').textContent=matches.length+' von '+wanted.size+' Lagen übernommen. Ausgeblendete Lagen im aktuellen Lehrgang bleiben unverändert.';
+    edited(true);update()
+   }
   }
   scope.onchange=pack.onchange=update;
   pack.onclick=ev=>{

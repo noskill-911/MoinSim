@@ -45,6 +45,7 @@ alter table public.traumasim_patients
  add column if not exists identity_profile jsonb;
 alter table public.traumasim_patients
  add column if not exists first_support_at timestamptz,
+ add column if not exists first_conversation_at timestamptz,
  add column if not exists first_finding_at timestamptz;
 
 create table if not exists traumasim_private.triage_decisions (
@@ -53,7 +54,7 @@ create table if not exists traumasim_private.triage_decisions (
  recorded_at timestamptz not null,
  elapsed integer not null check (elapsed >= 0),
  selection text not null check (selection in ('green', 'yellow', 'red', 'affected', 'black','unaffected')),
- target text not null check (target in ('green', 'yellow', 'red', 'affected', 'black')),
+ target text not null check (target in ('green', 'yellow', 'red', 'unaffected','affected', 'black')),
  primary key (patient_id, event_id)
 );
 alter table traumasim_private.triage_decisions enable row level security;
@@ -101,6 +102,8 @@ alter table traumasim_private.exercise_templates
  add constraint exercise_templates_triage_mode_check check (triage_mode in ('automatic','choose','exam'));
 alter table traumasim_private.triage_decisions
  add column if not exists action_at timestamptz,
+ drop constraint if exists triage_decisions_target_check,
+ add constraint triage_decisions_target_check check(target in ('green','yellow','red','affected','black','unaffected')),
  drop constraint if exists triage_decisions_selection_check,
  add constraint triage_decisions_selection_check check(selection in ('green','yellow','red','affected','black','unaffected'));
 
@@ -393,6 +396,7 @@ create or replace function traumasim_private.patient_category(
  p_model jsonb, p_patient text, p_custom boolean, p_elapsed numeric, p_vitals jsonb
 ) returns text language sql immutable set search_path = '' as $$
  select case
+   when p_model->'unaffected' = 'true'::jsonb then 'unaffected'
    when p_model->'affected' = 'true'::jsonb then 'affected'
    when p_model->'black' = 'true'::jsonb then 'black'
    when p_model->'progression'->>'from' is not null then case
@@ -445,6 +449,11 @@ declare
 begin
  if p_model is null or not (p_patient like any (array['car-%', 'truck-%', 'object-%'])) then
    return null;
+ end if;
+ if p_category = 'unaffected' then
+   return jsonb_build_object('story','Ich habe den Unfall gesehen und helfe hier mit. Mir geht es gut.',
+     'condition','Ruhig, ansprechbar und ohne Beschwerden. Hilft vor Ort mit.',
+     'reason','Anwesend und hilfsbereit, ohne eigenen Unterstützungsbedarf.', 'additional', additional);
  end if;
 
  if kind = 'object' then
@@ -613,7 +622,7 @@ declare
    + coalesce((p_model->>'car_patient_number')::integer,0)*7;
 begin
  if p_manual is null then return traumasim_private.vitals(p_model, p_seconds); end if;
- if p_manual in ('affected','black') then return null; end if;
+ if p_manual in ('unaffected','affected','black') then return null; end if;
  -- Reference frames of the built-in minor, urgent and critical exercise profiles.
  select * into strict sample from (values
    ('green',125,80,86,17,98,15), ('yellow',125,80,103,22,98,15), ('red',94,62,122,26,98,14)
@@ -630,9 +639,9 @@ create or replace function traumasim_private.live_model(p_model jsonb, p_manual 
 returns jsonb language sql immutable set search_path = '' as $$
  select case when p_manual is null then p_model else
    (p_model - 'progression' - 'builtin_voice_stages') || jsonb_build_object(
-     'manual_category',p_manual,'affected',p_manual='affected','black',p_manual='black',
+     'manual_category',p_manual,'unaffected',p_manual='unaffected','affected',p_manual='affected','black',p_manual='black',
      'car_profile',case p_manual when 'green' then 'minor' when 'yellow' then 'urgent' when 'red' then 'critical' else p_manual end,
-     'car_injury',case when p_manual not in ('black','affected') then p_model->'car_injury' end)
+     'car_injury',case when p_manual not in ('black','unaffected','affected') then p_model->'car_injury' end)
    end;
 $$;
 
@@ -655,6 +664,7 @@ begin
      ('green','Ich bin wach. Ich habe leichte Beschwerden und kann euch sagen, was passiert ist.','Wach und orientiert. Die Person antwortet klar.'),
      ('yellow','Ich habe starke Schmerzen. Könnt ihr bei mir bleiben?','Wach und ansprechbar. Die Person klagt über deutliche Beschwerden.'),
      ('red','Mir ist schwindelig … Bleibt bitte hier.','Blass und kaltschweißig. Die Person antwortet verzögert.'),
+     ('unaffected','Ich habe den Unfall gesehen und helfe hier mit. Mir geht es gut.','Ruhig, ansprechbar und ohne Beschwerden. Hilft vor Ort mit.'),
      ('affected','Was ist passiert? Bitte bleibt bei mir.','Aufgewühlt und ansprechbar. Die Person gibt keine Verletzung an.'),
      ('black','Die Person gibt keine Antwort.','Keine Reaktion auf Ansprache. Keine Atembewegungen erkennbar.')
    ) as v(category,story,condition) where v.category=p_live_model->>'manual_category';
@@ -688,7 +698,7 @@ declare
  focus text[] := '{}';
  risks text[] := '{}';
 begin
- if p_model is null then return null; end if;
+ if p_model is null or p_category='unaffected' then return null; end if;
 
  if p_category = 'black' then
    b_finding := 'Keine Atembewegungen erkennbar.';
@@ -801,7 +811,7 @@ create or replace function traumasim_private.reset_patient_runs(
    set started_at = null, paused_at = null, accumulated_pause_seconds = 0,
        state = '{}'::jsonb, updated_at = p_now, revision = p.revision + 1,
        first_triage_at = null, first_triage_source = null, first_care_at = null,
-       first_support_at = null, first_finding_at = null
+       first_support_at = null, first_finding_at = null, first_conversation_at = null
    where p.session_id = p_session and (p_patient is null or p.patient_key = p_patient)
      and (p_cutoff is null or p.started_at is null or p.started_at < p_cutoff)
    returning p.id
@@ -1122,6 +1132,7 @@ begin
      select d.* into decision from traumasim_private.triage_decisions d
        where d.patient_id=patient.id and d.event_id=p_selection::uuid;
    end if;
+   patient.first_conversation_at:=null;
    patient.first_care_at:=case when decision.selection in ('green','yellow','red') then decision.action_at end;
    patient.first_support_at:=case when decision.selection='affected' then decision.action_at end;
    patient.first_finding_at:=case when decision.selection in ('black','unaffected') then decision.action_at end;
@@ -1171,7 +1182,7 @@ begin
      cuff_category := traumasim_private.manual_category_at(patient.state,cuff_time);
      cuff_sample := traumasim_private.live_vitals(base_model,cuff_category,least(duration,cuff_time));
      if coalesce(cuff_category,traumasim_private.patient_category(base_model,p_patient,patient.scenario_model is not null,
-          least(duration,cuff_time),cuff_sample)) not in ('affected','black') then
+          least(duration,cuff_time),cuff_sample)) not in ('unaffected','affected','black') then
        if bp_time is null then
          bp_time := cuff_time;
          bp_values := cuff_sample;
@@ -1210,7 +1221,7 @@ begin
  affected := category = 'affected';
  static_black := model->'black' = 'true'::jsonb;
  -- Training timings follow the category available at the current patient time.
- triage_delay := case category when 'affected' then 10 when 'green' then 10 when 'yellow' then 20 else 35 end;
+ triage_delay := case category when 'unaffected' then 10 when 'affected' then 10 when 'green' then 10 when 'yellow' then 20 else 35 end;
  condition_index := case
    when p_patient = 'beifahrer' then least(3, floor(seconds / 420)::integer)
    when (vitals->>'g')::integer <= 12 then 3
@@ -1218,6 +1229,7 @@ begin
    when (vitals->>'h')::integer >= 110 then 1
    else 0 end;
  observation := case
+   when category='unaffected' then 'Ruhig und ansprechbar. Die Person gibt keine Beschwerden an.'
    when static_black then 'Die Person reagiert nicht.'
    when category = 'black' then 'Die Person reagiert im Übungsmodell nicht mehr.'
    when progression->>'from' = 'green' then case category
@@ -1240,7 +1252,7 @@ begin
  -- A team can record its own category from first contact.
  can_select := exercise.triage_mode in ('choose','exam') and patient.started_at is not null
    and exercise.review_released_at is null;
- if care_seconds is not null then
+ if care_seconds is not null and category <> 'unaffected' then
    survey := traumasim_private.primary_survey(model, p_patient, category, vitals, bp_values)
      || jsonb_build_object('risks','[]'::jsonb,'note',null,'focus','[]'::jsonb);
    -- The survey must not disclose numerical findings ahead of the monitor.
@@ -1257,12 +1269,13 @@ begin
    end if;
  end if;
  return jsonb_build_object(
-   'exercise_id', exercise.id,
+   'exercise_id', exercise.id, 'run_no', exercise.run_no,
    'identity', patient.identity_profile,
    'revision', patient.revision,
    'first_triage_at', patient.first_triage_at,
    'first_care_at', patient.first_care_at,
    'first_support_at', patient.first_support_at,
+   'first_conversation_at', patient.first_conversation_at,
    'first_finding_at', patient.first_finding_at,
    'status', case when patient.started_at is null then 'ready'
      when seconds >= duration then 'finished' when patient.paused_at is not null then 'paused' else 'running' end,
@@ -1280,12 +1293,13 @@ begin
          'reason','Soll-Sichtung zum Zeitpunkt deiner Entscheidung.')
      when (exercise.triage_mode = 'automatic' and patient.started_at is not null
      and (seconds >= triage_delay or ((patient.state ? 'category_changes') and patient.first_triage_at is not null)))
-     or (can_select and exercise.triage_mode='choose' and p_seen_revision = patient.revision and p_selection in ('red', 'yellow', 'green', 'affected', 'black'))
+     or (can_select and exercise.triage_mode='choose' and p_seen_revision = patient.revision and p_selection in ('red', 'yellow', 'green', 'unaffected','affected', 'black'))
      or (capture_target and can_select and exercise.triage_mode='exam' and p_seen_revision=patient.revision)
      then jsonb_build_object(
      'category', category, 'red', category = 'red',
      'condition', observation,
      'reason', coalesce(generated_story->>'reason', case when manual_category is not null then current_voice->>'condition' end, case when category = 'black' then 'Im Übungsmodell verstorben'
+       when category = 'unaffected' then 'Anwesend, ohne eigenen Unterstützungsbedarf.'
        when affected then 'Unverletzt, aufgewühlt und betreuungsbedürftig'
        when category = 'red' then coalesce(nullif(model->>'triageReason', ''),
        'Soll-SK nach vereinfachter Übungsregel für Puls, systolischen Blutdruck oder Bewusstseinslage.')
@@ -1294,7 +1308,7 @@ begin
        when p_patient = 'beifahrer' then 'Schwer verletzt, zunächst ohne erkennbare vitale Bedrohung'
        else 'Schwere Verletzung, Kreislauf zunächst kompensiert' end)
    ) end,
-   'monitor', case when not affected and category <> 'black' and care_seconds is not null then jsonb_strip_nulls(jsonb_build_object(
+   'monitor', case when not affected and category not in ('black','unaffected') and care_seconds is not null then jsonb_strip_nulls(jsonb_build_object(
      'h', case when care_seconds >= 25 then vitals->'h' end,
      'o', case when care_seconds >= 25 then vitals->'o' end,
      'r', case when care_seconds >= 40 then vitals->'r' end,
@@ -1311,7 +1325,7 @@ begin
      'ecg', case when care_seconds >= 90 then true end
    )) end,
    -- Preserve the complete snapshot for previously loaded student pages.
-   'vitals', case when not affected and category <> 'black' and care_seconds >= 120 then vitals || jsonb_build_object('s', bp_values->'s', 'd', bp_values->'d') end
+   'vitals', case when not affected and category not in ('black','unaffected') and care_seconds >= 120 then vitals || jsonb_build_object('s', bp_values->'s', 'd', bp_values->'d') end
  ) || case when patient.scenario_model is not null then jsonb_build_object('brief', jsonb_build_object(
    'title', exercise.title,
    'name', coalesce(case when p_patient ~ '^bus-(5|10)-[0-9]{2}$' and model ? 'bus_briefing' then
@@ -1498,7 +1512,7 @@ begin
     where d.patient_id=exam_choice.patient_id and d.event_id=exam_choice.event_id returning action_at into exam_stamp;
  else
    expected_action := case snapshot#>>'{triage,category}'
-    when 'affected' then 'support' when 'black' then 'finding' else 'medical' end;
+    when 'unaffected' then 'conversation' when 'affected' then 'support' when 'black' then 'finding' else 'medical' end;
  end if;
  if p_action is distinct from expected_action then
    return jsonb_build_object('recorded', false);
@@ -1506,10 +1520,11 @@ begin
  update public.traumasim_patients p
  set first_care_at = case when p_action = 'medical' then coalesce(p.first_care_at, (snapshot->>'server_time')::timestamptz) else p.first_care_at end,
      first_support_at = case when p_action = 'support' then coalesce(p.first_support_at, (snapshot->>'server_time')::timestamptz) else p.first_support_at end,
+     first_conversation_at = case when p_action = 'conversation' then coalesce(p.first_conversation_at, (snapshot->>'server_time')::timestamptz) else p.first_conversation_at end,
      first_finding_at = case when p_action = 'finding' then coalesce(p.first_finding_at, (snapshot->>'server_time')::timestamptz) else p.first_finding_at end
  where p.session_id = (snapshot->>'exercise_id')::uuid and p.patient_key = p_patient
  returning jsonb_build_object('recorded', true, 'first_care_at', p.first_care_at,
-   'first_support_at', p.first_support_at, 'first_finding_at', p.first_finding_at) into result;
+   'first_conversation_at',p.first_conversation_at,'first_support_at', p.first_support_at, 'first_finding_at', p.first_finding_at) into result;
  if exam_stamp is not null then
    return jsonb_build_object('recorded',true,'first_care_at',case when p_action='medical' then exam_stamp end,
     'first_support_at',case when p_action='support' then exam_stamp end,
@@ -1518,6 +1533,47 @@ begin
  return result;
 end;
 $$;
+
+-- Match only the device's own random receipt IDs, scoped to station and run.
+create or replace function traumasim_private.student_review(
+ p_case text,p_patient text,p_code text,p_run integer,p_receipts jsonb
+) returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+ snap jsonb;
+ s public.traumasim_sessions%rowtype;
+ result jsonb;
+begin
+ if jsonb_typeof(p_receipts) is distinct from 'array' or jsonb_array_length(p_receipts)>100 then
+   raise exception using errcode='22023',message='Ungültige Auswahl.';
+ end if;
+ snap:=traumasim_private.student_snapshot(p_case,p_patient,p_code,null,null,null);
+ select * into s from public.traumasim_sessions where id=(snap->>'exercise_id')::uuid for share;
+ if not found or split_part(p_code,'.',2) like 'p%' or s.inactive_at is not null or s.expires_at<=clock_timestamp()
+    or s.run_no is distinct from p_run or s.triage_mode='automatic'
+    or (s.triage_mode='exam' and s.review_released_at is null) then
+   return '[]'::jsonb;
+ end if;
+ select coalesce(jsonb_agg(jsonb_build_object(
+   'patient',p.patient_key, 'name',coalesce(p.scenario_model->>'name',initcap(p.patient_key)),
+   'at',d.recorded_at,'selection',d.selection,'target',d.target,
+   'action_at',case when s.triage_mode='exam' then d.action_at end
+ ) order by d.recorded_at,d.event_id),'[]'::jsonb) into result
+ from (select distinct r.patient,r.id from jsonb_to_recordset(p_receipts) r(patient text,id uuid)) req
+ join public.traumasim_patients p on p.session_id=s.id and p.patient_key=req.patient
+ join traumasim_private.triage_decisions d on d.patient_id=p.id and d.event_id=req.id
+ where s.triage_mode='exam' or d.recorded_at<=clock_timestamp()-interval '4 seconds';
+ return result;
+end;
+$$;
+create or replace function public.traumasim_student_review(
+ p_case text,p_patient text,p_code text,p_run integer,p_receipts jsonb
+) returns jsonb language sql security invoker set search_path='' as $$
+ select traumasim_private.student_review(p_case,p_patient,p_code,p_run,p_receipts);
+$$;
+revoke all on function traumasim_private.student_review(text,text,text,integer,jsonb),
+ public.traumasim_student_review(text,text,text,integer,jsonb) from public,anon,authenticated;
+grant execute on function traumasim_private.student_review(text,text,text,integer,jsonb),
+ public.traumasim_student_review(text,text,text,integer,jsonb) to anon,authenticated;
 
 -- Older clients explicitly confirm medical care and may only record that action.
 create or replace function traumasim_private.student_mark_care(
@@ -1604,6 +1660,7 @@ returns jsonb language sql stable set search_path = '' as $$
        'red', count(*) filter (where category.value = 'red'),
        'yellow', count(*) filter (where category.value = 'yellow'),
        'green', count(*) filter (where category.value = 'green'),
+       'unaffected', count(*) filter (where category.value = 'unaffected'),
        'affected', count(*) filter (where category.value = 'affected'),
        'black', count(*) filter (where category.value = 'black')
      ) as categories
@@ -1667,6 +1724,8 @@ returns jsonb language sql stable set search_path = '' as $$
    'first_triage_source', p.first_triage_source,
    'first_care_at', p.first_care_at,
    'first_support_at', p.first_support_at,
+   'first_conversation_at', p.first_conversation_at,
+   'first_conversation_seconds', floor(extract(epoch from (p.first_conversation_at - p_exercise.arrived_at))),
    'first_finding_at', p.first_finding_at,
    'first_support_seconds', floor(extract(epoch from (p.first_support_at - p_exercise.arrived_at))),
    'first_finding_seconds', floor(extract(epoch from (p.first_finding_at - p_exercise.arrived_at))),
@@ -1987,7 +2046,7 @@ begin
    'category_version', coalesce(jsonb_array_length(p.state->'category_changes'),0),
    'manual_category', steering.category,
    'live_voice', traumasim_private.manual_voice(live.model,p.patient_key),
-   'live_vitals', case when live_survey.category not in ('black','affected') then live_vitals.sample end,
+   'live_vitals', case when live_survey.category not in ('black','unaffected','affected') then live_vitals.sample end,
    'primary_survey', traumasim_private.primary_survey(live.model, p.patient_key,
      live_survey.category, live_vitals.sample, live_survey.bp),
    'station_stories', case when initial_story.payload is not null then jsonb_build_object(
@@ -2010,6 +2069,8 @@ begin
    'first_triage_source', p.first_triage_source,
    'first_care_at', p.first_care_at,
    'first_support_at', p.first_support_at,
+   'first_conversation_at', p.first_conversation_at,
+   'first_conversation_seconds', floor(extract(epoch from (p.first_conversation_at - exercise.arrived_at))),
    'first_finding_at', p.first_finding_at,
    'first_support_seconds', floor(extract(epoch from (p.first_support_at - exercise.arrived_at))),
    'first_finding_seconds', floor(extract(epoch from (p.first_finding_at - exercise.arrived_at))),
@@ -2087,13 +2148,13 @@ begin
    if jsonb_array_length(points) <> 6 then
      raise exception using errcode = '22023', message = 'Die Vitalwerte benötigen sechs Zeitpunkte von Minute 0 bis 25.';
    end if;
-   foreach field in array array['affected', 'black'] loop
+   foreach field in array array['unaffected','affected', 'black'] loop
      if model ? field and jsonb_typeof(model->field) <> 'boolean' then
-       raise exception using errcode = '22023', message = 'Die Kennzeichen für unverletzt betroffene und verstorbene Personen sind ungültig.';
+       raise exception using errcode = '22023', message = 'Die Kennzeichen für die Rollen sind ungültig.';
      end if;
    end loop;
-   if model->'affected' = 'true'::jsonb and model->'black' = 'true'::jsonb then
-     raise exception using errcode = '22023', message = 'Wähle für eine Person entweder unverletzt betroffen oder SK Schwarz.';
+   if (select count(*) from unnest(array['unaffected','affected','black']) as f where model->f='true'::jsonb)>1 then
+     raise exception using errcode = '22023', message = 'Wähle genau eine Sichtungsvorgabe pro Person.';
    end if;
    foreach field in array array['intro', 'story', 'questions', 'secret', 'triageReason'] loop
      if model ? field and (jsonb_typeof(model->field) <> 'string' or length(model->>field) > 2000) then
@@ -2138,6 +2199,7 @@ begin
      'story', coalesce(model->>'story', ''), 'questions', coalesce(model->>'questions', ''),
      'secret', coalesce(model->>'secret', ''), 'walkable', model->'walkable' = 'true'::jsonb,
      'points', points, 'condition', model->'condition', 'triageReason', model->>'triageReason',
+     'unaffected', coalesce(model->'unaffected' = 'true'::jsonb, false),
      'affected', coalesce(model->'affected' = 'true'::jsonb, false),
      'black', coalesce(model->'black' = 'true'::jsonb, false),
      'nibpFastCycle', coalesce(model->'nibpFastCycle' = 'true'::jsonb, false)
@@ -2380,7 +2442,10 @@ begin
      end;
      location_description := format('Sitzplatz %s, %s.', seat_name, entrapment);
    end if;
-   if seat_name is null or profile is null or profile not in ('affected','black','minor','urgent','critical','green-yellow','urgent-red','red-ex')
+   if profile='unaffected' and (station_kind='object' or person->>'entrapment' is distinct from 'none') then
+     raise exception using errcode='22023',message='Nicht betroffene Personen müssen frei zugänglich sein.';
+   end if;
+   if seat_name is null or profile is null or profile not in ('unaffected','affected','black','minor','urgent','critical','green-yellow','urgent-red','red-ex')
       or entrapment is null or length(coalesce(person->>'injury', '')) > 400 then
      raise exception using errcode = '22023', message = 'Sitzplatz, Verletzungsprofil oder Befreiungslage sind ungültig.';
    end if;
@@ -2395,6 +2460,7 @@ begin
        'to', case profile when 'green-yellow' then 'yellow' when 'urgent-red' then 'red' else 'black' end);
    end if;
    injury := coalesce(nullif(btrim(person->>'injury'), ''), case profile
+     when 'unaffected' then 'Ich habe den Unfall gesehen und helfe hier mit. Mir geht es gut.'
      when 'affected' then 'Keine Verletzung in dieser Übungsrolle. Die Person ist aufgewühlt.'
      when 'black' then 'Die Person reagiert nicht auf Ansprache.'
      when 'minor' then 'Die Person ist orientiert und klagt über eine schmerzhafte Prellung.'
@@ -2475,7 +2541,7 @@ begin
      'car_vehicle', vehicle,
      'car_seat', person->>'seat', 'car_profile', profile, 'car_entrapment', person->>'entrapment',
      'car_injury', nullif(btrim(person->>'injury'), ''), 'car_edit_version', edit_version,
-     'affected', profile = 'affected', 'black', profile = 'black', 'walkable', profile in ('affected','minor'),
+     'unaffected',profile = 'unaffected', 'affected', profile = 'affected', 'black', profile = 'black', 'walkable', profile in ('affected','minor'),
      'nibpFastCycle', profile in ('critical','urgent-red','red-ex'),
      'progression', progression, 'points', points
    );
@@ -3141,7 +3207,7 @@ begin
  select coalesce(traumasim_private.manual_category_at(p.state,null),'automatic') into previous
  from public.traumasim_patients p where p.session_id=exercise.id and p.patient_key=p_patient;
  target_category := category_request->>'category';
- if target_category is null or target_category not in ('red','yellow','green','affected','black','automatic')
+ if target_category is null or target_category not in ('red','yellow','green','unaffected','affected','black','automatic')
     or jsonb_typeof(category_request->'revision') is distinct from 'number'
     or jsonb_typeof(category_request->'version') is distinct from 'number' then
    raise exception using errcode = '22023', message = 'Ungültiger Zustandswechsel.';
@@ -3165,7 +3231,7 @@ begin
       ('Reaktion auf Erstversorgung','Reaktion auf Rettung','Verzögerte Versorgung','Lageänderung')
       then (category_request->>'reason') || ' · ' else '' end ||
      case target_category when 'red' then 'SK I · Rot' when 'yellow' then 'SK II · Gelb'
-     when 'green' then 'SK III · Grün' when 'affected' then 'Betroffene' when 'black' then 'SK Schwarz'
+     when 'green' then 'SK III · Grün' when 'unaffected' then 'Nicht betroffen' when 'affected' then 'Betroffene' when 'black' then 'SK Schwarz'
      else 'Automatischen Verlauf wieder aufgenommen' end));
  end if;
 end;

@@ -122,3 +122,16 @@
   #msRunPrint .lead-summary > div { margin: 2mm 0; }
   #msRunPrint > section { margin: 5mm 0; }
 }
+
+.ms-run .run-guide { padding: .9rem; border: 1px solid var(--line); border-radius: .7rem; }
+.ms-run .run-filters { display:flex; flex-wrap:wrap; gap:.45rem; margin: .7rem 0 1rem; }
+.ms-run .run-filters button { font-size:.9rem; margin:0; width:auto; min-height:2.8rem; }
+.ms-run .run-filters button[aria-pressed="false"], .ms-run nav.run-filters button:not(:first-child) {
+  background:transparent; color:var(--ink); border:1px solid var(--input-line);
+}
+.ms-run .run-guide p { font-size:.86rem; color:var(--muted); margin:.5rem 0 0; }
+.ms-run section { scroll-margin-top:1rem; }
+@media print {
+  .ms-run .run-guide, .ms-run .run-filters { display:none !important; }
+  .ms-run tbody tr[hidden] { display:table-row !important; }
+}

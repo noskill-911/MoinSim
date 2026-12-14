@@ -16,7 +16,7 @@
   const source = { student_choice: 'Eigene SK-Auswahl', automatic: 'Automatische SK-Anzeige', instructor: 'Ausbilder' };
   const contacts = {
     first_contact: 'Erstkontakt', first_triage: 'Erste Sichtung', first_care: 'Erstversorgung',
-    first_support: 'Betreuung', first_finding: 'SK Schwarz festgestellt'
+    first_support: 'Betreuung', first_conversation: 'Gespräch beendet', first_finding: 'SK Schwarz festgestellt'
   };
   const berlin = new Intl.DateTimeFormat('de-DE', {
     dateStyle: 'short', timeStyle: 'medium', timeZone: 'Europe/Berlin'
@@ -58,6 +58,7 @@
     }
     frame.append(tab);
     parent.append(frame);
+    return body;
   }
 
   function describe(event, people) {
@@ -119,6 +120,7 @@
     if (!content) return;
     const copy = content.cloneNode(true);
     copy.id = 'msRunPrint';
+    for (const row of copy.querySelectorAll('tbody tr[hidden]')) row.hidden = false;
     document.body.append(copy);
   });
   window.addEventListener('afterprint', clearPrint);
@@ -242,10 +244,10 @@
       'Eintreffen wurde nicht erfasst. Alle Zeiten sind Ortszeiten in Hamburg.';
     patientBlock.append(node('p', timingNote));
     const sequence = [];
-    function add(at, label, value, decision, observation) {
+    function add(at, label, value, decision, observation, topic = label === 'Übung' ? 'run' : 'triage') {
       const millis = Date.parse(at);
       if (Number.isFinite(millis) || observation) {
-        sequence.push({ at, label, value, decision, observation, sortTime: Number.isFinite(millis) ? millis : Infinity });
+        sequence.push({ at, label, value, decision, observation, topic, sortTime: Number.isFinite(millis) ? millis : Infinity });
       }
     }
     add(report.arrived_at, 'Übung', 'Eintreffen');
@@ -253,7 +255,10 @@
     for (const event of events) {
       const [subject, detail] = describe(event, people);
       const observation = observationTime(event);
-      add(observation.at, subject, (event.undone ? 'Rückgängig · ' : '') + detail, null, observation);
+      const branch = event.path[0];
+      const topic = branch === 'patient' ? 'triage' : ['orders','recon_targets'].includes(branch) ? 'recon' :
+        branch === 'sections' && event.path[2] !== 'name' ? 'measures' : 'command';
+      add(observation.at, subject, (event.undone ? 'Rückgängig · ' : '') + detail, null, observation, topic);
     }
     const patientRows = [], choices = [];
     for (const patient of patients) {
@@ -305,7 +310,16 @@
     if (!sequence.length) timeline.append(node('p', 'Keine Ereignisse mit Zeitangabe erfasst.'));
     else {
       timeline.append(node('p', 'Beobachtungen sind nach Erfassungszeit sortiert. Fehlt eine verlässliche Gerätezeit, gilt die Speicherzeit. Einträge ohne Zeit stehen am Ende.'));
-      table(timeline, 'Ereignisse in zeitlicher Reihenfolge',
+      const guide = node('div', null, 'run-guide');
+      const filters = node('div', null, 'run-filters');
+      filters.setAttribute('role','group');
+      filters.setAttribute('aria-label','Zeitverlauf filtern');
+      const question = node('strong');
+      const count = node('p');
+      count.setAttribute('role', 'status');
+      guide.append(filters, question, count);
+      timeline.append(guide);
+      const body = table(timeline, 'Ereignisse in zeitlicher Reihenfolge',
         timing ? ['Ab Eintreffen', 'Ortszeit', 'Bezug', 'Ereignis'] : ['Ortszeit', 'Bezug', 'Ereignis'],
         sequence.map(({at, label, value, decision, observation}) => {
           record('Zeitverlauf', label, value, at, decision, observation);
@@ -317,6 +331,45 @@
           }
           return [...(timing ? [time(at)] : []), stamp(at), label, entry];
         }));
+      const topics = [
+        ['all','Gesamtverlauf','Wann hat sich euer Lagebild verändert? Was habt ihr daraufhin veranlasst?'],
+        ['recon','Erkundung','Wer hat welchen Bereich erkundet? Welche Information fehlte euch noch?'],
+        ['command','Führung & Abschnitte','Wie habt ihr die Kräfte aufgeteilt? Wann war eine Anpassung erforderlich?'],
+        ['measures','Maßnahmen','Welche Maßnahmen liefen parallel? Welche Rückmeldungen habt ihr abgewartet?'],
+        ['triage','Sichtung','Was war bei der jeweiligen Sichtung bekannt? Wann folgte die erste Maßnahme?'],
+        ['difference','Abweichungen','Welche Beobachtung erklärt die andere Einschätzung? Wie würdet ihr heute entscheiden?']
+      ];
+      for (const [key,label,prompt] of topics) {
+        const button = node('button',label);
+        button.type = 'button';
+        button.dataset.focus = key;
+        const matches = event => key === 'all' || event.topic === key ||
+          (key === 'difference' && event.decision && event.decision.selection !== event.decision.target);
+        const total = sequence.filter(matches).length;
+        if (!total && key !== 'all') continue;
+        button.addEventListener('click', () => {
+          for (const tab of filters.children) tab.setAttribute('aria-pressed',String(tab === button));
+          for (const [i,event] of sequence.entries()) body.rows[i].hidden = !matches(event);
+          question.textContent = prompt;
+          count.textContent = total + ' von ' + sequence.length + ' Ereignissen · PDF und CSV enthalten den Gesamtverlauf.';
+        });
+        filters.append(button);
+      }
+      filters.firstElementChild.click();
+      const nav = node('nav',null,'run-filters');
+      nav.setAttribute('aria-label','Nachbesprechung');
+      for (const [target,label] of [[timeline,'Zeitverlauf besprechen'],[command,'Erkundung & Abschnitte'],
+        [leadership,'Beobachtungsbogen'],[patientBlock,'Sichtungen vergleichen']]) {
+        const jump = node('button',label);
+        jump.type = 'button';
+        jump.addEventListener('click', () => {
+          target.tabIndex = -1;
+          target.focus({preventScroll:true});
+          target.scrollIntoView({block:'start'});
+        });
+        nav.append(jump);
+      }
+      facts.after(nav);
     }
     root.replaceChildren(content);
     return { export: exportReport };

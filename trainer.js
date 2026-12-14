@@ -196,6 +196,7 @@
 
   function fixedCategory(model) {
     if (model.black === true) return 'black';
+    if (model.unaffected === true) return 'unaffected';
     if (model.affected === true) return 'affected';
     return null;
   }
@@ -270,7 +271,7 @@
     const at = progression?.at_seconds;
     let category = fixedCategory(patient.model)
       ?? (progression && (previewTime >= at ? progression.to : progression.from));
-    const v = category === 'affected' || category === 'black' ? null : modelVitalsAt(patient, previewTime);
+    const v = ['affected','unaffected','black'].includes(category) ? null : modelVitalsAt(patient, previewTime);
     const stories = patient.station_stories;
     const story = storyAt(patient, previewTime, v);
     const note = el('secret');
@@ -293,7 +294,7 @@
     additional.hidden = !additionalText;
     el('clock').textContent = api.clock(previewTime);
     el('seek').value = Math.floor(minute);
-    if (category === 'affected' || category === 'black') {
+    if (['affected','unaffected','black'].includes(category)) {
       el('triage').className = 'triage ' + category;
       el('triage').textContent = categoryLabels[category] + ' (Übungsmodell)';
       el('vitals').replaceChildren();
@@ -363,12 +364,34 @@
     el('releaseReview').disabled = !count;
     if (released || !exam) el('releaseMessage').hidden = true;
   }
+  function reviewWarnings(report, ending) {
+    const patients = report.patients || [];
+    const exam = report.triage_mode === 'exam';
+    const selected = patients.flatMap(p => p.triage_decisions || []);
+    const warnings = [];
+    const missed = patients.filter(p => !p.first_contact_at && !p.first_triage_at && !p.triage_decisions?.length);
+    const unseen = patients.filter(p => p.first_contact_at && !p.first_triage_at && !p.triage_decisions?.length);
+    const pending = exam ? selected.filter(d => !d.action_at).length :
+      patients.filter(p => p.first_triage_at && !p[({
+        affected:'first_support_at', unaffected:'first_conversation_at',black:'first_finding_at'
+      })[p.category] || 'first_care_at']).length;
+    if (missed.length) warnings.push('Ohne Erstkontakt · ' + missed.length + ' von ' + patients.length);
+    if (unseen.length) warnings.push('Erstkontakt ohne Sichtung · ' + unseen.length);
+    if (pending) warnings.push((exam ? 'Entscheidungen ohne bestätigte Folgeaktion, einschließlich früherer Auswahlen' :
+      'Gesichtete Personen ohne Bestätigung für die aktuelle Rolle') + ' · ' + pending);
+    if (ending && exam && selected.length && !report.review_released_at)
+      warnings.push('Die Auflösung ist noch gesperrt. Für den Gerätevergleich zuerst abbrechen und in der Live-Übung freigeben.');
+    if (ending && selected.length) warnings.push('Der persönliche Vergleich benötigt einen aktiven Zugang zum aktuellen Durchlauf.');
+    return warnings;
+  }
+
   el('releaseReview').addEventListener('click', () => {
     if (busy || exercise?.triage_mode !== 'exam' || exercise.review_released_at) return;
     const {id,run_no,patients} = exercise;
     const count = patients.filter(p => p.triage_decisions?.length).length;
     if (!count || !confirm('Auflösung für Durchlauf ' + run_no + ' freigeben?\n\n' +
-      count + ' von ' + patients.length + ' Personen wurden gesichtet. Danach sind keine neuen Sichtungen oder Bestätigungen in diesem Durchlauf möglich. Die Übung bleibt für die Nachbesprechung geöffnet.')) return;
+      count + ' von ' + patients.length + ' Personen wurden gesichtet.\n' +
+      reviewWarnings(exercise, false).join('\n') + '\n\nDanach sind keine neuen Sichtungen oder Bestätigungen in diesem Durchlauf möglich. Die Übung bleibt für die Nachbesprechung geöffnet.')) return;
     void run(async () => {
       const next = await rpc({p_action:'release_review',p_session:id,p_title:String(run_no)});
       if (exercise?.id === id) renderExercise(next);
@@ -502,6 +525,7 @@
   const patientActions = [
     ['first_care', 'Medizinische Erstversorgung eingeleitet'],
     ['first_support', 'Betreuung übernommen'],
+    ['first_conversation', 'Gespräch beendet'],
     ['first_finding', 'SK Schwarz im Übungsmodell festgestellt']
   ];
 
@@ -528,10 +552,10 @@
     const panel = el('patientTriageTime');
     const actions = recordedActions(patient);
     const category = currentModelCategory(patient);
-    const expected = category === 'affected' ? 'first_support' : category === 'black' ? 'first_finding' : 'first_care';
+    const expected = category === 'unaffected' ? 'first_conversation' : category === 'affected' ? 'first_support' : category === 'black' ? 'first_finding' : 'first_care';
     const progress = hasPatientEvent(patient, expected) ? patientActions.find(([key]) => key === expected)[1]
       : !hasPatientEvent(patient, 'first_contact') && patient.status === 'ready' ? 'Erstkontakt ausstehend'
-      : { first_support: 'Betreuung noch offen', first_finding: 'Feststellung noch offen', first_care: 'Erstversorgung noch offen' }[expected];
+      : { first_conversation: 'Gespräch noch offen', first_support: 'Betreuung noch offen', first_finding: 'Feststellung noch offen', first_care: 'Erstversorgung noch offen' }[expected];
     const last = patient.triage_decisions?.at(-1);
     el('patientCareProgress').textContent = patient.triage_mode === 'exam' ?
       (!last ? 'Sichtung noch offen' : last.action_at ? examAction(last) : 'Folgeaktion noch offen') : progress;
@@ -625,7 +649,7 @@
     let withAction = 0;
     for (const patient of patients) {
       const key = currentModelCategory(patient);
-      const group = counts.get(key) ?? { waiting: 0, contactOnly: 0, first_care: 0, first_support: 0, first_finding: 0 };
+      const group = counts.get(key) ?? { waiting: 0, contactOnly: 0, first_care: 0, first_support: 0, first_finding: 0, first_conversation: 0 };
       const lastAction = recordedActions(patient).at(-1);
       if (lastAction) {
         group[lastAction[0]]++;
@@ -680,9 +704,10 @@
         cell.classList.toggle('care-stage-empty', value === 0);
       });
       const stage = row.dataset.stage;
+      if (stage === 'first_conversation') row.hidden = !total && (!counts.has('unaffected') || exercise?.triage_mode === 'exam');
       if (stage === 'first_support') row.hidden = !total && !counts.has('affected');
       if (stage === 'first_finding') {
-        row.hidden = !total && !counts.has('black');
+        row.hidden = !total && !counts.has('black') && !(exercise?.triage_mode === 'exam' && counts.has('unaffected'));
         row.cells[0].firstChild.textContent = exercise?.triage_mode === 'exam' ? 'Gespräch beendet' : 'SK Schwarz im Übungsmodell festgestellt';
       }
       row.cells[0].querySelector('small').textContent = total === 1 ? '1 Person' : total + ' Personen';
@@ -1868,7 +1893,8 @@
     const headings = ['Übung', 'Übungsstatus', 'Angelegt', 'Beendet', 'Eintreffen', 'Patient', 'Sichtungskategorie',
       'Verlaufsstatus', 'Patientenuhr (s)', 'Erste Sichtung nach Eintreffen (s)', 'Erstkontakt', 'Erste Sichtung', 'Sichtung erfasst durch', 'Erstversorgung', 'Erstkontakt nach Eintreffen (s)', 'Erstversorgung nach Eintreffen (s)',
       'Betreuung übernommen', 'Betreuung nach Eintreffen (s)', report.triage_mode === 'exam' ? 'Gespräch beendet' : 'SK Schwarz im Übungsmodell festgestellt',
-      report.triage_mode === 'exam' ? 'Gesprächsende nach Eintreffen (s)' : 'Feststellung nach Eintreffen (s)', 'Sichtungsentscheidungen'];
+      report.triage_mode === 'exam' ? 'Gesprächsende nach Eintreffen (s)' : 'Feststellung nach Eintreffen (s)',
+      ...(report.triage_mode === 'exam' ? [] : ['Gespräch beendet', 'Gesprächsende nach Eintreffen (s)']), 'Sichtungsentscheidungen'];
     const exerciseInfo = [report.title, report.active ? 'Aktiv' : 'Inaktiv', archiveTimestamp(report.created_at),
       archiveTimestamp(report.ended_at), archiveTimestamp(report.arrived_at)];
     const rows = report.patients.map((patient) => [...exerciseInfo, patient.name, categoryLabels[patient.category],
@@ -1876,6 +1902,7 @@
       archiveTimestamp(patient.first_triage_at), firstTriageSource(patient), archiveTimestamp(patient.first_care_at),
       patient.first_contact_seconds, patient.first_care_seconds, archiveTimestamp(patient.first_support_at),
       patient.first_support_seconds, archiveTimestamp(patient.first_finding_at), patient.first_finding_seconds,
+      ...(report.triage_mode === 'exam' ? [] : [archiveTimestamp(patient.first_conversation_at), patient.first_conversation_seconds]),
       (patient.triage_decisions ?? []).map((entry) => [
         archiveTimestamp(entry.at), 'Patientenuhr ' + api.clock(entry.elapsed),
         'Gewählt ' + categoryLabels[entry.selection], 'Soll bei Auswahl ' + categoryLabels[entry.target],
@@ -1955,6 +1982,21 @@
       showDrafts();
       return false;
     }
+    const owner = auth?.id;
+    let warnings = [];
+    if (action === 'close' || action === 'reset_all') {
+      try {
+        const data = await rpc({p_session:item.id, p_run:null}, api.report);
+        if (item.run_no && item.run_no !== data.current) {
+          alert('Der Durchlauf hat gewechselt. Bitte die Ansicht aktualisieren.');
+          return false;
+        }
+        warnings = reviewWarnings(data.report, true);
+      } catch {
+        warnings = ['Der aktuelle Stand konnte nicht geprüft werden. Kontrolliere vor dem Beenden die offenen Maßnahmen und die Freigabe.'];
+      }
+      if (!owner || auth?.id !== owner) return false;
+    }
     const title = 'Übung „' + item.title + '“';
     const prompt = {
       close: [title + ' deaktivieren?', 'QR-Zugänge werden gesperrt und Teamrollen beendet. Du kannst die Übung später reaktivieren.', 'Übung deaktivieren'],
@@ -1968,6 +2010,13 @@
     if (dialog.open) return Promise.resolve(false);
     const sessionId = auth?.id;
     const [question, effect, label] = prompt;
+    const notes = el('runWarnings');
+    notes.hidden = !warnings.length;
+    notes.replaceChildren(...warnings.map(value => {
+      const line = document.createElement('p');
+      line.textContent = value;
+      return line;
+    }));
     el('confirmActionTitle').textContent = question;
     el('confirmActionEffect').textContent = effect;
     el('applyExerciseAction').textContent = label;
@@ -2696,7 +2745,8 @@
     group.innerHTML = `<legend>${label}</legend>
       <label>Besetzung und Verletzungsprofil
         <select class="seat-profile">
-          <option value="">${objectStation ? 'Profil auswählen' : 'Leer'}</option><option value="affected">${categoryLabels.affected}</option>
+          <option value="">${objectStation ? 'Profil auswählen' : 'Leer'}</option>${objectStation ? '' : '<option value="unaffected">Nicht betroffen · Ersthelfer</option>'}
+          <option value="affected">${categoryLabels.affected}</option>
           <option value="minor">Leicht verletzt · SK III</option><option value="urgent">Schwer verletzt · SK II</option>
           <option value="critical">Vital bedroht · SK I</option>
           <option value="black">${categoryLabels.black}</option>
@@ -2776,6 +2826,10 @@
       legend.textContent = row.patientNumber == null
         ? label
         : label + ' · Patient ' + String(row.patientNumber).padStart(2, '0');
+      if (access) {
+        access.disabled = profile.value === 'unaffected';
+        if (access.disabled) access.value = 'none';
+      }
       details.hidden = !profile.value;
       showEntrapment();
       const defaultMinute = { 'green-yellow': 12, 'urgent-red': 6, 'red-ex': 8 }[profile.value];

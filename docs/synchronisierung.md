@@ -220,7 +220,7 @@ Bestehende Übungen und gespeicherte Vorlagen behalten ihre Einstellung.
 
 - **Demonstration** zeigt die automatische Soll-Sichtung nach der vorgesehenen Wartezeit.
 - **Lernmodus** lässt die Teilnehmenden zuerst selbst sichten. Nach vier Sekunden erscheint die aktuelle Soll-Sichtung. Die Folgeaktion richtet sich nach dem aufgelösten Modell. Eine neue Auswahl startet die Wartezeit erneut.
-- **Überprüfungsmodus** hält die Soll-Sichtung bis zur Nachbesprechung zurück. Rot, Gelb oder Grün führen zur medizinischen Erstversorgung, Betroffen zu Binden und Betreuen, Nicht betroffen oder Schwarz zum Gesprächsende. „Nicht betroffen“ ist hier eine zusätzliche Auswahl für Teilnehmende. Das Live-Modell behält seine bestehenden fünf Zielkategorien.
+- **Überprüfungsmodus** hält die Soll-Sichtung bis zur Nachbesprechung zurück. Rot, Gelb oder Grün führen zur medizinischen Erstversorgung, Betroffen zu Binden und Betreuen, Nicht betroffen oder Schwarz zum Gesprächsende. „Nicht betroffen“ ist in allen Modi eine eigene Soll-Rolle. Sie eignet sich etwa für anwesende Ersthelfende ohne eigenen Unterstützungsbedarf. Im Szenarioeditor, in der manuellen Steuerung und auf frei zugänglichen Plätzen in Pkw und Lkw steht sie zur Auswahl. Für diese Rolle erscheinen weder Monitor noch XABCDE. In der Demonstration und im Lernmodus wird das Gesprächsende separat von einer Feststellung der SK Schwarz erfasst.
 
 Im Überprüfungsmodus wird jede Auswahl mit der zu diesem Zeitpunkt geltenden
 Soll-Sichtung festgehalten. Bei einer Korrektur ist die Folgeaktion erneut
@@ -232,9 +232,24 @@ Durchlauf. Die Übung bleibt geöffnet. Vorher die Zahl der gesichteten
 Personen prüfen. Die Freigabe lässt sich erst durch einen neuen Durchlauf
 zurücksetzen. Das Deaktivieren der Übung würde den Zugriff sperren.
 
-Für den persönlichen Vergleich dieselbe Station im selben Browserprofil
-öffnen. Dort wird die letzte Auswahl dieses Geräts mit der Soll-Sichtung
-zum Auswahlzeitpunkt verglichen. Die Reflexionsnotizen sind freiwillig und
+Unter **Meine Sichtungen → Gesamtvergleich öffnen** zeigt jede geöffnete
+Station die Entscheidungen aus diesem Browserprofil zum aktuellen Durchlauf.
+Die Liste enthält frühere Auswahlen und die Soll-Sichtung zum jeweiligen Zeitpunkt.
+Im Lernmodus gilt die kurze Wartezeit. Im Überprüfungsmodus ist die Freigabe
+erforderlich. Hier steht auch die bestätigte Folgeaktion je Entscheidung.
+Der Browser merkt sich pro Entscheidung eine zufällige Kennung und die
+Station. Wer den Browser teilt, sieht die gemeinsame Historie. Ohne lokalen
+Speicher ist der Rückblick auf diese Seite begrenzt. Nach einem Neustart
+oder Tageswechsel lassen sich die bisherigen Entscheidungen nicht mehr abrufen.
+
+Unter **Auswertung & Nachbesprechung → Zeitverlauf besprechen** führen
+Leitfragen durch Erkundung, Führung, Maßnahmen und Sichtung. Der Filter
+„Abweichungen“ vergleicht die jeweilige Auswahl mit dem damaligen Soll.
+Die Filter betreffen nur die Ansicht. PDF und CSV umfassen alle Ereignisse.
+Vor Freigabe, Neustart oder Deaktivierung weisen Hinweise auf offene
+Einträge hin. Die Übungsleitung entscheidet über den Abschluss.
+
+Die Reflexionsnotizen sind freiwillig und
 bleiben nur bis zum Neuladen oder zur nächsten Sichtung auf der Seite.
 Im Lernmodus erscheint die Reflexion nach der bestätigten Maßnahme.
 Die Übungsleitung sieht die Entscheidungen und Folgeaktionen im Patientendetail

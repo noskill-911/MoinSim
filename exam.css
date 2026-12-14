@@ -27,3 +27,10 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+#deviceRows article { padding:1rem 0; border-top:1px solid var(--input-line); overflow-wrap:anywhere }
+#deviceRows h3, #deviceRows p, #deviceState { margin:.4rem 0 }
+#deviceRows .decision-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.6rem }
+#deviceRows .triage { font-size:1rem; padding:.55rem; display:block; overflow-wrap:anywhere; white-space:normal }
+#deviceRows .decision-pair small {display:block;margin-bottom:.3rem}
+#deviceRows .review-prompt {font-weight:600}

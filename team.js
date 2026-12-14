@@ -206,7 +206,7 @@ window.MoinTeam = (() => {
       item.choice.textContent = 'Letzte Trupp-SK · ' + (last ? categories[last.selection] + ' um ' + stamp(last.at) : '–');
       const times = [
         ['Erstkontakt', p.first_contact_at], ['Erste Sichtung', p.first_triage_at],
-        ['Erstversorgung', p.first_care_at], ['Betreuung', p.first_support_at], [data.triage_mode === 'exam' ? 'Gespräch beendet' : 'Feststellung SK Schwarz', p.first_finding_at]
+        ['Erstversorgung', p.first_care_at], ['Betreuung', p.first_support_at], ['Gespräch beendet', p.first_conversation_at], [data.triage_mode === 'exam' ? 'Gespräch beendet' : 'Feststellung SK Schwarz', p.first_finding_at]
       ];
       item.events.replaceChildren(...times.filter(([, at], i) => at || i < 3)
         .flatMap(([label, at]) => [node('dt', label), node('dd', stamp(at))]));

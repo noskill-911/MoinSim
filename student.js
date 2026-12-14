@@ -91,6 +91,11 @@
       question: 'Haben zwei Einsatzkräfte die medizinische Erstversorgung eingeleitet?',
       confirm: 'Ja, Erstversorgung erfassen', recorded: 'Erstversorgung erfasst'
     },
+    conversation: {
+      field: 'first_conversation_at', heading: 'Gespräch', button: 'Gespräch beenden',
+      question: 'Möchtest du das Gespräch mit dieser Person beenden?',
+      confirm: 'Ja, Gespräch beenden', recorded: 'Gespräch beendet'
+    },
     support: {
       field: 'first_support_at', heading: 'Betreuung', button: 'Betreuung übernommen',
       question: 'Habt ihr die Betreuung der betroffenen Person übernommen?',
@@ -124,7 +129,7 @@
   }
 
   function validSelection(selection) {
-    return Object.hasOwn(triageLabels, selection) && (selection !== 'unaffected' || isExam());
+    return Object.hasOwn(triageLabels, selection);
   }
 
   function restoreChoice() {
@@ -207,7 +212,8 @@
       // The instructor may release the comparison while a successful save is in flight.
       if (snapshot?.revision !== event.revision || (!canSelect() && !isExam())) return;
       if (result.recorded) {
-        saveChoice(event.selection, event.revealAt, isExam() ? event.id : undefined);
+        saveChoice(event.selection, event.revealAt, event.id);
+        rememberReceipt(event.id);
         changingChoice = false;
         choiceMessage = '';
         render();
@@ -308,6 +314,7 @@
     }
     snapshot = data;
     if (!sameRun) {
+      closeDeviceReview();
       resetReview();
       if (careDialog.open) careDialog.close();
       careError = '';
@@ -363,6 +370,104 @@
     });
   }
 
+  // Per-decision keys avoid lost updates across QR tabs. No QR codes, names,
+  // comparison results or free text are written to this index.
+  const reviewPrefix = () => 'moinsim:receipt:' + snapshot.exercise_id + ':';
+  const receiptScope = () => reviewPrefix() + snapshot.run_no + ':';
+  let reviewRequest = 0;
+  const localReceipts = new Map();
+  function rememberReceipt(id) {
+    if (preview || !snapshot?.run_no || !id) return;
+    const key = receiptScope() + id;
+    localReceipts.set(key, patientId);
+    try { localStorage.setItem(key, patientId); } catch {}
+    closeDeviceReview();
+  }
+  function deviceReceipts() {
+    const rows = new Map(localReceipts);
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (!key.startsWith(reviewPrefix())) continue;
+        if (Number(key.slice(reviewPrefix().length).split(':')[0]) < snapshot.run_no) localStorage.removeItem(key);
+        else if (key.startsWith(receiptScope())) rows.set(key, localStorage.getItem(key));
+      }
+    } catch {}
+    if (choice?.id) rows.set(receiptScope() + choice.id, patientId);
+    return [...rows].filter(([key]) => key.startsWith(receiptScope()))
+      .map(([key, patient]) => ({patient, id:key.slice(receiptScope().length)}))
+      .filter(r => r.patient && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(r.id));
+  }
+  function closeDeviceReview() {
+    reviewRequest++;
+    el('deviceRows').replaceChildren();
+    el('deviceRows').hidden = true;
+    el('deviceState').textContent = '';
+    el('loadDecisions').textContent = 'Gesamtvergleich öffnen';
+    el('loadDecisions').setAttribute('aria-expanded','false');
+    el('loadDecisions').disabled = false;
+  }
+  function renderDeviceReview() {
+    const allowed = !preview && snapshot?.run_no && (isExam() ? snapshot.review_released :
+      snapshot.triage_mode === 'choose' && (!choice || (snapshot.triage && Date.now() >= choice.revealAt)));
+    el('deviceReview').hidden = !allowed;
+    if (!allowed && (!el('deviceRows').hidden || el('loadDecisions').disabled)) closeDeviceReview();
+  }
+  function reviewCard(row) {
+    const card = document.createElement('article');
+    const add = (tag, text, parent = card) => {
+      const child = document.createElement(tag);
+      child.textContent = text;
+      parent.append(child);
+      return child;
+    };
+    add('h3', row.name + ' · ' + berlinClock.format(Date.parse(row.at)) + ' Uhr');
+    const pair = add('div','');
+    pair.className = 'decision-pair';
+    for (const [label, key] of [['Deine Auswahl', row.selection],['Soll bei Auswahl', row.target]]) {
+      const item = add('div','',pair);
+      add('small',label,item);
+      add('span',triageLabels[key],item).className = 'triage ' + key;
+    }
+    if (isExam()) {
+      const action = row.selection === 'affected' ? 'Binden und Betreuen' :
+        ['black','unaffected'].includes(row.selection) ? 'Gespräch beendet' : 'Erstversorgung';
+      add('p', row.action_at ? action + ' · ' + berlinClock.format(Date.parse(row.action_at)) + ' Uhr' : 'Keine Folgeaktion bestätigt.');
+    }
+    if (row.selection !== row.target) add('p','Welche Beobachtung hat deine Einschätzung beeinflusst?').className = 'review-prompt';
+    return card;
+  }
+  el('loadDecisions').addEventListener('click', async () => {
+    if (el('deviceReview').hidden || connectionInterrupted) return;
+    if (!el('deviceRows').hidden) return closeDeviceReview();
+    const request = ++reviewRequest, receipts = deviceReceipts(), rows = [];
+    el('loadDecisions').disabled = true;
+    el('deviceState').textContent = 'Sichtungen werden geladen …';
+    try {
+      for (let i = 0; i < receipts.length; i += 100) {
+        const data = await api.studentReview({p_case:caseId,p_patient:patientId,p_code:code,
+          p_run:snapshot.run_no,p_receipts:receipts.slice(i,i+100)});
+        if (request !== reviewRequest) return;
+        rows.push(...data);
+      }
+      rows.sort((a,b) => Date.parse(a.at) - Date.parse(b.at));
+      const count = new Set(rows.map(r => r.patient)).size;
+      el('deviceState').textContent = rows.length ?
+        'Durchlauf ' + snapshot.run_no + ' · ' + count + (count === 1 ? ' Person' : ' Personen') + ' · ' +
+        rows.length + (rows.length === 1 ? ' Entscheidung' : ' Entscheidungen') :
+        'Für diesen Durchlauf ist hier noch kein Vergleich verfügbar. Verwende denselben Browser wie bei der Sichtung.';
+      el('deviceRows').replaceChildren(...rows.map(reviewCard));
+      el('deviceRows').hidden = !rows.length;
+      if (rows.length) {
+        el('loadDecisions').textContent = 'Gesamtvergleich schließen';
+        el('loadDecisions').setAttribute('aria-expanded','true');
+      }
+    } catch {
+      if (request === reviewRequest) el('deviceState').textContent = 'Vergleich konnte nicht geladen werden. Bitte erneut versuchen.';
+    } finally {
+      if (request === reviewRequest) el('loadDecisions').disabled = false;
+    }
+  });
+
   function renderExam() {
     const exam = isExam();
     const released = exam && snapshot.review_released;
@@ -404,7 +509,7 @@
       : 'Tippe auf deine Sichtungskategorie. Die Soll-SK erscheint nach vier Sekunden.';
     el('cancelTriageChange').hidden = !changingChoice || Boolean(pendingChoice);
     for (const button of el('triageChoiceButtons').children) {
-      if (button.dataset.category === 'unaffected') button.hidden = !exam;
+      if (button.dataset.category === 'unaffected') button.hidden = false;
       button.disabled = connectionInterrupted || Boolean(pendingChoice) || recordingChoice;
     }
     el('retryChoice').hidden = !pendingChoice || recordingChoice;
@@ -448,6 +553,7 @@
     if (snapshot.triage_mode === 'choose' && (!choice || Date.now() < choice.revealAt)) return null;
     const category = snapshot.triage.category ?? (snapshot.triage.red ? 'red' : 'yellow');
     if (category === 'affected') return 'support';
+    if (category === 'unaffected') return 'conversation';
     if (category === 'black') return 'finding';
     return ['red', 'yellow', 'green'].includes(category) ? 'medical' : null;
   }
@@ -504,6 +610,7 @@
     api.renderPrimarySurvey(el('patientPrimarySurvey'), careConfirmed ? snapshot.primary_survey : null);
     el('startPatient').hidden = preview || snapshot?.status !== 'ready' || (isExam() && snapshot.review_released);
     renderExam();
+    renderDeviceReview();
     renderTriage();
     scheduleAutomaticTriageMark();
     renderCare();

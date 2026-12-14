@@ -31,11 +31,16 @@ const fs=require('node:fs');
      if(file.includes('traumasim_student')){
        const matched=id&&x.p_selection===id;
        const target=mode==='choose'?x.p_selection:(matched&&released);
-       result={exercise_id:'one',revision,elapsed:12,server_time:new Date().toISOString(),
+       result={exercise_id:'one',run_no:1,revision,elapsed:12,server_time:new Date().toISOString(),
          status:'running',triage_mode:mode,triage_selectable:!released,review_released:released,
          observation:'Ansprechbar',triage:target?{category:'red',red:true,reason:'Testvergleich'}:null,
          first_finding_at:matched&&action?new Date().toISOString():null,
          first_support_at:mode==='choose'&&action?new Date().toISOString():null};
+       if(file.endsWith('student_review')){
+         assert(released);
+         assert.equal(x.p_run,1);
+         result=x.p_receipts.map(r=>({patient:r.patient,name:r.patient,at:new Date().toISOString(),selection:'unaffected',target:'unaffected'}));
+       }
        if(file.endsWith('record_choice')){
          id=x.p_event_id;selection=x.p_selection;result={recorded:true};
        }
@@ -59,15 +64,22 @@ const fs=require('node:fs');
    await page.fill('#examReflection','Private Reflexion');
    assert.equal(action,'finding:'+id);
    assert(!await page.isVisible('#triageTargetLabel'));
+   assert(!await page.isVisible('#deviceReview'));
+   await page.evaluate(()=>localStorage.setItem('moinsim:receipt:one:1:'+crypto.randomUUID(),'beifahrer'));
    released=true;
    await page.waitForSelector('#showExamReview');
    assert(!await page.isVisible('#triageTargetLabel'));
+   await page.click('#loadDecisions');
+   await page.waitForSelector('#deviceRows article');
+   assert.equal(await page.locator('#deviceRows article').count(),2);
+   assert.match(await page.innerText('#deviceRows'),/Nicht betroffen/);
    await page.click('#showExamReview');
    await page.waitForSelector('#triageTargetLabel');
    assert.match(await page.innerText('#triagePanel'),/Rot/);
    assert(!JSON.stringify(requests).includes('Private Reflexion'));
    revision++;mode='choose';released=false;action=null;
    await page.reload();
+   assert(await page.isVisible('[data-category=unaffected]'));
    await page.click('[data-category=green]');
    assert(!await page.isVisible('#examReview'));
    await page.waitForSelector('#markCare');
@@ -89,6 +101,13 @@ const fs=require('node:fs');
    assert.deepEqual(courses[0].case_nos,[10,23]);
    assert.match(await page.innerText('#b3view .qr'),/10, 23/);
    assert.doesNotMatch(await page.innerText('#b3view .qr'),/Testlage/);
+   await page.goto('https://localhost/trainer.html?bereich=selbsttraining');
+   await page.click('[data-b3=courses]');
+   await page.click('[data-b3=create]');
+   await page.selectOption('#b3course [name=scope]','custom');
+   await page.click('#bvApply');
+   assert.deepEqual(await page.locator('[name=case_nos]:checked').evaluateAll(xs=>xs.map(x=>Number(x.value))),[10,23]);
+   assert.equal(await page.inputValue('#b3course [name=label]'),'');
    assert.deepEqual(errors,[]);
    console.log('OK · own action, delayed comparison, private reflection, learning and custom QR');
  }catch(e){console.error(errors, (await page.innerText('body')).slice(-700));throw e}
