@@ -55,12 +55,12 @@ window.B3Review = function(no) {
       b('report','Zeitverlauf und Reflexion herunterladen')+
       '<div class="nav">'+(preview?b('reloadcase','Vorschau wiederholen'):b('home','Ohne neue Einschätzung zurück')+b('rate','Einschätzung speichern',true))+'</div>'
   }
-  function report(root){
+  function report(root,extra=[]){
     remember(root);
     const choice=choices.find(([key])=>key===root.querySelector('[name="brRating"]:checked')?.value);
     const lines=['MoinSim · B3 · Lage '+num(no),day.format(start)+' · Ortszeit Hamburg · Dauer '+time(end),'',
       ...rows().map(({sec,label})=>stamp(sec)+'  +'+time(sec)+'  '+label),'',
-      ...questions.flatMap(([key,label])=>[label,notes[key].trim()||'–','']),
+      ...extra,...questions.flatMap(([key,label])=>[label,notes[key].trim()||'–','']),
       'Wie sicher beherrschst du diese Lage?',choice?.[1]||'Keine Einschätzung'];
     download(new Blob([lines.join('\r\n')],{type:'text/plain;charset=utf-8'}),'MoinSim-B3-Lage-'+num(no)+'-Reflexion.txt')
   }

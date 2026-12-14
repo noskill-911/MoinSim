@@ -1,5 +1,5 @@
 // One instance per B3 tab. The server verifies the care clock on every reading.
-window.B3People = function(dialog, request, mark) {
+window.B3People = function(dialog, request, mark, questions) {
   'use strict';
   const {esc:e}=B3;
   const labels={red:'SK I · Rot',yellow:'SK II · Gelb',green:'SK III · Grün',black:'SK Schwarz',affected:'SK B · Betroffen',unaffected:'Nicht betroffen'};
@@ -92,6 +92,8 @@ window.B3People = function(dialog, request, mark) {
       '</div><div class="bpChoices bpNonMedical">'+pick('affected')+pick('unaffected')+
       '</div><small>Du kannst deine Einordnung ändern. Der Abgleich folgt am Übungsende.</small></fieldset>'+
       '<div id="bpCare" aria-live="polite"></div>'
+    const prompts=questions?.(x.idx);
+    if(prompts)get('bpPerson').querySelector('fieldset').before(prompts)
   }
   function showAction(x){
     stop();

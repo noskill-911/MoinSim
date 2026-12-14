@@ -1,0 +1,128 @@
+// Run from the repository root with Playwright. No live requests or credentials.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),crypto=require('node:crypto');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+ const page=await browser.newPage({viewport:{width:360,height:800}});
+ page.setDefaultTimeout(5000);
+ const errors=[];
+ page.on('pageerror',err=>errors.push(err.message));
+ const data='R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', bytes=Buffer.from(data,'base64');
+ const asset={type:'image/gif',count:1,data,size:bytes.length,hash:crypto.createHash('sha256').update(bytes).digest('hex')};
+ const api=fs.readFileSync('trainer.html','utf8').match(/connect-src (https:\/\/[^; ]+)/)[1];
+ const cases=[10,20,21,22].map(no=>({no,group:no===10?'th':'tactic',rev:1,label:'Übung'}));
+ const roles=['Verkäuferin','Lkw-Fahrer','Ersthelfer'];
+ await page.route('**/*',async r=>{
+   const url=new URL(r.request().url()),file=url.pathname.slice(1);
+   if(file==='supabase-config.js')return r.fulfill({contentType:'text/javascript',body:
+    'window.TRAUMASIM_SUPABASE={url:"'+api+'",publishableKey:"mock"}'});
+   if(file.startsWith('rest/')){
+     const {p_action:op,p}=r.request().postDataJSON();
+     if(/Erkundung im Rückblick|Betriebsangehörige|Wasserversorgung|checked/.test(JSON.stringify(p)))errors.push('local checks sent');
+     let result={id:'course',member:'mock',label:'Lehrgang',until:'2030-01-01',cases};
+     if(op==='case'){
+       const test=cases.find(t=>t.no===p.no);
+       const nums=p.no===10?[1,2,3]:[1,2];
+       result={...test,n:p.no,media:nums.map(String),nums,captions:['Start'],story:p.no===22?'Frau im Rollstuhl und ein Mann':'Menschenleer',
+         facts:p.no===20?'Der Betreiber bestätigt den Zugang.':'Weitere Informationen',attempt:{mode:p.mode},endAtHandover:true};
+     }
+     if(op==='asset')result=asset;
+     if(op==='explore')result={caption:'Bild',findings:[],people:[{idx:p.view-1,role:roles[p.view-1]}]};
+     if(op==='person')result={age:31,name:'Test',story:'Ich bin hier.'};
+     if(op==='finish')result={guide:Array(8).fill('Abgleich'),points:[],targets:[]};
+     return r.fulfill({json:result});
+   }
+   if(url.hostname==='localhost'&&!file.includes('..')&&fs.existsSync(file)&&fs.statSync(file).isFile())return r.fulfill({path:file});
+   return r.fulfill({body:''});
+ });
+ const button=cmd=>page.locator('#b3main [data-b3="'+cmd+'"]:visible').first();
+ const go=async cmd=>{
+   const old=await button(cmd).elementHandle();
+   await old.click();
+   await page.waitForFunction(el=>!el.isConnected,old);
+   await old.dispose();
+   await page.waitForSelector('#b3main [data-b3=next]:enabled, .brRating, .bd-case');
+ };
+ const questions='[data-checklist=questions]',points='[data-checklist=points]';
+ const count=sel=>page.locator(sel).count();
+ const next=()=>go('next');
+ const open=async idx=>{await button('person:'+idx).click();await page.waitForSelector('#bpCare')};
+ const close=()=>page.click('[data-person=close]');
+ try{
+   await page.goto('https://localhost/b3.html#zugang=mock');
+   const rolesChecked=await page.evaluate(()=>{
+     const recon=B3Recon();
+     return ['E-Scooter-Fahrerin','Einweisender Mitarbeiter','Staplerfahrer','Ersthelfer im Laden'].map(
+       (role,i)=>recon.remember(i,role).rows.map(r=>r.key));
+   });
+   assert.deepEqual(rolesChecked[0],['event','health','others']);
+   assert(rolesChecked[1].includes('staff')&&!rolesChecked[1].includes('drive'));
+   assert(['staff','load','parked','drive'].every(key=>rolesChecked[2].includes(key)));
+   assert(!rolesChecked[3].includes('drive'));
+   for(const mode of ['guide','exam']){
+     const guided=mode==='guide';
+     await go(mode+':10');
+     assert.equal(await count(points),0);
+     await next();await next();
+     assert.equal(await count(points+' input'),guided?7:0);
+     assert.equal(await count('.bpLinks'),0);
+     if(guided){
+       await page.click(points+' summary');
+       await page.locator(points+' input').first().check();
+       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+       if(process.env.MOIN_SCREEN)await page.locator(points).screenshot({path:'../recon27.png'});
+     }
+     await next();
+     assert.equal(await count(points+' input:checked'),guided?1:0);
+     assert.equal(await count('[data-b3="person:2"]'),0);
+     await open(0);
+     assert.equal(await count(questions),guided?1:0);
+     if(guided){
+       assert.equal(await count('[data-question=drive]'),0);
+       await page.click(questions+' summary');await page.check('[data-question=staff]');
+       if(process.env.MOIN_SCREEN)await page.locator(questions).screenshot({path:'../questions27.png'});
+     }
+     await close();await next();await open(1);
+     if(guided){
+       assert.equal(await count('[data-question=staff]'),0);
+       assert.equal(await count('[data-question=drive]'),1);
+       assert.equal(await count('[data-question=parked]'),1);
+       assert.equal(await count('[data-question=load]'),1);
+       assert.equal(await count(questions+' input:checked'),0);
+     }
+     await close();await next();
+     await page.waitForSelector('[data-b3="person:2"]');
+     await go('back');
+     assert.equal(await count('[data-b3="person:2"]'),0);
+     await go('back');await open(0);
+     assert.equal(await count('[data-question=staff]:checked'),guided?1:0);
+     await close();
+     for(let i=0;i<8 && !await count('.brRating');i++){
+       if(!guided)assert.equal(await count('.b3-checklist'),0);
+       await next();
+     }
+     assert.equal(await count('.brRating'),1);
+     assert.equal(await count(questions),3);
+     assert.equal(await count(points+' input'),7);
+     assert.equal(await count('.b3-checklist input:checked'),guided?2:0);
+     const [download]=await Promise.all([page.waitForEvent('download'),button('report').click()]);
+     const body=fs.readFileSync(await download.path(),'utf8');
+     assert.equal(body.includes('[x] 1. Personen'),guided);
+     assert.equal(body.includes('[x] Sind Betriebsangehörige'),guided);
+     await go('home');
+   }
+   for(const no of [20,21,22]){
+     await go('guide:'+no);await next();
+     assert.equal(await count(points+' input:checked'),0);
+     assert.equal(await count(questions),no===22?1:0);
+     await next();
+     assert.equal(await count(questions),no===20?1:0);
+     assert.equal(await count('[data-question=drive]'),0);
+     await go('home');
+   }
+   assert.deepEqual(errors,[]);
+   console.log('OK · seven points, staged interview, return, exam, local export and tactical cases');
+ }catch(err){console.error(errors,await page.locator('#b3main').innerText());throw err}
+ finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});

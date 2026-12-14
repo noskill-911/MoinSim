@@ -17,8 +17,9 @@
  const draftView=!!preview&&params.get('draft')==='1';
  function activeCase(){return {no:item.n,rev:item.rev,attempt:item.attempt}}
  const call=(action,args={})=>rpc(action,{...args,key});
- let attempt;
- const people=B3People($('bpDialog'),payload=>sessionCall('person',{...payload,no:item.n,rev:item.rev}),(id,label)=>attempt?.mark(id,label));
+ let attempt,recon;
+ const people=B3People($('bpDialog'),payload=>sessionCall('person',{...payload,no:item.n,rev:item.rev}),
+   (id,label)=>attempt?.mark(id,label),idx=>mode==='guide' && recon?.conversation(idx));
  function sessionCall(action,p){
    if(!preview)return call(action,{...activeCase(),...p});
    const token=JSON.parse(read('traumasim:trainer-session')||'null')?.access_token;
@@ -36,7 +37,7 @@
  }
  function notice(t){msg.hidden=false;msg.textContent=t;msg.scrollIntoView({block:'nearest'})}
  function cleanup(t){
-   attempt=item=home=review=null;state.textContent='Technische Hilfeleistung';
+   recon=attempt=item=home=review=null;state.textContent='Technische Hilfeleistung';
    show('<h2>Trainingszugang</h2><p>'+e(t)+'</p><p>Öffnet euren persönlichen Link oder scannt den Lehrgangs-QR der Übungsleitung. Ein Ausbilderkonto ist nicht erforderlich.</p>'+b('retry','Erneut versuchen')+' <a href="./">MoinSim</a>');
  }
  async function run(fn){
@@ -76,13 +77,13 @@
  function status(d){state.textContent=d.label+' · Zugang '+d.member+' · gültig bis '+date(d.until)+' Uhr'}
  const linkBox=()=>'<details><summary>Persönlichen Link speichern</summary><p>Als Lesezeichen speichern oder für das eigene Zweitgerät kopieren. Bitte nicht weitergeben.</p><input aria-label="Persönlicher Link" id="personal" readonly value="'+e(url())+'">'+b('copy','Link kopieren')+'</details>';
  async function dashboard(data){
-   home=data||await call('home');overview=null;attempt=null;item=null;review=null;saveLink();status(home);
+   home=data||await call('home');overview=null;recon=attempt=null;item=null;review=null;saveLink();status(home);
    show(window.MoinDashboard(home,linkBox()));
    if(data||read(storage)!==key)root.querySelector('#personal').closest('details').open=true
  }
  let overview;
  function start(){
-   overview=null;people.reset();attempt=B3Review(item.n);step=0;steps=['dep'];
+   overview=null;people.reset();attempt=B3Review(item.n);recon=B3Recon();step=0;steps=['dep'];
    if(item.group==='th')steps.push('trip');
    steps.push(0);
    if(item.group==='th')steps.push('explore');
@@ -141,7 +142,10 @@
    const label=gate?'Entschluss steht':({trip:'Anfahrtsphase',explore:'Erkundung',work:'Erste Arbeitsphase',medic:'Rettungsdienst',handover:'Übergabe',end:'Einsatzende',discussion:'Nachbesprechung'}[next]||(next===undefined?'Abschließen & auswerten':next===0?'Eintreffen':'Weiter erkunden'));
    show('<div class="tag">LAGE '+num(d.n)+' · V'+d.rev+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><h2>'+title+'</h2>'+body+'<div class="nav">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle',guide?'Zur Prüfungssimulation':'Zur geführten Ansicht')));
    if(typeof view==='number')loadImage(view,exploring,guide,title);
-   else if(s!=='discussion')attempt.mark('step:'+step,title)
+   else if(s!=='discussion'){
+     if(guide && ['work','medic','handover'].includes(s))root.querySelector('.nav').before(recon.overview());
+     attempt.mark('step:'+step,title)
+   }
  }
  function media(file){
    return asset(sessionCall,file,activeCase())
@@ -175,6 +179,7 @@
       caption=data.caption;
       if($('b3change'))$('b3change').innerHTML=hint(data.change)+(guide?'<p>Welche Aufträge ändert ihr jetzt? Was meldet ihr der Leitstelle?</p>':'');
       people.meet(s,data.people);
+      for(const person of data.people)recon.remember(person.idx,person.role);
       panel.innerHTML=data.findings.map(([k,v],i)=>'<details><summary>'+e(guide?k:'Auskunft '+(i+1))+'</summary><p>'+e(v)+'</p></details>').join('')+people.links(s);
       panel.querySelectorAll('details').forEach((el,i)=>{
         el.ontoggle=()=>{
@@ -183,11 +188,15 @@
       })
     }
     if(guide&&caption)box.nextElementSibling.append(' · '+caption);
+    const tools=document.createElement('div');
+    if(guide)tools.append(recon.overview());
+    if(item.group==='tactic')recon.scene(tools,item,s,guide);
+    if(tools.childElementCount)(root.querySelector('#b3findings')||root.querySelector('.nav')).before(tools);
     attempt.mark('step:'+step,title+' · Bild '+item.n+'.'+view);
     next.disabled=false;
    }catch(err){
     if(epoch!==id)return;
-    if(box.querySelector('img'))$('b3findings').innerHTML=b('reload','Erkundung erneut laden');
+    if(box.querySelector('img')&&$('b3findings'))$('b3findings').innerHTML=b('reload','Erkundung erneut laden');
     else{box.textContent='Bild erneut laden';box.dataset.b3='reload';box.disabled=false}
     notice(err.message)
    }
@@ -195,7 +204,10 @@
  function self(f){
    const g=f.guide;
    attempt.remember(root);
+   const recap=document.createElement('div');
+   recon.review(recap,mode==='guide');
    show('<div class="tag">SELBSTKONTROLLE · LAGE '+num(item.n)+' · V'+item.rev+' · '+(mode==='guide'?'GEFÜHRT':'PRÜFUNG')+'</div><h2>'+e(item.title||'Auswertung')+'</h2>'+attempt.timeline()+hint(g[0])+people.review(f.targets)+'<h3>Entscheidende Beobachtungen</h3>'+list(f.points)+'<h3>Abgleich mit eurem Vorgehen</h3>'+list(g.slice(2,5))+'<p><b>Vertretbare Alternative</b><br>'+e(g[5])+'</p><p class="warn"><b>Kritischer Punkt</b><br>'+e(g[6])+'</p>'+hint(g[7])+attempt.rating(preview))
+   root.querySelector('.brRating').before(recap);
  }
  async function act(cmd){
    const [action,v]=cmd.split(':');
@@ -234,7 +246,7 @@
      if(step===steps.length-1){const f=preview?review:await call('finish',activeCase());steps=[];return self(f)}
      if(!preview)await call('status',activeCase());step++;render()
    }
-   if(action==='report')return attempt.report(root);
+   if(action==='report')return attempt.report(root,recon.lines());
    if(action==='rate'&&!preview){
      const rating=root.querySelector('[name="brRating"]:checked')?.value;
      if(!rating){root.querySelector('[name="brRating"]').focus();return notice('Bitte wähle deine Einschätzung oder gehe ohne neue Einschätzung zurück.')}

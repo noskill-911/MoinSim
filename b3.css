@@ -80,3 +80,12 @@
 .b3 .brTime{margin-bottom:1.35rem}
 .b3 .brRating .grid{grid-template-columns:1fr}
 @media(min-width:730px){.b3 .brRating .grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.b3 .b3-checklist{padding:0 .85rem;border-left:4px solid var(--blue);margin:.8rem 0}
+.b3 .b3-checklist summary{min-height:44px;padding:.7rem 0;line-height:1.45}
+.b3 .b3-checklist summary span{float:right;margin-left:.5rem;border-radius:.4rem;padding:.1rem .5rem;background:var(--active-surface);color:var(--ink);font-size:.87rem;white-space:nowrap}
+.b3 .b3-checklist p{margin:0 0 .65rem;font-size:.92rem;color:var(--muted)}
+.b3 .b3-checklist label{display:flex;align-items:center;gap:.7rem;min-height:44px;padding:.55rem .1rem;border-top:1px solid var(--line);margin:0;cursor:pointer;line-height:1.35}
+.b3 .b3-checklist label:has(:checked){background:var(--active-surface)}
+.b3 .b3-checklist input[type=checkbox]{flex:none;margin:0 .2rem;accent-color:var(--blue)}
+.b3 .b3-checklist label small{display:block;color:var(--muted);font-weight:400;margin-top:.18rem}
+.b3-recon-review{margin:1rem 0 1.4rem}
