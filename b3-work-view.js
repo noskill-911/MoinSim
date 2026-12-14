@@ -15,7 +15,28 @@ window.B3WorkView=function(root,d,api){
  const list=arr=>'<ul>'+arr.map(t=>'<li>'+e(t)+'</li>').join('')+'</ul>';
  const intro='<p><b>'+e(d.keyword)+' · '+e(d.street)+'</b><br>'+e(d.info)+'</p><p>'+e(d.start)+' · '+e(c.weather)+'</p><p><strong>Florian Hamburg '+e(c.engine)+'</strong> · Stärke '+e(c.strength)+'</p><p>'+e(d.story)+'</p><p>'+e(c.initialText)+'</p><strong>Bereits alarmiert</strong><p>'+e(d.units)+'</p><strong>Letzte Rückmeldung an die RLST</strong><p>'+e(d.radio)+'</p>';
  const recon=B3Recon();
- let patient=null;
+ let patient=null,crew=null,job=null,report='';
+ // In the takeover scenario the first crew is already treating the driver.
+ function followCrew(){
+   if(!api.person)return;
+   const current=m.active()?m.latest('care'):null;
+   if(job===current)return;
+   job=current;crew?.stop();report='';
+   if(!job)return;
+   const name=c.units[job.unit];
+   report=name+' · Rückmeldung ausstehend';
+   const observer=crew=B3Crew(api.person,label=>{
+     report=name+' meldet · '+label;
+     if(get('crew'))get('crew').textContent=report;
+     m.record(report);
+   });
+   api.person({op:'care',path:'medical'}).then(observer.observe).catch(()=>{
+     if(stopped||crew!==observer)return;
+     report='Rückmeldung nicht verfügbar. Patientenansicht erneut öffnen.';
+     if(get('crew'))get('crew').textContent=report;
+     job=null;
+   });
+ }
  const cache=new Map(), answers=new Map(),asked=new Set();
  const explored=()=>answers.has('detail')&&[...answers.keys()].every(k=>k==='detail'||asked.has(k));
  const canSummarize=()=>guide&&explored()&&!recon.shown();
@@ -25,7 +46,7 @@ window.B3WorkView=function(root,d,api){
  const clockLabel=()=>'<span>Übungszeit <b id="wp-real">'+clock(m.elapsed())+'</b></span><span>Einsatzzeit <b>+'+clock(m.sec)+'</b></span>';
  function monitor(){
    const i=Number(m.stage!=='work'),[h,s,b,r,o,g]=c.monitor[i];
-   return '<h3>Patient · '+e(m.latest('care')?'Erstversorgung eingeleitet':'Versorgung klären')+'</h3><p>'+e(patient.name)+' · '+e(patient.age)+' Jahre · Bei Erstkontakt „'+e(patient.story)+'“</p><div class="wpMetrics">'+
+   return '<h3>Patient · '+e(m.latest('care')?'Erstversorgung eingeleitet':'Versorgung klären')+'</h3><p id="wp-crew" role="status">'+e(report)+'</p><p>'+e(patient.name)+' · '+e(patient.age)+' Jahre · Bei Erstkontakt „'+e(patient.story)+'“</p><div class="wpMetrics">'+
    [['Puls',h+' /min'],['RR',s+'/'+b+' mmHg'],['AF',r+' /min'],['SpO₂',o+' %'],['GCS',g+'/15']].map(([k,v])=>'<span>'+k+'<strong>'+e(v)+'</strong></span>').join('')+
    '</div><dl>'+c.findings[i].map((t,j)=>'<dt>'+('XABCDE'[j])+'</dt><dd>'+e(t)+'</dd>').join('')+'</dl><small>Simulierte Werte · '+(i?'nach Rückmeldung':'bei Übernahme')+'</small>';
  }
@@ -97,6 +118,7 @@ window.B3WorkView=function(root,d,api){
    }
  }
  function render(){
+   followCrew();
    const seq=++revision, stage=m.stage;
    const photo=['review','reflection'].includes(stage)?-1:stage==='medic'?2:['questions','handover'].includes(stage)?3:panel==='detail'?1:0;
    const title={work:'Arbeitsphase',change:'Lageänderung',medic:'Rettungsdienst einweisen',handover:'Übergabe an den C-Dienst',questions:'Rückfragen des C-Dienstes',reflection:'Selbstreflexion',review:'Nachbesprechung'}[stage];
@@ -220,5 +242,5 @@ window.B3WorkView=function(root,d,api){
  const timer=setInterval(()=>{if(get('real'))get('real').textContent=clock(m.elapsed())},1000);
  root.addEventListener('click',click);
  render();
- return ()=>{stopped=true;clearInterval(timer);root.removeEventListener('click',click)};
+ return ()=>{stopped=true;crew?.stop();clearInterval(timer);root.removeEventListener('click',click)};
 };

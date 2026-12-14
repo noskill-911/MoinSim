@@ -39,14 +39,14 @@
  }
  function notice(t){msg.hidden=false;msg.textContent=t;msg.scrollIntoView({block:'nearest'})}
  function cleanup(t){
-   recon=attempt=item=home=review=null;state.textContent='Technische Hilfeleistung';
+   people.reset();recon=attempt=item=home=review=null;state.textContent='Technische Hilfeleistung';
    show('<h2>Trainingszugang</h2><p>'+e(t)+'</p><p>Öffnet euren persönlichen Link oder scannt den Lehrgangs-QR der Übungsleitung. Ein Ausbilderkonto ist nicht erforderlich.</p>'+b('retry','Erneut versuchen')+' <a href="./">MoinSim</a>');
  }
  async function run(fn){
    if(busy)return;busy=true;root.setAttribute('aria-busy','true');msg.hidden=true;
    try{await fn()}catch(err){
      if(!preview&&home&&/nicht mehr freigegeben|Fassung wurde zurückgezogen/i.test(err.message)){
-       item=attempt=null;show('<h2>Lage zurückgezogen</h2><p>'+e(err.message)+'</p>'+b('home','Zur Lagenauswahl',true))
+       people.reset();item=attempt=null;show('<h2>Lage zurückgezogen</h2><p>'+e(err.message)+'</p>'+b('home','Zur Lagenauswahl',true))
      }else if(/gesperrt|abgelaufen|unbekannt|freigeschaltet|ungültig|Freischaltung am|Zugang fehlt/i.test(err.message))cleanup(err.message);
      else{if(!root.querySelector('button'))cleanup('Das Training konnte nicht geladen werden.');notice(err.message)}
    }finally{busy=false;root.removeAttribute('aria-busy')}
@@ -89,7 +89,7 @@
  function status(d){state.textContent=d.label+' · Zugang '+d.member+' · gültig bis '+date(d.until)+' Uhr'}
  const linkBox=()=>'<details><summary>Persönlichen Link speichern</summary><p>Als Lesezeichen speichern oder für das eigene Zweitgerät kopieren. Bitte nicht weitergeben.</p><input aria-label="Persönlicher Link" id="personal" readonly value="'+e(url())+'">'+b('copy','Link kopieren')+'</details>';
  async function dashboard(data){
-   home=data||await call('home');overview=null;recon=attempt=null;item=null;review=null;saveLink();status(home);
+   home=data||await call('home');people.reset();overview=null;recon=attempt=null;item=null;review=null;saveLink();status(home);
    show(window.MoinDashboard(home,linkBox()));
    if(data||read(storage)!==key)root.querySelector('#personal').closest('details').open=true
  }
@@ -101,6 +101,7 @@
      reset();steps=[];overview=null;people.reset();attempt=recon=null;
      const current=epoch,scenario=item;
      stopWork=B3WorkView(root,item,{
+       person:p=>sessionCall('person',{...activeCase(),idx:0,...p}),
        guide:mode==='guide',preview,explore:i=>explore(scenario.nums[i]),
        contact:async()=>{const p=await sessionCall('person',{...activeCase(),idx:0,op:'contact',path:'contact'});
          return {...p,role:scenario.patients?.[0]?.role||'Fahrer'}},
@@ -113,7 +114,14 @@
      return;
    }
    overview=null;people.reset();attempt=B3Review(item.n);recon=B3Recon();step=0;steps=['dep'];
-   if(item.group==='th'&&Number(item.n)===10)commands=B3Commands({record:attempt.mark});
+   if(item.group==='th'&&Number(item.n)===10)commands=B3Commands({record:attempt.mark,assign:async(role,path,unit)=>{
+     if(![...encountered.values()].includes(role))return;
+     const current=attempt;
+     try{
+       const done=await people.order(role,path,unit);
+       if(!done&&attempt===current)notice('Bitte prüft die Zuständigkeit direkt bei der Person. Ein bestehender Auftrag bleibt erhalten.');
+     }catch(err){if(attempt===current)notice('Auftrag dokumentiert. Bitte Versorgung im Personendialog erneut bestätigen. '+err.message)}
+   }});
    if(item.group==='th')steps.push('trip');
    steps.push(0);
    if(item.group==='th')steps.push('explore');
@@ -143,7 +151,7 @@
    }else if(s==='trip'){
      title='Anfahrtsphase';body=(d.radio?'<h3>Funkspruch der Leitstelle</h3>':'')+task(d.radio||d.info,['Informiert die Mannschaft im Wortlaut über Einsatzort, Meldung und offene Fragen.','Welches Messgerät nehmt ihr selbst mit? Was klärt ihr über Funk?',d.approach||'Welche Befehle erteilt ihr auf der Anfahrt?','Ist eine Wasserversorgung erforderlich? Wo ist die geeignete Entnahmestelle?','Nehmt ihr einen vorhandenen Melder beim Eintreffen zur Erkundung mit?'])
    }else if(s==='explore'){
-     title='Erkundung';body=photo(0)+task('Erkundet die Lage mündlich. Öffnet eine Auskunft erst nach der zugehörigen Frage.', ['Welchen Bereich wollt ihr zuerst prüfen?','Wen sprecht ihr an und was fragt ihr im Wortlaut?','Wer erkundet welchen Bereich? Wann erwartet ihr eine Rückmeldung?']);
+     title='Erkundung';body=photo(0)+task('Sprecht Personen direkt an. Öffnet weitere Auskünfte nach der mündlichen Erkundung.', ['Welchen Bereich wollt ihr zuerst prüfen?','Wen sprecht ihr an und was fragt ihr im Wortlaut?','Wer erkundet welchen Bereich? Wann erwartet ihr eine Rückmeldung?']);
    }else if(s==='summary'){
      title='Erkundung abgeschlossen';
      body='<div id="b3Summary"></div>';
@@ -241,13 +249,20 @@
  }
  function showFindings(s,view,data,guide,id){
    const panel=$('b3findings');
-   const rows=data.findings,keys=rows.map((_,i)=>'finding:'+view+':'+i);
+   const keys=data.findings.map((_,i)=>'finding:'+view+':'+i);
+   const {rows,people:contacts}=B3Contacts(data,keys.map(k=>item.phaseImages?.[k]));
    const gate=keys.findIndex(k=>item.phaseImages?.[k]?.reveal);
    const locked=()=>gate>=0&&!revealed.has(keys[gate]);
-   panel.innerHTML=rows.map(([k,v],i)=>'<details><summary>'+e(guide?k:'Auskunft '+(i+1))+'</summary><p>'+e(v)+'</p></details>').join('');
+   let count=0;
+   panel.innerHTML=rows.map((row,i)=>{
+     if(!row)return '';
+     const [title,answer]=row;
+     count++;
+     return '<details data-row="'+i+'"><summary>'+e(guide?title:'Auskunft '+count)+'</summary><p>'+e(answer)+'</p></details>';
+   }).join('');
    const details=[...panel.querySelectorAll('details')];
    function expose(){
-     people.meet(s,data.people);
+     people.meet(s,contacts);
      for(const person of data.people){
        recon.remember(person.idx,person.role);
        if(commands)encountered.set(person.idx,person.role);
@@ -255,13 +270,14 @@
      details.forEach(el=>el.hidden=false);
      panel.insertAdjacentHTML('beforeend',people.links(s));
    }
-   details.forEach((el,i)=>{
+   details.forEach(el=>{
+     const i=Number(el.dataset.row);
      el.hidden=locked()&&i>gate;
      el.ontoggle=()=>{
        if(!el.open||epoch!==id||el.hidden)return;
        const title=rows[i][0],entry=item.phaseImages?.[keys[i]];
        attempt.mark('ask:'+view+':'+i,'Auskunft · '+title);
-       if(entry)extraPhoto(el,entry,'Detailansicht · '+(guide?title:'Auskunft '+(i+1)));
+       if(entry)extraPhoto(el,entry,'Detailansicht · '+(el.querySelector('summary').textContent));
        if(i===gate&&locked()){revealed.add(keys[i]);expose()}
      };
    });
@@ -326,6 +342,7 @@
    attempt.remember(root);
    const recap=document.createElement('div');
    recon.review(recap,mode==='guide');
+   people.freeze();
    show('<div class="tag">SELBSTKONTROLLE · LAGE '+num(item.n)+' · V'+item.rev+' · '+(mode==='guide'?'GEFÜHRT':'PRÜFUNG')+'</div><h2>'+e(item.title||'Auswertung')+'</h2>'+attempt.timeline()+(commands?commands.review():'')+hint(g[0])+people.review(f.targets)+'<h3>Entscheidende Beobachtungen</h3>'+list(f.points)+'<h3>Abgleich mit eurem Vorgehen</h3>'+list(g.slice(2,5))+'<p><b>Vertretbare Alternative</b><br>'+e(g[5])+'</p><p class="warn"><b>Kritischer Punkt</b><br>'+e(g[6])+'</p>'+hint(g[7])+attempt.rating(preview))
    root.querySelector('.brRating').before(recap);
  }

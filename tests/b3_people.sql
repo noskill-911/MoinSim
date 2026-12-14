@@ -41,20 +41,32 @@ begin
    p:=base||jsonb_build_object('idx',j);
    -- The same three actions must be possible for every role, independently of the answer key.
    v:=public.moinsim_b3('person',p||'{"op":"contact","path":"contact"}');
-   if not (v ?& array['name','age','story']) or v ?| array['support','contactOnly','monitor','findings','proof'] then raise exception 'contact disclosure % %',i,j;end if;
+   if not (v ?& array['name','age','story']) or v ?| array['triage','support','contactOnly','monitor','findings','proof'] then raise exception 'contact disclosure % %',i,j;end if;
    foreach op in array array['support','medical'] loop
      token:=public.moinsim_b3('person',p||jsonb_build_object('op','care','path',op));
+     if token ? 'triage' then raise exception 'early triage';end if;
      if (token->>'support')::bool is distinct from (op='support') or (token ? 'monitor')<>(op='medical')
         or (token ? 'findings')<>(op='medical') then raise exception 'wrong action % % %',i,j,op;end if;
      v:=public.moinsim_b3('person',p||token||jsonb_build_object('op','monitor','path',op));
      if v->'at' is distinct from token->'at' then raise exception 'lost time';end if;
+     foreach t in array array[29,30,90] loop
+       tm:=floor(extract(epoch from clock_timestamp())*1000)-t*1000;
+       select encode(extensions.hmac(concat_ws('/',actor,i,c->>'rev',j,tm,op),secret,'sha256'),'hex') into sig from moinsim_b3.clock_key;
+       v:=public.moinsim_b3('person',p||jsonb_build_object('op','monitor','path',op,'at',tm,'proof',sig));
+       if (v ? 'triage') is distinct from (op='medical' and t>=30) then raise exception 'triage timing % % % %',i,j,t,op;end if;
+       if op='medical' and t>=30 then
+         if d->'patients'->j->>'profile' in ('affected','unaffected') then
+           if v->>'triage' is distinct from d->'patients'->j->>'profile' then raise exception 'false injury'; end if;
+         elsif not coalesce(v->>'triage' in ('red','yellow','green','black'),false) then raise exception 'missing category % %',i,j;end if;
+       end if;
+     end loop;
      if op='support' then
        begin
          perform public.moinsim_b3('person',p||token||'{"op":"monitor","path":"medical"}');
          raise exception 'support clock accepted';
        exception when raise_exception then if sqlerrm<>'Versorgung bitte erneut bestätigen.' then raise;end if;end;
      else
-       if v->'monitor' is distinct from '{"ecg":false}'::jsonb then raise exception 'early values';end if;
+       if token->'monitor' is distinct from '{"ecg":false}'::jsonb then raise exception 'early values';end if;
        tm:=floor(extract(epoch from clock_timestamp())*1000)-90000;
        select encode(extensions.hmac(concat_ws('/',actor,i,c->>'rev',j,tm,op),secret,'sha256'),'hex') into sig from moinsim_b3.clock_key;
        v:=public.moinsim_b3('person',p||jsonb_build_object('op','monitor','path',op,'at',tm,'proof',sig));
@@ -100,6 +112,7 @@ begin
    exception when raise_exception then if sqlerrm<>'Versorgung bitte erneut bestätigen.' then raise; end if; end;
   end loop;
   f:=public.moinsim_b3('finish',base);
+  if exists(select from jsonb_array_elements_text(f->'targets') t where value not in ('injured','affected','unaffected')) then raise exception 'triage in review %',i;end if;
   if i in (7,9,10) and f->'targets'->(case when i=10 then 3 else 1 end) is distinct from '"unaffected"'::jsonb then raise exception 'missing contact-only role %',i;end if;
   if i=7 and f->'targets'->>2 is distinct from 'affected' then raise exception 'SK B missing';end if;
   if jsonb_array_length(f->'targets') is distinct from coalesce(jsonb_array_length(d->'patients'),0) then raise exception 'missing targets'; end if;

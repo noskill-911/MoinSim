@@ -28,8 +28,8 @@ const fs=require('node:fs'),crypto=require('node:crypto');
          facts:p.no===20?'Der Betreiber bestätigt den Zugang.':'Weitere Informationen',attempt:{mode:p.mode},endAtHandover:true};
      }
      if(op==='asset')result=asset;
-     if(op==='explore')result={caption:'Bild',findings:[],people:[{idx:p.view-1,role:roles[p.view-1]}]};
-     if(op==='person')result={age:31,name:'Test',story:'Ich bin hier.'};
+     if(op==='explore')result={caption:'Bild',findings:p.view===1?[['Verkäuferin ansprechen','Hinweis beim Kontakt'],['Umfeld prüfen','Details']]:[],people:[{idx:p.view-1,role:roles[p.view-1]}]};
+     if(op==='person')result={age:31,name:'Test',story:'Ich bin hier.',...(p.op==='care'?{at:1,proof:'test',elapsed:0,monitor:{},findings:{}}:{})};
      if(op==='finish')result={guide:Array(8).fill('Abgleich'),points:[],targets:[]};
      return r.fulfill({json:result});
    }
@@ -78,7 +78,10 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      await next();
      assert.equal(await count(points),0);
      assert.equal(await count('[data-b3="person:2"]'),0);
+     assert.equal(await count('#b3findings details'),1);
+     assert.equal(await page.locator('#b3findings summary').innerText(),guided?'Umfeld prüfen':'Auskunft 1');
      await open(0);
+     assert.equal(await page.textContent('.bpNote'),'Hinweis beim Kontakt');
      assert.equal(await count(questions),guided?1:0);
      if(guided){
        assert.equal(await count('[data-question=drive]'),0);
@@ -122,6 +125,14 @@ const fs=require('node:fs'),crypto=require('node:crypto');
          await command('up:1');await page.selectOption('[data-part="3"]',{label:'Nach Abschluss'});
          assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
          await command('submit');
+         await command('unit');await command('to:2');await command('spoken');
+         await page.locator('.bcGroup summary').nth(1).click();
+         await page.check('[value=care]');
+         await page.selectOption('[data-part="1"]',{label:'Lkw-Fahrer'});
+         await command('submit');
+         await page.waitForSelector('#b3person1 strong:text("Monitor öffnen")');
+         assert.match(await page.innerText('#b3person1'),/Medizinisch erstversorgt durch Angriffstrupp/);
+         await open(1);await page.waitForSelector('.bpMonitor');await close();
        }
      }
      assert.equal(await count('.brRating'),1);
@@ -155,11 +166,14 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      assert.equal(await count(points),0);
      await go('home');
    }
+   await page.clock.install();
    // The independent work phase has no linear "last image". Require every enquiry
    // and the driver view before offering one explicit completion.
    await page.evaluate(()=>{
      const root=document.createElement('main');document.body.replaceChildren(root);
-     window.stopTest=B3WorkView(root,{n:12,no:'12',phase:{initial:[],actions:{},units:['Trupp']}},{
+     window.stopTest=B3WorkView(root,{n:12,no:'12',phase:{initial:[[0,'care',1]],actions:{care:['Erstversorgung',60]},units:['Trupp'],monitor:[[80,120,70,14,98,15]],findings:[[]]}},{
+       person:async p=>p.op==='care'?{at:1,proof:'test',elapsed:0}:{elapsed:30,triage:'yellow'},
+       contact:async()=>({name:'Test',age:42,story:'Aussage',role:'Fahrer'}),
        guide:true,preview:true,explore:async i=>({findings:i?[['Detail','C']]:[['Frage A','A'],['Frage B','B']]}),
        photo:async()=>URL.createObjectURL(new Blob([Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='),c=>c.charCodeAt(0))],{type:'image/gif'})),
        error:e=>{throw e}
@@ -176,9 +190,13 @@ const fs=require('node:fs'),crypto=require('node:crypto');
    await work('close');await work('look');
    assert.equal(await count(points),0);
    assert.equal(await count('[data-work=summary]'),0);
+   await work('close');await work('monitor');
+   assert.match(await page.innerText('#wp-crew'),/ausstehend/);
+   await page.clock.fastForward(31000);
+   assert.match(await page.innerText('#wp-crew'),/Trupp meldet · SK II/);
    await page.evaluate(()=>window.stopTest());
    assert.deepEqual(errors,[]);
    console.log('OK · seven points, staged interview, return, exam, local export and tactical cases');
- }catch(err){console.error(errors,await page.locator('#b3main').innerText());throw err}
+ }catch(err){console.error(errors,(await page.locator('body').innerText()).slice(0,600));throw err}
  finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

@@ -5,7 +5,10 @@
 .bpLinks{margin-block:1.15rem}
 .bpLinks>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.5rem}
 .b3 .bpLinks button{display:grid;gap:.1rem;text-align:left;background:var(--surface-soft);color:var(--ink);border:1px solid var(--input-line);padding:.75rem .9rem}
-.bpLinks button small{color:var(--blue);font-weight:600}
+.bpLinks button small{display:grid;gap:.22rem;font-weight:500}
+.bpLinks button small strong{color:var(--blue);font-weight:650}
+.b3 .bpLinks button{align-content:start}
+.bpLinks button small span+span{font-size:.85rem}
 .bpLinks button:hover{border-color:var(--blue);background:var(--active-surface)}
 #bpDialog{padding:0;width:min(94vw,43rem);max-width:94vw;max-height:92dvh;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:1rem;overflow:auto;overscroll-behavior:contain}
 #bpDialog::backdrop{background:#071d2de0}
@@ -17,19 +20,14 @@
 .bpContent fieldset{margin:0;padding:0;border:none}
 .bpContent legend{padding:0;font-weight:700}
 .bpChoices{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
-.bpChoices button{font-size:.92rem;padding:.45rem .7rem;background:var(--surface-soft);color:var(--ink);border:1px solid var(--input-line);border-left:6px solid var(--sk)}
+.bpChoices button{font-size:.92rem;padding:.45rem .7rem;background:var(--surface-soft);color:var(--ink);border:1px solid var(--input-line)}
 .bpChoices button[aria-pressed=true]{background:var(--active-surface);outline:2px solid var(--blue);outline-offset:1px}
 .bpChoices button[aria-pressed=true]::after{content:" ✓"}
-.bpChoices [data-sk=red]{--sk:#da4145}
-.bpChoices [data-sk=yellow]{--sk:#d7a000}
-.bpChoices [data-sk=green]{--sk:#168750}
-.bpChoices [data-sk=affected]{--sk:#4596cf}
-.bpChoices [data-sk=unaffected]{--sk:#84919f}
-.bpNonMedical{padding-top:.6rem;border-top:1px solid var(--line)}
-.bpNonMedical button{flex:1 1 9rem}
-@media(max-width:480px){.bpChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.bpChoices button{padding-inline:.25rem;font-size:.86rem}}
-.bpChoices [data-sk=black]{--sk:#161c23}
-#bpCare{margin-top:1rem;scroll-margin:6rem}
+.bpChoices button{flex:1 1 8rem}
+#bpAssign button{flex:1 1 9rem}
+@media(max-width:480px){.bpChoices{display:grid;grid-template-columns:1fr}}
+#bpCare{margin-top:1rem}
+#bpReport{scroll-margin:7rem}
 #bpAsk{width:100%}
 .bpMonitor{border-radius:.85rem;padding:1rem;background:#081b2a;color:#ecf6ff;font-variant-numeric:tabular-nums}
 .bpHeadline span,#bpStatus,#bpTrace span{font-size:.85rem;color:#c5d8e6}
