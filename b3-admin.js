@@ -276,15 +276,21 @@ window.mountB3 = function(call){
   const d=x?.body||{group:'th',media:[],nums:[],captions:[],findings:[]},f=x?.feedback||{guide:[],points:[]};
   const text=(k,l,required=false,type='text')=>field(k,l,d[k],type,required?'required':'');
   const liveRev=x?.live_rev??x?.rev??0;
+  const phaseFields=d.phase?'<details open><summary>Arbeitsphase · Simulation</summary>'+
+   '<p>Die vier Ansichten zeigen Ausgangslage, Detail, Rettungsdienst und Übergabe. Die Betreuung des ersten Patienten läuft bereits. Die Simulation nutzt zwei hinterlegte Zustände.</p>'+
+   field('initialText','Bereits erteilte Aufträge',d.phase.initialText,'area','required')+
+   field('phaseMessage','Meldung nach der Befehlsrunde',d.phase.change,'area','required')+
+   field('arrivalDelay','Simulierte Sekunden bis zum Eintreffen',d.phase.delay,'number','min="1" max="3600" required')+
+   '</details>':'';
   page('<form id="b3editor"><div class="bvHeading"><h3>'+(x?'Lage '+num(x.no)+' · Entwurf V'+(liveRev+1):'Neue Lage · Entwurf V1')+'</h3>'+
    (x?.draft?draftStatus(x.draft):'')+'</div>'+
    '<p class="hint">'+(x?.published?'V'+liveRev+' bleibt online, während du am Entwurf arbeitest. ':'Erst nach der Freigabe ist die Lage für Lehrgänge verfügbar. ')+
    '„Zur Prüfung“ markiert den Entwurf für die Redaktion. „Online freigeben“ gilt für neue Durchläufe.</p>'+
    '<div class="grid">'+field('n','Nummer',x?.no??'','number','required min="1" max="999" '+(x?'readonly':''))+options('group','Bereich',{th:scopes.th,tactic:scopes.tactic},d.group)+'</div>'+text('title','Titel für Ausbilder',true)+
-   '<h3>Depesche · 05-HLF-1</h3><div class="grid">'+options('keyword','Einsatzstichwort',{THK:'THK',THY:'THY'},d.keyword||'THK')+text('units','Mitalarmierte Kräfte')+[['id','Einsatznummer'],['start','Einsatzbeginn'],['alarm','Alarmzeit'],['obj','Adressobjekt'],['street','Straße'],['city','PLZ und Ort'],['area','Stadtteil'],['route','Anfahrt'],['building','Gebäude'],['floor','Etage']].map(([k,l],i)=>text(k,l,i<6)).join('')+'</div>'+
-   text('info','Zusatzinformationen ohne Personenschäden',true,'area')+text('approach','Leitfrage auf der Anfahrt')+
+   '<h3>Depesche · '+e(d.phase?.engine||'05-HLF-1')+'</h3><div class="grid">'+options('keyword','Einsatzstichwort',{THK:'THK',THY:'THY'},d.keyword||'THK')+text('units','Mitalarmierte Kräfte')+[['id','Einsatznummer'],['start','Einsatzbeginn'],['alarm','Alarmzeit'],['obj','Adressobjekt'],['street','Straße'],['city','PLZ und Ort'],['area','Stadtteil'],['route','Anfahrt'],['building','Gebäude'],['floor','Etage']].map(([k,l],i)=>text(k,l,i<6)).join('')+'</div>'+
+   phaseFields+text('info',d.phase?'Einsatzmeldung':'Zusatzinformationen ohne Personenschäden',true,'area')+text('approach',d.phase?'Auftrag bei Übernahme':'Leitfrage auf der Anfahrt')+
    '<details'+(d.radio||d.medic||d.handover||d.endAtHandover?' open':'')+'><summary>Führungsvorgang · optionale Einspielungen</summary>'+
-   text('radio','Funkspruch auf der Anfahrt (beide Modi)',false,'area')+
+   text('radio',d.phase?'Bisherige Rückmeldung':'Funkspruch auf der Anfahrt (beide Modi)',false,'area')+
    text('medic','Eigener Schritt zur Einweisung des Rettungsdienstes',false,'area')+
    text('handover','Aufgabe bei Übergabe an den Führungsdienst',false,'area')+
    '<label><input type="checkbox" name="endAtHandover" '+(d.endAtHandover?'checked':'')+'> Nach der Übergabe direkt zur Nachbesprechung</label></details>'+
@@ -324,6 +330,12 @@ window.mountB3 = function(call){
   const old=draft?.body,d={media:[],nums:[],zoom:[],captions:[],findings:[],event:!!form.get('event')};
   for(const name of ['title','group','id','start','alarm','obj','street','city','area','route','building','floor','info','approach','keyword','units','radio','medic','handover','story','change','facts','task'])d[name]=get(name);
   d.endAtHandover=form.has('endAtHandover');
+  if(old?.phase){
+    if(d.group!=='th'||!d.endAtHandover)throw new Error('Arbeitsphase als TH mit Abschluss bei Übergabe erhalten.');
+    const delay=Number(get('arrivalDelay'));
+    if(!Number.isInteger(delay)||delay<1||delay>3600||!get('initialText')||!get('phaseMessage'))throw new Error('Zeit und Meldungen der Arbeitsphase prüfen.');
+    d.phase={...old.phase,delay,initialText:get('initialText'),change:get('phaseMessage')};
+  }
   if(d.group==='tactic'&&(!d.task||!d.facts))throw new Error('Bitte Taktikaufgabe und Zusatzbefund ergänzen.');
   if(d.group==='th'&&d.event&&!d.change)throw new Error('Die Lageänderung fehlt.');
   const rows=[...$('bpRows').querySelectorAll('[data-person-index]')];
@@ -356,6 +368,8 @@ window.mountB3 = function(call){
    const ref=f?.size?await upload(f):i>0&&oldID===old.media[0]?d.media[0]:oldID;
    d.media.push(ref);d.nums.push(n);d.zoom.push(f?.size?0:old?.zoom?.[i]||0);d.captions.push(get('cap'+i))
   }
+  if(d.phase&&(d.media.length!==4||d.nums.some((v,i)=>v!==old.nums[i])))throw new Error('In der Arbeitsphase die vier Bildpositionen erhalten.');
+  if(d.phase&&(d.patients?.length!==1||d.patients[0].view!==d.nums[0]||!d.medic||!d.handover||!d.findings.some(row=>row[2]===d.nums[1])))throw new Error('Für die Arbeitsphase werden eine Person im ersten Bild, ein Detailbefund, Einweisung und Übergabe benötigt.');
   if(d.media.length<2)throw new Error('Mindestens zwei Ansichten ergänzen.');
   if(d.patients?.some(p=>!d.nums.includes(p.view)))throw new Error('Jede Person braucht eine vorhandene Bildnummer.');
   const clip=form.get('video');

@@ -17,7 +17,7 @@
  const draftView=!!preview&&params.get('draft')==='1';
  function activeCase(){return {no:item.n,rev:item.rev,attempt:item.attempt}}
  const call=(action,args={})=>rpc(action,{...args,key});
- let attempt,recon;
+ let attempt,recon,stopWork;
  const people=B3People($('bpDialog'),payload=>sessionCall('person',{...payload,no:item.n,rev:item.rev}),
    (id,label)=>attempt?.mark(id,label),idx=>mode==='guide' && recon?.conversation(idx));
  function sessionCall(action,p){
@@ -28,6 +28,7 @@
  }
  function url(){return location.origin+location.pathname+'#zugang='+key}
  function reset(){
+   stopWork?.();stopWork=null;
    epoch++;people.close();zoom.close();zoom.lastElementChild.replaceChildren();root.querySelectorAll('video').forEach(v=>v.pause());
    while(urls.length)URL.revokeObjectURL(urls.pop());msg.hidden=true;
  }
@@ -83,6 +84,21 @@
  }
  let overview;
  function start(){
+   if(item.phase?.version===1){
+     reset();steps=[];overview=null;people.reset();attempt=recon=null;
+     const current=epoch,scenario=item;
+     stopWork=B3WorkView(root,item,{
+       guide:mode==='guide',preview,explore:i=>explore(scenario.nums[i]),
+       contact:async()=>{const p=await sessionCall('person',{...activeCase(),idx:0,op:'contact',path:'contact'});
+         return {...p,role:scenario.patients?.[0]?.role||'Fahrer'}},
+       photo:async i=>{const blob=await media(scenario.media[i]);return epoch===current?make(blob):''},
+       zoom:img=>{if(img){zoom.lastElementChild.replaceChildren(img.cloneNode());zoom.showModal()}},
+       finish:()=>preview?review:call('finish',activeCase()),
+       error:err=>notice(err.message),
+       restart:()=>preview?start():run(()=>act(mode+':'+scenario.n))
+     });
+     return;
+   }
    overview=null;people.reset();attempt=B3Review(item.n);recon=B3Recon();step=0;steps=['dep'];
    if(item.group==='th')steps.push('trip');
    steps.push(0);
