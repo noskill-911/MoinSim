@@ -24,9 +24,12 @@ window.MoinLeadership = (() => {
   };
   const goals = { goal_1: 'Lernziel 1', goal_2: 'Lernziel 2', goal_3: 'Lernziel 3' };
   const slots = [1, 2, 3];
+  const hazards = window.MoinCommandReview.hazards;
   const labels = { ...command, ...reports, ...questions, ...goals, other_label: 'Sonstige Kräfte oder Mittel' };
   for (const [key, name] of Object.entries(resources)) labels[key] = 'Nachforderung · ' + name;
   for (const n of slots) {
+    for (const [key, name] of Object.entries(hazards)) labels['hazard_' + key + '_' + n] = 'EA ' + n + ' · Gefahr · ' + name;
+    labels['hazard_other_' + n] = 'EA ' + n + ' · Weitere Gefahren';
     labels['leader_' + n] = 'EA ' + n + ' · Abschnittsleitung';
     labels['location_' + n] = 'EA ' + n + ' · Einsatzort';
     labels['patients_' + n] = 'EA ' + n + ' · Patienten';
@@ -34,6 +37,7 @@ window.MoinLeadership = (() => {
   const label = key => Object.hasOwn(labels, key) ? labels[key] : key;
   function format(key, value) {
     if (value == null || value === '') return '–';
+    if (key.startsWith('hazard_') && value === true) return 'Erkannt';
     if ((Object.hasOwn(command, key) || Object.hasOwn(reports, key)) && Object.hasOwn(statuses, value)) {
       return statuses[value];
     }
@@ -76,7 +80,9 @@ window.MoinLeadership = (() => {
     }
     for (const n of slots) {
       group(sectionName(sheet, n) + (n > sheet.section_count ? ' (ausgeblendet)' : ''), {
-        ['leader_' + n]: 'Abschnittsleitung', ['location_' + n]: 'Einsatzort', ['patients_' + n]: 'Patienten'
+        ['leader_' + n]: 'Abschnittsleitung', ['location_' + n]: 'Einsatzort', ['patients_' + n]: 'Patienten',
+        ...Object.fromEntries(Object.entries(hazards).map(([k,name])=>['hazard_'+k+'_'+n,name])),
+        ['hazard_other_'+n]: 'Weitere Gefahren'
       });
     }
     group('Führungsaufgaben', command);
@@ -200,6 +206,27 @@ window.MoinLeadership = (() => {
       state.update.push(update);
       return row;
     }
+    const danger = panel('Erkannte Gefahren je Einsatzabschnitt', Object.keys(labels).filter(k=>k.startsWith('hazard_')), true);
+    const cards = node('div',null,'lead-grid');
+    danger.append(node('p','Was hat die Zugführung erkannt oder benannt? Maßnahmen oben getrennt eintragen.','muted small'),cards);
+    for (const n of slots) {
+      const card = node('div',null,'lead-area');
+      const heading = node('h4');
+      const choices = node('div',null,'lead-targets');
+      card.append(heading,choices,textField('hazard_other_'+n,'Weitere Gefahren'));
+      cards.append(card);
+      state.update.push(()=>{
+        card.hidden = n > state.sheet.section_count;
+        heading.textContent = sectionName(state.sheet,n);
+      });
+      for (const [code,name] of Object.entries(hazards)) {
+        const key = 'hazard_'+code+'_'+n;
+        const btn = action(name,label(key),()=>save(key,value(key) ? null : true));
+        btn.dataset.hazard = key;
+        state.update.push(()=>btn.setAttribute('aria-pressed',String(value(key) === true)));
+        choices.append(btn);
+      }
+    }
     const eaKeys = slots.flatMap(n => ['leader_' + n, 'location_' + n, 'patients_' + n]);
     const sections = panel('Abschnittsleitung und Einsatzorte', eaKeys);
     const area = node('div', null, 'lead-grid');
@@ -235,11 +262,36 @@ window.MoinLeadership = (() => {
     requests.append(counters, textField('other_label', labels.other_label));
     statusPanel('Führungsaufgaben', command);
     const debrief = panel('Nachbesprechung und Lernziele', [...Object.keys(questions), ...Object.keys(goals)]);
+    debrief.dataset.goals = '';
     for (const fields of [questions, goals]) {
+      if (fields === goals) debrief.append(node('p','Mein Ziel für den nächsten Durchlauf · Was mache ich konkret und woran erkennt ihr das? Gespeicherte Ziele sind im Ausbilderbericht sichtbar.','muted small'));
       const grid = node('div', null, 'lead-grid');
-      for (const [key, question] of Object.entries(fields)) grid.append(textField(key, question, true));
+      for (const [key, question] of Object.entries(fields)) {
+        const field = textField(key, question, true);
+        if (fields === goals) field.querySelector('textarea').dataset.goal = key;
+        grid.append(field);
+      }
       debrief.append(grid);
     }
+    const hint = node('p',null,'muted small');
+    hint.setAttribute('role','status');
+    debrief.append(hint);
+    state.focusGoal = suggestion => {
+      debrief.open = true;
+      const inputs = [...debrief.querySelectorAll('[data-goal]')];
+      const free = inputs.find(el=>!el.value && !pending.has(el.dataset.goal));
+      const existing = suggestion && inputs.find(el=>el.value === suggestion);
+      const input = existing || free || inputs[0];
+      hint.textContent = '';
+      if (suggestion && !existing) {
+        if (free) {
+          free.value = suggestion;
+          free.dispatchEvent(new Event('input'));
+        } else hint.textContent = 'Alle Lernziele sind belegt. Vorschlag zum Vergleichen · '+suggestion;
+      }
+      input.focus({preventScroll:true});
+      input.scrollIntoView({block:'center'});
+    };
     editors.set(root, state);
     return state;
   }
@@ -255,7 +307,8 @@ window.MoinLeadership = (() => {
     state.update.forEach(fn => fn());
     state.groups.forEach(fn => fn());
   }
-  return { render, label, format, hasDrafts: sheet => !!sheet && Boolean(drafts.get(run(sheet))?.size),
+  return { render, label, format, focusGoal: (root,suggestion)=>editors.get(root)?.focusGoal(suggestion),
+    hasDrafts: sheet => !!sheet && Boolean(drafts.get(run(sheet))?.size),
     draftEntries: sheet => sheet ? [...(drafts.get(run(sheet)) ?? [])].map(([key,d]) => [key,d.text]) : [],
     discardDrafts: sheet => drafts.delete(run(sheet)),
     clearDrafts: () => drafts.clear() };

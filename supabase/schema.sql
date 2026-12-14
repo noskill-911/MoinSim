@@ -3032,7 +3032,7 @@ begin
    when field_path[1]='recon_targets' and cardinality(field_path)=2 then
      target := traumasim_private.patch_recon_targets(sheet,field_path[2],p_change->'expected',target);
    when field_path[1]='leadership' and cardinality(field_path)=2 then
-     if field_path[2] ~ '^(leader|location|patients)_[123]$' and right(field_path[2],1) > (sheet->>'section_count') then
+     if field_path[2] ~ '^(leader|location|patients|hazard_(rolling|sliding|fire|stabilization|traffic|other))_[123]$' and right(field_path[2],1) > (sheet->>'section_count') then
        raise exception using errcode='40001',message='Einsatzabschnitt ausgeblendet.';
      end if;
      if not (case
@@ -3040,7 +3040,9 @@ begin
          then target='null'::jsonb or target in ('"observed"','"partial"','"missed"','"unknown"')
        when field_path[2] ~ '^(rtw|nef|hlf|gwr2|command|police|other|patients_[123])$'
          then target='null'::jsonb or (jsonb_typeof(target)='number' and target::text ~ '^[0-9]{1,3}$')
-       when field_path[2] ~ '^(leader_[123]|location_[123]|other_label)$'
+       when field_path[2] ~ '^hazard_(rolling|sliding|fire|stabilization|traffic)_[123]$'
+         then target='null'::jsonb or target='true'::jsonb
+       when field_path[2] ~ '^(leader_[123]|location_[123]|hazard_other_[123]|other_label)$'
          then target='null'::jsonb or (jsonb_typeof(target)='string' and length(target#>>'{}')<=100)
        when field_path[2] ~ '^(strengths|improvements|alternatives|goal_[123])$'
          then target='null'::jsonb or (jsonb_typeof(target)='string' and length(target#>>'{}')<=600)

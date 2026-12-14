@@ -118,7 +118,7 @@ const assert = require('node:assert/strict');
           {path:['leadership','rtw'],value:1,at:'2026-12-13T09:04:00Z'},
           {path:['leadership','strengths'],value:'Vertraulicher Hinweis',at:'2026-12-13T09:05:00Z'},
           {path:['recon_targets','Melder'],value:['Umfeld'],at:'2026-12-13T09:05:30Z'}
-        ],report:{...ex,title:'Bericht '+reads,active:true},sheet:empty(ex.id,run)};
+        ],report:{...ex,title:'Bericht '+reads,active:true},sheet:sheets[ex.id]};
       }
       return r.fulfill({json:res});
     }
@@ -255,11 +255,38 @@ const assert = require('node:assert/strict');
     await see('#patientDetail[open]');
     assert.match(await p.innerText('#patientDetailTitle'),/Testperson/);
     await click('#backToPatients');
+    await click('[data-hazard=hazard_fire_1]');
+    await see('[data-hazard=hazard_fire_1][aria-pressed=true]');
+    if(process.env.MOIN_SCREEN) await p.locator('#commandLeadership .lead-panel').first().screenshot({path:'../hazards.png'});
+    assert.equal(sheets.B.leadership.hazard_fire_1,true);
+    assert(!sheets.B.sections[1].measures.fire);
+    sheets.B.leadership.hazard_other_1 = 'Private Gefahr';
+    sheets.B.leadership.goal_1 = 'Bestehendes Ziel';
     await click('#showLivePatients');
     await click('#showRun');
     await see('.ms-launch:disabled');
+    if(process.env.MOIN_SCREEN) {
+      await p.setViewportSize({width:1280,height:840});
+      await p.locator('.run-review').scrollIntoViewIfNeeded();
+      await p.screenshot({path:'../review26.png'});
+      await p.setViewportSize({width:390,height:844});
+    }
+    assert.match(await p.innerText('.run-review'),/Kein passender Eintrag/);
+    assert.match(await p.innerText('.run-review'),/Private Gefahr/);
+    assert.match(await p.innerText('.run-review'),/2 min 30 s/);
+    assert.match(await p.innerText('.run-review'),/an den Melder/);
+    assert(await p.locator('.run-review').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     assert.equal(await p.locator('.ms-screen').count(),0);
-    await click('#closeRun');
+    await p.locator('.run-questions button').nth(2).click();
+    await see('[data-goal=goal_2]');
+    assert.equal(await p.inputValue('[data-goal=goal_1]'),'Bestehendes Ziel');
+    assert.match(await p.inputValue('[data-goal=goal_2]'),/Wirkung/);
+    assert.equal(sheets.B.leadership.goal_2,undefined);
+    await p.fill('[data-goal=goal_2]','Mein persönliches Ziel');
+    await click('[aria-label="Lernziel 2 speichern"]');
+    await see('#commandStatus[data-state=saved]');
+    assert.equal(sheets.B.leadership.goal_2,'Mein persönliches Ziel');
+    await click('#showLivePatients');
     await confirmAction(secondPhone);
     await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     await p.waitForFunction(()=>document.querySelector('#openCareCounts').textContent.includes('Alle Personen'));
@@ -279,6 +306,9 @@ const assert = require('node:assert/strict');
     }));
     await click('#showRun');
     await see('.run-actions');
+    const goal = await download('.run-goal:last-child button');
+    assert.match(goal,/Mein persönliches Ziel/);
+    assert.doesNotMatch(goal,/Bestehendes Ziel|Private Gefahr|Testperson/);
     await click('.run-filters [data-focus=difference]');
     assert.equal(await p.locator('.ms-plot circle').count(),2);
     await click('.ms-launch');
@@ -286,6 +316,9 @@ const assert = require('node:assert/strict');
     assert.match(await p.innerText('.ms-screen'),/Nicht betroffen/);
     await p.keyboard.press('ArrowRight');
     assert.match(await p.innerText('.ms-screen .ms-step strong'),/2 \/ 2/);
+    await click('.ms-screen [data-topic=measures]');
+    assert.match(await p.innerText('.ms-screen .ms-prompt'),/EA 1 · Brandgefahr/);
+    assert.doesNotMatch(await p.textContent('.ms-screen'),/Private Gefahr|persönliches Ziel|Bestehendes Ziel/);
     await click('.ms-screen [data-topic=all]');
     assert.equal(await p.locator('.ms-screen .ms-lane[data-topic=command] circle').count(),1);
     assert.doesNotMatch(await p.innerText('.ms-screen'),/undefined/);
@@ -312,6 +345,9 @@ const assert = require('node:assert/strict');
     assert.match(examCsv,/Nicht betroffen/);
     assert.match(examCsv,/Gespräch beendet/);
     assert.match(examCsv,/Auflösung freigegeben/);
+    assert.match(examCsv,/Gefahren und Maßnahmen/);
+    assert.match(examCsv,/Mein persönliches Ziel/);
+    assert.match(examCsv,/02:30/);
     assert.doesNotMatch(examCsv,/SK Schwarz festgestellt/);
     await click('#closeRun');
     await click('#logout');

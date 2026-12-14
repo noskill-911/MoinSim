@@ -1760,6 +1760,15 @@
           'Der Bericht enthält nur gespeicherte Angaben. Im Bogen sind noch Eingaben offen.') :
         'Gespeicherter Stand · ' + new Date().toLocaleTimeString('de-DE') + ' Uhr';
       const report = window.renderRunReport(el('runContent'),data,{
+        onGoal: data.report.active && runSession === exercise?.id && data.run_no === exercise?.run_no &&
+          data.current === data.run_no && !el('exerciseView').hidden ? suggestion => {
+            if (generation !== runRequest || exercise?.id !== runSession || exercise?.run_no !== data.run_no) {
+              el('runStatus').textContent = 'Der Durchlauf hat gewechselt. Bitte den Bericht aktualisieren.';
+              return;
+            }
+            closeRun();
+            commandSheet.openGoal(exercise.id,data.run_no,suggestion);
+          } : null,
         pending, onExport: kind => void loadRun(data.run_no,kind)
       });
       if (exportKind) report.export(exportKind);

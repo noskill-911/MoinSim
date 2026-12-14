@@ -342,6 +342,13 @@ window.createCommandSheet = function createCommandSheet(call) {
       }
       state.sheet = result;
       state.readError = '';
+      // Another observer may already have filled a goal since our last view.
+      if (state.goalDraft && state === active && showing && result.editable) {
+        const suggestion = state.goalDraft;
+        delete state.goalDraft;
+        render();
+        window.MoinLeadership.focusGoal(el('commandLeadership'),suggestion);
+      }
     } catch (error) {
       if (state.generation === generation) state.readError = 'Bogen konnte nicht aktualisiert werden. ' + error.message;
     } finally {
@@ -983,5 +990,10 @@ window.createCommandSheet = function createCommandSheet(call) {
     el('commandLeadership').replaceChildren();
     notifyPending();
   }
-  return { setExercise, refresh, setReport, enterTeam, leaveTeam, pending, pendingAll, openPending, reviewMissed, downloadDraft, clearDrafts };
+  function openGoal(id,run,suggestion) {
+    if (inTeam || !active || active.id !== id || active.run !== run) return;
+    active.goalDraft = suggestion;
+    switchView(true);
+  }
+  return { setExercise, refresh, setReport, enterTeam, leaveTeam, pending, pendingAll, openPending, reviewMissed, downloadDraft, clearDrafts, openGoal };
 };

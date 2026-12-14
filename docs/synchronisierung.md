@@ -448,6 +448,40 @@ der Führungsreflexion bleiben im Ausbilderbericht. Mit den Pfeiltasten
 links und rechts durch die Ereignisse blättern. Nach „Beenden“ zuerst die
 Projektion trennen und erst danach zum Ausbilderbericht zurückkehren.
 
+## Zugführung im Rückblick
+
+Im Beobachtungsbogen unter „Gefahren & Führung“ pro aktivem Einsatzabschnitt
+markieren, welche Gefahren die Zugführung erkannt oder benannt hat. Diese
+Angaben sind unabhängig von der allgemeinen Gefahrenbeurteilung und den
+Maßnahmen. Die fünf Auswahlfelder werden mit den zugehörigen Einträgen für
+Wegrollen, Wegrutschen, Brandschutz, Stabilisieren und Verkehrsabsicherung im
+selben Abschnitt verglichen. Weitere Gefahren sind Freitext. Die Zuordnung
+erfolgt im Gespräch. Ein leerer Eintrag belegt kein Versäumnis.
+
+„Auswertung & Nachbesprechung“ vergleicht Eintreffen, ersten datierten
+Erkundungsauftrag und erste datierte Maßnahme im Abschnitt. Es zählen neue
+Aufträge, zusätzliche Erkundungsziele, gesetzte Haken und erhöhte Zähler.
+Änderungen an Auftragstexten, Abwahlen und die Wahl des Rettungsgeräts
+zählen hierfür nicht. Ein „Rückgängig“ nimmt den zugehörigen Eintrag aus dem
+Vergleich, der Zeitverlauf bleibt vollständig. Bestätigungen an der einzelnen
+Person sind separat dokumentiert. Die Zeiten geben die Dokumentation wieder.
+Fehlt das Eintreffen, bleiben die beiden Ortszeiten und ihr Abstand sichtbar.
+
+Die Leitfragen berücksichtigen Reihenfolge, Datenlücken und die Zuordnung
+der Maßnahmen. Die Beameransicht verwendet dafür nur festgelegte Begriffe
+und Zeitabstände. Freie Gefahrentexte und Lernziele bleiben im Ausbilderbericht.
+Im laufenden Durchlauf öffnet „Lernziel vorschlagen“ den Bogen mit einem
+Entwurf im ersten freien Feld. Gemeinsam konkretisieren, dann speichern.
+Bis zu drei Ziele pro Durchlauf sind im Bogen für berechtigte Beobachter
+sichtbar, auch im vollständigen Ausbilderexport. Keine Personennamen eintragen.
+„Lernziel mitnehmen“ lädt nur das ausgewählte Ziel als Textdatei herunter.
+Nach Neustart bleiben gespeicherte Ziele beim archivierten Durchlauf.
+
+Für bestehende Installationen vor dem Frontend die Migration
+`supabase/migrations/20261214110829_section_hazards_for_debrief.sql`
+anwenden. Die zusätzlichen Felder verwenden dieselben Berechtigungen und
+Konfliktprüfungen wie der bisherige Beobachtungsbogen.
+
 ## Abnahme
 
 In zwei getrennten Browserprofilen einmal den Übungs-QR und anschließend

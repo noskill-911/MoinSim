@@ -131,7 +131,25 @@
 }
 .ms-run .run-guide p { font-size:.86rem; color:var(--muted); margin:.5rem 0 0; }
 .ms-run section { scroll-margin-top:1rem; }
+.run-review {container-type:inline-size}
+.run-milestones {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
+.run-milestones > div {display:grid;align-content:start;gap:.22rem;padding:.8rem;background:var(--surface-soft);border:1px solid var(--line);border-radius:.7rem;break-inside:avoid}
+.run-milestones strong {font-size:1.26rem;color:var(--blue)}
+.run-milestones span {font-size:.92rem}
+.run-milestones small {color:var(--muted)}
+.run-review h4 {margin:1rem 0 .45rem}
+.run-questions {list-style:none;padding:0;margin:0}
+.run-questions li,.run-goal {display:flex;align-items:center;justify-content:space-between;gap:.8rem;border-top:1px solid var(--line);padding:.6rem 0;break-inside:avoid}
+.run-review button {flex:none;margin:0;font-size:.88rem;min-height:2.75rem}
+.run-goal span {white-space:pre-wrap}
+@container (max-width:38rem) {
+  .run-milestones {grid-template-columns:minmax(0,1fr)}
+  .run-milestones > div {padding:.6rem;gap:.1rem}
+  .run-questions li,.run-goal {align-items:start;flex-direction:column;gap:.4rem}
+}
 @media print {
+  .run-review {container-type:normal}
+  .run-review button,.run-goal,.run-draft-tip {display:none!important}
   .ms-run .run-guide, .ms-run .run-filters { display:none !important; }
   .ms-run tbody tr[hidden] { display:table-row !important; }
 }

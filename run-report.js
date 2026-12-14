@@ -197,6 +197,73 @@
       return section;
     }
 
+    const review = window.MoinCommandReview.analyze({events,sheet,measures,observationTime,arrival,clock,stamp});
+    const focus = block('Zugführung im Rückblick');
+    focus.className = 'run-review';
+    const milestones = node('div',null,'run-milestones');
+    for (const {name,when,detail,basis,entry} of review.milestones) {
+      const card = node('div');
+      card.append(node('span',name),node('strong',when),node('span',detail));
+      if (basis) card.append(node('small',basis));
+      milestones.append(card);
+      record('Zeitvergleich',name,[when,detail,basis].filter(Boolean).join(' · '),
+        entry?.observation.at || (name === 'Eintreffen' ? report.arrived_at : null),null,entry?.observation);
+    }
+    focus.append(milestones,node('p',(Number.isFinite(arrival) ? 'Minuten und Sekunden ab Eintreffen.' :
+      'Ohne Eintreffzeit gelten Hamburger Ortszeiten.')+' Verglichen werden die ersten datierten Einträge im Bogen. Erfassung und Ausführung können zeitlich auseinanderliegen.'));
+    if (review.interval) {
+      const span = 'Abstand zwischen Auftrag und Maßnahme · '+review.duration;
+      focus.append(node('strong',span));
+      record('Zeitvergleich','Abstand Auftrag und Maßnahme',review.interval);
+    }
+    if (review.comparisons.length) {
+      table(focus,'Gefahren und Maßnahmen in den aktiven Abschnitten',['Abschnitt','Erkannte Gefahr','Eingetragene Maßnahme'],
+        review.comparisons.map(c=>{
+          const ea = 'EA '+c.n;
+          const danger = c.recognized || c.custom ? c.name : 'Keine Angabe';
+          const result = c.custom ? 'Im Gespräch zuordnen' : c.marked ? c.measure : 'Kein passender Eintrag';
+          record('Gefahren und Maßnahmen',ea,danger+' · '+result);
+          return [ea,danger,result];
+        }));
+      focus.append(node('p','Die Übersicht vergleicht Einträge im selben Abschnitt. Andere Lösungen oder Maßnahmen in einem anderen Abschnitt bitte im Gespräch ergänzen.'));
+    } else focus.append(node('p','Kein Vergleich möglich. Im Beobachtungsbogen können Gefahren und zugehörige Maßnahmen je Abschnitt getrennt erfasst werden.'));
+    focus.append(node('h4','Fragen für die Nachbesprechung'));
+    const prompts = node('ol',null,'run-questions');
+    for (const [question,suggestion] of review.suggestions) {
+      const item = node('li');
+      item.append(node('span',question));
+      record('Reflexion','Leitfrage',question);
+      if (options.onGoal) {
+        const draft = node('button','Lernziel vorschlagen','action-secondary');
+        draft.type = 'button';
+        draft.setAttribute('aria-label','Lernziel vorschlagen · '+question);
+        draft.addEventListener('click',()=>options.onGoal(suggestion));
+        item.append(draft);
+      }
+      prompts.append(item);
+    }
+    focus.append(prompts);
+    if (options.onGoal) focus.append(node('p','Ein Vorschlag öffnet einen bearbeitbaren Entwurf im Beobachtungsbogen. Erst „Speichern“ übernimmt ihn in den Bericht.','run-draft-tip'));
+    for (const n of [1,2,3]) {
+      const goal = sheet.leadership?.['goal_'+n];
+      if (!goal) continue;
+      const save = node('button','Lernziel '+n+' mitnehmen','action-secondary');
+      save.type = 'button';
+      save.addEventListener('click',()=>{
+        const a = node('a');
+        const text = 'Mein Lernziel für den nächsten Durchlauf\n\n'+goal+'\n\nWoran erkenne ich beim nächsten Mal, dass es gelungen ist?\n';
+        a.href = URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+        a.download = 'moinsim-lernziel-'+n+'.txt';
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+      });
+      const line = node('div',null,'run-goal');
+      line.append(node('span',goal),save);
+      focus.append(line);
+    }
+
     const command = block('01 · Erkundung und Einsatzabschnitte');
     const orders = (sheet.order_ids || []).map(id => sheet.orders[id]).filter(Boolean);
     if (!orders.length) command.append(node('p', 'Keine Erkundungsaufträge erfasst.'));
@@ -336,10 +403,10 @@
           return [...(timing ? [time(at)] : []), stamp(at), label, entry];
         }));
       const topics = [
-        ['all','Gesamtverlauf','Wann hat sich euer Lagebild verändert? Was habt ihr daraufhin veranlasst?'],
-        ['recon','Erkundung','Wer hat welchen Bereich erkundet? Welche Information fehlte euch noch?'],
-        ['command','Führung & Abschnitte','Wie habt ihr die Kräfte aufgeteilt? Wann war eine Anpassung erforderlich?'],
-        ['measures','Maßnahmen','Welche Maßnahmen liefen parallel? Welche Rückmeldungen habt ihr abgewartet?'],
+        ['all','Gesamtverlauf',review.prompts.all],
+        ['recon','Erkundung',review.prompts.recon],
+        ['command','Führung & Abschnitte',review.prompts.command || 'Wie habt ihr die Kräfte aufgeteilt? Wann war eine Anpassung erforderlich?'],
+        ['measures','Maßnahmen',review.prompts.measures],
         ['triage','Sichtung','Was war bei der jeweiligen Sichtung bekannt? Wann folgte die erste Maßnahme?'],
         ['difference','Abweichungen','Welche Beobachtung erklärt die andere Einschätzung? Wie würdet ihr heute entscheiden?']
       ];
@@ -369,7 +436,7 @@
       const nav = node('nav',null,'run-filters');
       nav.setAttribute('aria-label','Nachbesprechung');
       nav.append(graph.launch);
-      for (const [target,label] of [[timeline,'Zeitverlauf besprechen'],[command,'Erkundung & Abschnitte'],
+      for (const [target,label] of [[focus,'Zugführung im Rückblick'],[timeline,'Zeitverlauf besprechen'],[command,'Erkundung & Abschnitte'],
         [leadership,'Beobachtungsbogen'],[patientBlock,'Sichtungen vergleichen']]) {
         const jump = node('button',label);
         jump.type = 'button';
