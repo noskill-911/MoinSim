@@ -19,3 +19,21 @@
 .wp .wpPanel:focus,.wp h2:focus{outline:none}
 @media(max-width:480px){.wp .wpTools{grid-template-columns:1fr 1fr}.wp .wpClock span:first-child{width:100%}.wp button{padding:.55rem}.wp .wpPanel{padding:.55rem}.wp .nav button{flex:1 1 8rem}}
 @media print{.wp button:not(.photo),.wp .nav{display:none}.wp .photo img{max-height:10cm}.wp li{break-inside:avoid}}
+
+.bc{scroll-margin:1rem;overflow-wrap:anywhere}
+.bc:focus{outline:none}
+.bc .bcGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.45rem .8rem;margin:.5rem 0}
+.bc .bcGrid button{text-align:left}
+.bc details.bcGroup{background:var(--surface);padding:0}
+.bc .bcGroup summary{padding:.75rem}
+.bc .bcGroup[open] summary{color:var(--blue);border-bottom:1px solid var(--line)}
+.bc .bcGroup .bcGrid{padding:0 .7rem}
+.bc .bcGroup label,.bc .bcTopic,.bc .bcReplace,.bc .bcRow{display:flex;align-items:center;gap:.55rem;min-height:44px}
+.bc input[type=checkbox]{flex-shrink:0;margin:0}
+.bc .bcRow{padding:.3rem 0;border-bottom:1px solid var(--line)}
+.bc .bcRow span{flex:1}
+.bc .bcRow button{min-width:44px;padding:.4rem;font-size:1.15rem}
+.bc h4{margin:.85rem 0 .4rem}
+.bc .bcSequence{margin-bottom:1rem}
+.bc .bcReplace{margin-top:.7rem}
+.bcReview{padding-left:1.5rem;overflow-wrap:anywhere}

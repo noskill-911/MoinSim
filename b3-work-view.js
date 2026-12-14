@@ -28,7 +28,12 @@ window.B3WorkView=function(root,d,api){
    '</div><dl>'+c.findings[i].map((t,j)=>'<dt>'+('XABCDE'[j])+'</dt><dd>'+e(t)+'</dd>').join('')+'</dl><small>Simulierte Werte · '+(i?'nach Rückmeldung':'bei Übernahme')+'</small>';
  }
  const options=arr=>arr.map((t,i)=>'<option value="'+i+'">'+e(t)+'</option>').join('');
- const choose=(action)=>'<label>Auftrag an<select id="wp-unit">'+options(c.units)+'</select></label>'+btn(action,'Weiter',true);
+ const commands=B3Commands({engine:m,config:c,record:(_,label)=>m.record(label),afterOrder:i=>{
+   panel='';
+   const messages=m.advance(5);
+   flash=['Auftrag dokumentiert · '+c.units[i],...messages].join(' · ');
+   render();
+ }});
  function control(){
    const jobs=m.jobs.filter(j=>j.unit===unit);
    return '<h3>'+e(c.units[unit])+'</h3>'+jobs.map(j=>{
@@ -43,13 +48,7 @@ window.B3WorkView=function(root,d,api){
     [...answers.entries()].filter(([k])=>k!=='detail').map(([key,row])=>btn('ask:'+key,row[0])).join('')+btn('detail','Fahrerplatz ansehen')+'</div>';
    if(panel==='detail')return '<h3>Fahrerplatz</h3><p>'+e(answers.get('detail')?.[1]||'')+'</p>'+btn('look','Zur Übersicht');
    if(panel==='monitor')return monitor();
-   if(panel==='order')return '<h3>Befehl erteilen</h3>'+choose('speak');
-   if(panel==='speak')return '<h3>'+e(c.units[unit])+'</h3><p>Sprechen Sie Ihren Befehl jetzt aus. Es erfolgt keine Tonaufnahme.</p>'+
-    help('Befehlsschema','Einheit · Auftrag · Mittel · Ziel · Weg. Bei Bedarf Ausführungssignal.')+btn('catalog','Befehl gesprochen',true);
-   if(panel==='catalog')return '<h3>'+e(c.units[unit])+' · Auftrag dokumentieren</h3><small>Mehrere Aufgaben werden in Auswahlreihenfolge ausgeführt. Freitext wird ohne automatische Wirkung vermerkt.</small>'+
-    '<div class="wpCatalog">'+Object.entries(c.actions).sort((a,b)=>a[1][0].localeCompare(b[1][0],'de')).map(([k,v])=>
-    '<label><input type="checkbox" name="wpTask" value="'+e(k)+'"> '+e(v[0])+'</label>').join('')+'</div>'+
-    '<label>Freie Ergänzung<input id="wp-free" maxlength="200"></label><label><input type="checkbox" id="wp-replace"> Laufenden Auftrag ausdrücklich ablösen</label><div class="line">'+btn('submit','Auftrag vermerken',true)+'</div><p id="wp-error" hidden role="alert"></p>';
+   if(panel==='order'||panel==='brief')return '<div class="bc" id="wp-command" tabindex="-1"></div>';
    if(panel==='check')return '<h3>Gezielt nachfragen</h3><label>Einheit<select id="wp-unit">'+options(c.units)+'</select></label>'+btn('inspect','Stand erfragen',true);
    if(panel==='inspect')return control();
    if(panel==='radio')return '<h3>Funkgerät · RLST</h3><p>Formulieren Sie Ihren Funkspruch mündlich.</p><label>Anlass<select id="wp-kind"><option>Rückmeldung</option><option>Nachforderung</option><option>Rückfrage</option></select></label>'+
@@ -59,7 +58,7 @@ window.B3WorkView=function(root,d,api){
  function activeView(){
    return (m.stage==='change'?'<div class="warn"><strong>'+e(m.latest('care')?.unit===2?'Angriffstrupp meldet':'Lageänderung am Patienten')+'</strong><p>'+e(c.change)+'</p>Überprüfen Sie Ihren Entschluss.</div>':'')+
     '<p>'+e(m.stage==='work'?d.approach:'Formulieren Sie Ihre Entscheidung und veranlassen Sie nötige Änderungen.')+'</p>'+help('Leitfragen zur Beurteilung','Welche Gefahr steht im Vordergrund? Welche Wirkung haben Sie festgestellt? Welche Kräfte stehen Ihnen zur Verfügung? Begründen Sie Ihren Entschluss.')+
-    '<div class="wpTools">'+btn('look','Erkunden')+btn('monitor','Patient')+btn('order','Befehl')+btn('check','Kontrolle')+btn('radio','Funkgerät')+'</div>'+
+    '<div class="wpTools">'+btn('look','Erkunden')+btn('monitor','Patient')+btn('brief',commands.briefed('work')?'Einweisung prüfen':'Mannschaft einweisen')+btn('order',commands.unfinished(m.stage)?'Befehl fortsetzen':'Befehl')+btn('check','Kontrolle')+btn('radio','Funkgerät')+'</div>'+
     (panel?'<section class="wpPanel" id="wp-panel" tabindex="-1">'+body()+'<div class="line">'+btn('close','Schließen')+'</div></section>':'')+
     '<div class="nav">'+btn('tick','+ 15 Sekunden')+btn('skip','Vorspulen bis Meldung')+
     (m.stage==='work'?btn('change','Befehlsgebung abgeschlossen',true):'')+'</div><small>Die Einsatzzeit läuft bei Aktionen und beim Vorspulen. Wichtige Meldungen halten den Vorlauf an.</small>';
@@ -71,7 +70,7 @@ window.B3WorkView=function(root,d,api){
    const changeIndex=m.log.findIndex(x=>x.label.startsWith('Zustandsänderung'));
    const reacted=m.log.slice(changeIndex+1).some(x=>x.label.endsWith('· beauftragt'));
    return '<h3>Zeitverlauf</h3><small>Übungszeit · simulierte Einsatzzeit · Ereignis</small><ol class="wpLog">'+summary().map(s=>'<li>'+e(s)+'</li>').join('')+'</ol>'+
-    '<h3>Stand bei Übernahme</h3>'+list(m.jobs.map(j=>m.line(j)+' · '+m.describe(j)))+
+    commands.review()+'<h3>Aufträge bei Übergabe</h3>'+list(m.jobs.map(j=>m.line(j)+' · '+m.describe(j)))+
     (gap.length?'<p class="hint">Welche offenen Aufträge oder unbestätigten Wirkungen haben Sie übergeben?</p>':'')+
     (!observed?'<p>Keine Wirkung als bestätigt dokumentiert. Was war erkennbar, was blieb offen?</p>':'')+
     (!m.latest('care')?'<p class="warn">Der Versorgungsauftrag wurde abgelöst. Wer stellte die weitere Betreuung sicher?</p>':'')+
@@ -120,6 +119,9 @@ window.B3WorkView=function(root,d,api){
     if(!cache.has(photo))cache.set(photo,api.photo(photo));
     cache.get(photo).then(show,fail);
    }
+   if(get('command'))commands.mount(get('command'),{guide,stage:m.stage,
+     open:panel==='order'?(commands.unfinished(m.stage)?'catalog':'unit'):'home',
+     targets:Number(d.n)===12?['Roter Pkw','Gelber Pkw','Fahrerplatz','Geräteablage']:[]});
    if(panel==='look'&&guide)get('panel').append(recon.overview());
    if(panel==='monitor'&&guide)get('panel').append(recon.conversation('patient'));
    if(stage==='review'){
@@ -131,15 +133,10 @@ window.B3WorkView=function(root,d,api){
    if(panel==='detail'||!m.active()||(m.log.length===1&&!panel))root.scrollIntoView({block:'start'});
    else focus.scrollIntoView({block:'nearest'});
  }
- let selected=[];
- function selection(ev){
-   const el=ev.target;
-   if(el.name==='wpTask')selected=el.checked?[...selected,el.value]:selected.filter(k=>k!==el.value);
- }
  function save(){
    const rating=root.querySelector('[name="wpRating"]:checked');
    const lines=['MoinSim · '+d.street+' · '+d.start,'Übungszeit · simulierte Einsatzzeit · Ereignis',...summary(),'',
-    ...recon.lines(),...m.jobs.map(j=>m.line(j)+' · '+m.describe(j)),'',...notes.map((q,i)=>q+' '+reflection[i]),
+    'Einweisung und Befehle',...commands.lines(),'',...recon.lines(),...m.jobs.map(j=>m.line(j)+' · '+m.describe(j)),'',...notes.map((q,i)=>q+' '+reflection[i]),
     ...aspects.map((a,i)=>a+' '+get('aspect'+i).selectedOptions[0].textContent),get('feedback0').value,
     rating?ratings[Number(rating.value)]:'Keine Einschätzung'];
    download(new Blob([lines.join('\r\n')],{type:'text/plain;charset=utf-8'}),'MoinSim-Lage-'+d.no+'-Reflexion.txt');
@@ -177,24 +174,23 @@ window.B3WorkView=function(root,d,api){
       }else if(key==='detail'){
         const data=await api.explore(1);if(stopped)return;
         answers.set('detail',data.findings[0]);panel='detail';m.record('Fahrerplatz kontrolliert');time=5;
-      }else if(key==='submit'){
-        const result=m.order(unit,selected,get('free').value,get('replace').checked);
-        if(result){get('error').hidden=false;get('error').textContent=result;return}
-        flash='Auftrag dokumentiert · '+c.units[unit];time=5;panel='';
       }else if(key==='send'){
         m.report(get('kind').value,get('note').value.trim());flash='Funkspruch dokumentiert.';panel='';time=5;
-      }else if(key==='change'){m.change();panel=''}
+      }else if(key==='change'){
+        if(commands.unfinished('work')&&!confirm('Ein Befehl ist noch nicht vermerkt. Trotzdem zur Lageänderung wechseln?'))return;
+        if(!commands.count&&!commands.unfinished('work')&&!confirm('Sie haben keinen eigenen Auftrag dokumentiert. Bewusst ohne Eintrag fortfahren?'))return;
+        m.change();panel='';
+      }
       else if(key==='skip'||key==='tick'){panel='';time=key==='skip'?Infinity:15}
       else if(['ok','open','resume'].includes(key)){
         m.check(Number(arg),key==='ok');time=5;
         flash=key==='resume'&&m.jobs[Number(arg)].state===6?'Weiterhin Klärungsbedarf.':'Kontrolle dokumentiert.';
       }else if(key==='close')panel='';
       else{
-        if(['speak','inspect'].includes(key)){
+        if(key==='inspect'){
           unit=Number(get('unit').value);
-          if(key==='inspect'){m.record(c.units[unit]+' · Stand erfragt');time=5}
+          m.record(c.units[unit]+' · Stand erfragt');time=5;
         }
-        if(key==='catalog')selected=[];
         if(key==='monitor'){
           patient??=await api.contact();if(stopped)return;
           recon.remember('patient',patient.role||'Fahrer');
@@ -214,7 +210,7 @@ window.B3WorkView=function(root,d,api){
    finally{busy=false}
  }
  const timer=setInterval(()=>{if(get('real'))get('real').textContent=clock(m.elapsed())},1000);
- root.addEventListener('change',selection);root.addEventListener('click',click);
+ root.addEventListener('click',click);
  render();
- return ()=>{stopped=true;clearInterval(timer);root.removeEventListener('change',selection);root.removeEventListener('click',click)};
+ return ()=>{stopped=true;clearInterval(timer);root.removeEventListener('click',click)};
 };

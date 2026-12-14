@@ -59,12 +59,18 @@ const fs=require('node:fs'),crypto=require('node:crypto');
    await page.waitForSelector('[data-b3=next]');
    assert.equal(pinned.attempt.mode,mode);
    if(change)rev++;
-   for(let i=0;i<9;i++){
+   let reports=0;
+   for(let i=0;i<10;i++){
+     if(await button('reported').count()){
+       await button('reported').click();reports++;
+     }
      await button('next').click();
      await page.waitForSelector('#b3main:not([aria-busy])');
      if(await page.isVisible('.brRating'))break;
    }
    await page.waitForSelector('.brRating');
+   assert.equal(reports,1);
+   assert.match(await page.locator('.brTime').textContent(),/Rückmeldung an die Leitstelle gesprochen/);
    if(rating){
       await page.check('[name=brRating][value="'+rating+'"]');
       await button('rate').click();

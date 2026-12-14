@@ -19,7 +19,7 @@ const fs=require('node:fs'),crypto=require('node:crypto');
     'window.TRAUMASIM_SUPABASE={url:"'+api+'",publishableKey:"mock"}'});
    if(file.startsWith('rest/')){
      const {p_action:op,p}=r.request().postDataJSON();
-     if(/Erkundung im Rückblick|Betriebsangehörige|Wasserversorgung|checked/.test(JSON.stringify(p)))errors.push('local checks sent');
+     if(/Erkundung im Rückblick|Betriebsangehörige|Wasserversorgung|checked|EigenerBefehl|Nach Abschluss/.test(JSON.stringify(p)))errors.push('local checks sent');
      let result={id:'course',member:'mock',label:'Lehrgang',until:'2030-01-01',cases};
      if(op==='case'){
        const test=cases.find(t=>t.no===p.no);
@@ -64,7 +64,15 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      const guided=mode==='guide';
      await go(mode+':10');
      assert.equal(await count(points),0);
-     await next();await next();
+     const command=id=>page.click('[data-cmd="'+id+'"]');
+     await next();await command('brief');
+     assert.equal(await count('[data-topic]'),guided?4:0);
+     await next();
+     await command('unit');await command('to:0');
+     assert.equal(await count('[name=wpTask]'),0);
+     await command('spoken');
+     assert.doesNotMatch(await page.locator('[data-part="1"]').textContent(),/Ersthelfer/);
+     await page.fill('#wp-free','EigenerBefehl <Test>');await command('submit');
      assert.equal(await count(points+' input'),guided?7:0);
      assert.equal(await count('.bpLinks'),0);
      if(guided){
@@ -101,6 +109,16 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      for(let i=0;i<8 && !await count('.brRating');i++){
        if(!guided)assert.equal(await count('.b3-checklist'),0);
        await next();
+       if(await count('#bc-stage')&&await page.locator('h2').first().textContent()==='Erste Arbeitsphase'){
+         await command('brief');await command('unit');await command('to:3');await command('spoken');
+         assert.equal(await count('[name=wpTask]'),27);
+         assert.match(await page.locator('[data-part="1"]').textContent(),/Ersthelfer/);
+         await page.locator('.bcGroup summary').first().click();
+         await page.check('[value=look]');await page.check('[value=search]');
+         await command('up:1');await page.selectOption('[data-part="3"]',{label:'Nach Abschluss'});
+         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+         await command('submit');
+       }
      }
      assert.equal(await count('.brRating'),1);
      assert.equal(await count(questions),3);
@@ -108,6 +126,8 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      assert.equal(await count('.b3-checklist input:checked'),guided?2:0);
      const [download]=await Promise.all([page.waitForEvent('download'),button('report').click()]);
      const body=fs.readFileSync(await download.path(),'utf8');
+     assert.match(body,/EigenerBefehl <Test>/);
+     assert.match(body,/Wassertrupp · Umfeld kontrollieren → Erkunden · Rückmeldung – Nach Abschluss/);
      assert.equal(body.includes('[x] 1. Personen'),guided);
      assert.equal(body.includes('[x] Sind Betriebsangehörige'),guided);
      await go('home');
