@@ -18,7 +18,7 @@
  function activeCase(){return {no:item.n,rev:item.rev,attempt:item.attempt}}
  const call=(action,args={})=>rpc(action,{...args,key});
  let attempt,recon,stopWork,commands;
- const encountered=new Map();
+ const encountered=new Map(),revealed=new Set();
  const people=B3People($('bpDialog'),payload=>sessionCall('person',{...payload,no:item.n,rev:item.rev}),
    (id,label)=>attempt?.mark(id,label),idx=>mode==='guide' && recon?.conversation(idx));
  function sessionCall(action,p){
@@ -56,7 +56,7 @@
      const t=JSON.parse(read('traumasim:trainer-session')||'null');
      if(!t?.access_token||Date.now()>=t.until)return cleanup('Bitte zuerst die Ausbilderansicht öffnen.');
      const data=await rpc('read',{no:Number(preview),draft:draftView},t.access_token);
-     item={...data.body,rev:data.rev,draftToken:data.draft?.token};review={...data.feedback,targets:data.targets};
+     item={...data.body,phaseImages:data.phaseImages,rev:data.rev,draftToken:data.draft?.token};review={...data.feedback,targets:data.targets};
      state.textContent=(draftView?'Entwurf':'Vorschau')+' · V'+data.rev+' · kein Teilnehmerplatz belegt';
      start();return;
    }
@@ -85,7 +85,7 @@
  }
  let overview;
  function start(){
-   encountered.clear();
+   encountered.clear();revealed.clear();
    commands=null;
    if(item.phase?.version===1){
      reset();steps=[];overview=null;people.reset();attempt=recon=null;
@@ -95,7 +95,7 @@
        contact:async()=>{const p=await sessionCall('person',{...activeCase(),idx:0,op:'contact',path:'contact'});
          return {...p,role:scenario.patients?.[0]?.role||'Fahrer'}},
        photo:async i=>{const blob=await media(scenario.media[i]);return epoch===current?make(blob):''},
-       zoom:img=>{if(img){zoom.lastElementChild.replaceChildren(img.cloneNode());zoom.showModal()}},
+       zoom:img=>{if(img){zoom.lastElementChild.className='';zoom.lastElementChild.replaceChildren(img.cloneNode());zoom.showModal()}},
        finish:()=>preview?review:call('finish',activeCase()),
        error:err=>notice(err.message),
        restart:()=>preview?start():run(()=>act(mode+':'+scenario.n))
@@ -122,7 +122,7 @@
  function render(){
    const d=item,s=steps[step],guide=mode==='guide',th=d.group==='th';
    const task=(intro,arr)=>hint(intro)+(guide?list(arr):'');
-   const photo=i=>'<button type="button" class="photo z'+Number(d.zoom?.[i]||0)+'" data-b3="zoom" disabled>Bild wird geladen …</button><p class="sub" hidden>'+d.n+'.'+Number(d.nums[i])+' · Bild '+(i+1)+' von '+d.media.length+'</p>'+
+   const photo=i=>'<button type="button" class="photo z'+Number(d.phaseImages?.['view:'+d.nums[i]]?0:d.zoom?.[i]||0)+'" data-b3="zoom" disabled>Bild wird geladen …</button><p class="sub" hidden>'+d.n+'.'+Number(d.nums[i])+' · Bild '+(i+1)+' von '+d.media.length+'</p>'+
       (i===1&&d.video?'<div id="clip">'+b('clip','Film ansehen')+'</div>':'');
    const view=s==='explore'||(commands&&s==='work')?0:s;
    const exploring=th&&(s==='explore'||typeof s==='number'&&s>0);
@@ -164,6 +164,8 @@
      else if(s===1&&d.event)body+='<div id="b3change"></div>';
      else if(guide)body+='<p>Was habt ihr hier erkannt? Was müsst ihr noch klären?</p>'
    }
+   const phaseImage=['trip','work','medic','handover'].includes(s)&&d.phaseImages?.[s];
+   if(phaseImage)body='<div id="b3phaseImage"></div>'+body;
    const commandStep=commands&&['trip',0,'work'].includes(s);
    if(commandStep)body+='<section class="bc tile" tabindex="-1" id="bc-stage"></section>';
    if(exploring)body+='<div id="b3findings"></div>';
@@ -171,6 +173,7 @@
    const next=steps[step+1],gate=next===1&&d.event;
    const label=gate?'Entschluss steht':({trip:'Anfahrtsphase',explore:'Erkundung',work:'Erste Arbeitsphase',radio:'Rückmeldung',medic:'Rettungsdienst',handover:'Übergabe',end:'Einsatzende',discussion:'Nachbesprechung'}[next]||(next===undefined?'Abschließen & auswerten':next===0?'Eintreffen':'Weiter erkunden'));
    show('<div class="tag">LAGE '+num(d.n)+' · V'+d.rev+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><h2>'+title+'</h2>'+body+'<div class="nav">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle',guide?'Zur Prüfungssimulation':'Zur geführten Ansicht')));
+   if(phaseImage)extraPhoto($('b3phaseImage'),phaseImage,title);
    if(commandStep){
      const targets=s==='work'?['Pkw','Gehweg','Verkaufsraum',...encountered.values()]:s===0?['Pkw','Gehweg']:[];
      commands.mount($('bc-stage'),{stage:s===0?'arrival':s,guide,targets});
@@ -193,14 +196,90 @@
      people:(item.patients||[]).flatMap((p,idx)=>p.view===view?[{idx,role:p.role}]:[])
    }
  }
+ // Optional images load only at the associated step or on opening a finding.
+ // A missing image must never block the spoken exercise or the text finding.
+ function extraPhoto(parent,entry,alt){
+   if(parent.querySelector('.photo'))return;
+   const id=epoch,box=document.createElement('button');
+   box.type='button';box.className='photo';parent.append(box);
+   async function load(){
+     box.disabled=true;box.textContent='Bild wird geladen …';
+     try{
+       const blob=await media(entry.file);
+       if(id!==epoch||!box.isConnected)return;
+       const img=new Image();img.src=make(blob);img.alt=alt;
+       await img.decode();if(id!==epoch||!box.isConnected)return;
+       box.replaceChildren(img);box.disabled=false;
+       box.onclick=()=>openZoom(box);
+       const caption=document.createElement('p');caption.className='sub';
+       caption.textContent=entry.label+' · Zum Vergrößern antippen';
+       parent.append(caption);
+     }catch{
+       box.textContent='Bild erneut laden';box.disabled=false;box.onclick=load;
+     }
+   }
+   load();
+ }
+ function openZoom(box){
+   zoom.lastElementChild.className=box.className.replace('photo','');
+   zoom.lastElementChild.replaceChildren(box.querySelector('img').cloneNode());
+   zoom.showModal();
+ }
+ function showFindings(s,view,data,guide,id){
+   const panel=$('b3findings');
+   const rows=data.findings,keys=rows.map((_,i)=>'finding:'+view+':'+i);
+   const gate=keys.findIndex(k=>item.phaseImages?.[k]?.reveal);
+   const locked=()=>gate>=0&&!revealed.has(keys[gate]);
+   panel.innerHTML=rows.map(([k,v],i)=>'<details><summary>'+e(guide?k:'Auskunft '+(i+1))+'</summary><p>'+e(v)+'</p></details>').join('');
+   const details=[...panel.querySelectorAll('details')];
+   function expose(){
+     people.meet(s,data.people);
+     for(const person of data.people){
+       recon.remember(person.idx,person.role);
+       if(commands)encountered.set(person.idx,person.role);
+     }
+     details.forEach(el=>el.hidden=false);
+     panel.insertAdjacentHTML('beforeend',people.links(s));
+   }
+   details.forEach((el,i)=>{
+     el.hidden=locked()&&i>gate;
+     el.ontoggle=()=>{
+       if(!el.open||epoch!==id||el.hidden)return;
+       const title=rows[i][0],entry=item.phaseImages?.[keys[i]];
+       attempt.mark('ask:'+view+':'+i,'Auskunft · '+title);
+       if(entry)extraPhoto(el,entry,'Detailansicht · '+(guide?title:'Auskunft '+(i+1)));
+       if(i===gate&&locked()){revealed.add(keys[i]);expose()}
+     };
+   });
+   if(!locked())expose();
+ }
  async function loadImage(s,exploring,guide,title){
-   const id=epoch,box=root.querySelector('.photo'),next=root.querySelector('[data-b3=next]');
-   const view=item.nums[s],file=item.media[s];
+   const id=epoch,box=root.querySelector('[data-b3="zoom"]'),next=root.querySelector('[data-b3=next]');
+   const view=item.nums[s],replacement=item.phaseImages?.['view:'+view],file=item.media[s];
    next.disabled=true;
    try{
-    const blob=s===0&&overview?overview:await media(file);
-    if(epoch!==id)return;
-    const img=new Image();img.alt='Lage '+item.no+' · Ansicht '+view;img.src=make(blob);await img.decode();
+    let replaced=false,blob,img;
+    async function decode(source){
+      const picture=new Image();
+      picture.alt='Lage '+item.no+' · Ansicht '+view;
+      picture.src=make(source);
+      await picture.decode();
+      return picture;
+    }
+    if(replacement){
+      try{
+        blob=await media(replacement.file);
+        if(id!==epoch)return;
+        img=await decode(blob);
+        replaced=true;
+      }
+      catch{if(id!==epoch)return;box.className='photo z'+Number(item.zoom?.[s]||0)}
+    }
+    if(!replaced){
+      blob=s===0&&overview?overview:await media(file);
+      if(epoch!==id)return;
+      img=await decode(blob);
+    }
     if(epoch!==id)return;
     if(s===0)overview=blob;
     box.replaceChildren(img);box.disabled=false;box.nextElementSibling.hidden=false;
@@ -210,19 +289,9 @@
       panel.textContent='Erkundung wird geladen …';
       const data=await explore(view);
       if(epoch!==id)return;
-      caption=data.caption;
+      caption=replaced?'Detailansicht':data.caption;
       if($('b3change'))$('b3change').innerHTML=hint(data.change)+(guide?'<p>Welche Aufträge ändert ihr jetzt? Was meldet ihr der Leitstelle?</p>':'');
-      people.meet(s,data.people);
-      for(const person of data.people){
-        recon.remember(person.idx,person.role);
-        if(commands)encountered.set(person.idx,person.role);
-      }
-      panel.innerHTML=data.findings.map(([k,v],i)=>'<details><summary>'+e(guide?k:'Auskunft '+(i+1))+'</summary><p>'+e(v)+'</p></details>').join('')+people.links(s);
-      panel.querySelectorAll('details').forEach((el,i)=>{
-        el.ontoggle=()=>{
-          if(el.open&&epoch===id)attempt.mark('ask:'+view+':'+i,'Auskunft · '+data.findings[i][0])
-        }
-      })
+      showFindings(s,view,data,guide,id);
     }
     if(guide&&caption)box.nextElementSibling.append(' · '+caption);
     const tools=document.createElement('div');
@@ -265,7 +334,7 @@
      mode=action==='guide'?'guide':'exam';item=await call('case',{no,staged:true,mode});return start()
    }
    if(action==='person')return people.open(Number(v));
-   if(action==='zoom'){zoom.lastElementChild.className=root.querySelector('.photo').className.replace('photo','');zoom.lastElementChild.replaceChildren(root.querySelector('.photo img').cloneNode());zoom.showModal();return}
+   if(action==='zoom')return openZoom(root.querySelector('[data-b3="zoom"]'));
    if(action==='clip'){
      const el=$('clip');el.textContent='Film wird geladen …';
      try{const blob=await media(item.video);if(!el.isConnected)return;const video=document.createElement('video');video.controls=true;video.playsInline=true;video.muted=true;video.src=make(blob);el.replaceChildren(video);video.play().catch(()=>{})}catch(err){el.innerHTML=b('clip','Film erneut laden');throw err}return
