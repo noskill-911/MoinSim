@@ -61,6 +61,10 @@ validiertes medizinisches Verfahren. Keine personenbezogenen Daten verwenden.
 Die [Dokumentation zur Synchronisierung](docs/synchronisierung.md) beschreibt
 Einrichtung und Berechtigungen.
 
+## Wartung und Tests
+
+Der [Projektcheck mit Prioritäten und Abnahme](docs/projektcheck.md) beschreibt die fünf Verbesserungen und die nächsten Praxistests. Mit Node.js, Playwright und Chromium im Projektverzeichnis startet `node tests/run.cjs` die lokale Prüfung. Diese verwendet simulierte Serverantworten und benötigt kein Konto.
+
 ## Lizenz
 
 Apache-2.0. Der lokal eingebundene [QR-Generator](vendor/qrcode-generator-LICENSE.txt) steht unter MIT.

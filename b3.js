@@ -66,7 +66,17 @@
        show('<h2>Lehrgangszugang</h2><p>'+e(err.message)+'</p>'+b('resume','Gespeicherten Zugang öffnen',true));return
      }
      const saved=read(storage+':'+course.id);
-     if(saved){key=saved;return dashboard()}
+      if(saved){
+        key=saved;
+        try{return await dashboard()}
+        catch(err){
+          if(!/^(Zugang unbekannt\.|Zugang abgelaufen oder beendet\.|Persönlicher Zugang fehlt\.)/.test(err.message))throw err;
+          show('<h2>'+e(course.label)+'</h2><p>'+e(err.message)+'</p>'+
+            '<p>Entferne den ungültigen Link für diesen Lehrgang auf diesem Gerät. Erst wenn du danach einen neuen Zugang aktivierst, wird ein Platz belegt.</p>'+
+            b('clearExpired','Ungültigen Link entfernen und zum Lehrgang',true)+b('retry','Erneut prüfen'));
+          return
+        }
+      }
      show('<div class="tag">PERSÖNLICHER ZUGANG</div><h2>'+e(course.label)+'</h2><p>Trainiert die Führung bei der technischen Hilfeleistung in eurem eigenen Tempo. Die Aufgaben löst ihr mündlich. Am Ende könnt ihr euch Notizen machen.</p><p class="hint">Bei Aktivierung jetzt gültig bis '+date(course.until)+' Uhr. Die Frist beginnt mit der Aktivierung.</p><p>Pro Abschluss werden Lage, Fassung, Trainingsmodus, Abschlusszeit und die freiwillige Selbsteinschätzung gespeichert. Notizen bleiben auf dem Gerät. Speichert den persönlichen Link nach dem Start. Wer ihn besitzt, kann euren Zugang nutzen.</p>'+b('activate','Persönlichen Zugang aktivieren',true));return
    }
    if(key)return dashboard();
@@ -324,9 +334,17 @@
      key=read(cache)||hex(crypto.getRandomValues(new Uint8Array(32)));write(cache,key);
      const data=await rpc('activate',{invite,key});await dashboard(data);write(cache,'');return
    }
+   if(action==='clearExpired'&&invite&&course){
+     const specific=storage+':'+course.id;
+     for(const name of [specific,storage,storage+':pending:'+course.id])if(read(name)===key)write(name,'');
+     if(read(specific)===key)return notice('Der Browser konnte den alten Link nicht entfernen. Bitte Websitespeicher prüfen.');
+     key=read(storage);
+     return init()
+   }
    if(action==='forget'){
      if(!confirm('Habt ihr den persönlichen Link gespeichert? Ohne ihn ist kein Wiedereinstieg möglich.'))return;
-     write(storage,'');write(storage+':'+home.id,'');location.replace(location.pathname);return
+     for(const name of [storage,storage+':'+home.id])if(read(name)===key)write(name,'');
+     location.replace(location.pathname);return
    }
    if(action==='copy')return notice(await copy($('personal')));
    if(['guide','exam','random'].includes(action)){

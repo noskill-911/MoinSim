@@ -29,7 +29,8 @@ window.mountB3 = function(call){
   $('b3title').textContent=tab==='library'?'B3 · Führungstraining TH':tab==='courses'?'Lehrgänge und Zugänge':'Unterrichtsmaterial'
  }
  async function load(where=tab){
-  const next=await call('list',{});
+  const id=session,next=await call('list',{});
+  if(id!==session)return;
   data=next;tab=where;nav();
   if(tab==='library')return library();
   if(tab==='files')return files();
@@ -133,14 +134,32 @@ window.mountB3 = function(call){
    (c?'<p class="hint">Die Auswahl gilt sofort für bestehende Zugänge. Entfernte Lagen lassen sich auch in laufenden Versuchen nicht mehr aufrufen. Der Lehrgangs-QR bleibt gültig.</p>':'')+
    '<p>Hamburger Ortszeit. Der Anmeldeschluss betrifft nur neue Plätze. Ein festes Ende verkürzt auch laufende Zugänge. Ohne Enddatum bleiben sie drei Monate ab Aktivierung gültig.</p><div class="line">'+b('courses','Abbrechen')+'<button type="submit">'+(c?'Änderungen speichern':'Anlegen und QR anzeigen')+'</button></div></form>');
   const validate=wireCoursePicker($('b3course'));
+  const requestId=c?null:crypto.randomUUID();
   $('b3course').onsubmit=ev=>{
    ev.preventDefault();
    if(!validate())return;
    const fields=new FormData(ev.target),p=Object.fromEntries(fields);
    if(p.scope==='custom')p.case_nos=fields.getAll('case_nos').map(Number).sort((a,b)=>a-b);
    if(!p.label.trim()||p.opens>=p.enroll_until||(p.stops&&p.stops<p.enroll_until))return notices('Bitte Namen, Freigabe und Fristen prüfen.');
-   run(async()=>{if(c)p.id=c.id;const result=await call(c?'edit':'create',p);await load('courses');if(!c)qr(data.courses.find(x=>x.id===result.id))})
+   run(async()=>{
+     const id=session;
+     if(c)p.id=c.id;else p.request_id=requestId;
+     const result=await call(c?'edit':'create',p);
+     if(id!==session)return;
+     // A confirmed save must not be repeated when refreshing the list fails.
+     const savedId=c?.id||result.id;
+     page('<h3>'+e(p.label)+' · gespeichert</h3><p>Der Lehrgang ist gespeichert. Du kannst den Stand erneut laden.</p>'+
+       b(c?'courses':'savedQR:'+savedId,c?'Lehrgänge laden':'QR-Code laden',true));
+     if(c)await load('courses');else await savedQR(savedId)
+   })
   }
+ }
+ async function savedQR(id){
+   const currentSession=session;
+   await load('courses');
+   if(currentSession!==session)return;
+   const course=data.courses.find(x=>x.id===id);
+   if(course)qr(course);else notices('Der gespeicherte Lehrgang fehlt in der Liste. Bitte aktualisieren.')
  }
  function qr(c){
   active=c;
@@ -271,6 +290,21 @@ window.mountB3 = function(call){
    };
    form.elements.group.onchange=update;form.elements.n.oninput=update;update()
  }
+ function imageSettings(x){
+   const entries=Object.entries(x?.phaseImages||{});
+   if(!entries.length)return '';
+   const names={trip:'Anfahrt',work:'Arbeitsphase',medic:'Rettungsdienst',handover:'Übergabe'};
+   return '<details id="b3ImageSettings"><summary>Phasenbilder · '+entries.length+'</summary>'+
+     '<p>Passende Bilder bleiben erhalten. Wenn du ein Bild oder die zugehörige Frage ersetzt, prüfe die Zuordnung vor dem Speichern. Änderungen gelten nur für die neue Fassung.</p>'+
+     entries.map(([slot,img])=>{
+       const [type,view,index]=slot.split(':');
+       const where=names[type]||'Ansicht '+Number(view)+(type==='finding'?' · Auskunft '+(Number(index)+1):'');
+       return options('image-'+e(slot),e(img.label)+' · '+where+(img.reveal?' · Schaltet weitere Auskünfte und Personen frei':''),{
+         auto:'Automatisch übernehmen, wenn passend',keep:'Position geprüft · Bild beibehalten',
+         remove:img.reveal?'Bild und Freigaberegel entfernen':'Bild in dieser Fassung entfernen'
+       },'auto')
+     }).join('')+'</details>'
+ }
  function formCase(x){
   draft=x;
   const d=x?.body||{group:'th',media:[],nums:[],captions:[],findings:[]},f=x?.feedback||{guide:[],points:[]};
@@ -294,6 +328,7 @@ window.mountB3 = function(call){
    text('medic','Eigener Schritt zur Einweisung des Rettungsdienstes',false,'area')+
    text('handover','Aufgabe bei Übergabe an den Führungsdienst',false,'area')+
    '<label><input type="checkbox" name="endAtHandover" '+(d.endAtHandover?'checked':'')+'> Nach der Übergabe direkt zur Nachbesprechung</label></details>'+
+   imageSettings(x)+
    '<h3>Ansichten</h3><p>Zwei bis vier Bilder in der gewünschten Reihenfolge. Fragen und Personen erst dem Bild zuordnen, auf dem sie erkennbar sind. Beim ersten Bild beginnt die Erkundung nach dem Vorbefehl. Ohne Upload bleibt das jeweilige Bild erhalten. JPEG, PNG, WebP oder MP4 bis je 12 MB.</p>'+
    [0,1,2,3].map(i=>'<div class="tile"><div class="grid">'+field('num'+i,'Bildnummer',d.nums[i]||i+1,'number','min="1" max="99"')+field('cap'+i,'Bildunterschrift',d.captions[i])+'</div><label>'+(d.media[i]?'Bild '+(i+1)+' ersetzen':'Bild '+(i+1)+' hinzufügen')+'<input type="file" name="img'+i+'" accept="image/jpeg,image/png,image/webp"></label>'+(i>=2&&d.media[i]?'<label><input type="checkbox" name="remove'+i+'"> Ansicht entfernen</label>':'')+
     field('findings'+i,'Erkundung zu diesem Bild · je Zeile Fragebereich | Antwort',
@@ -376,7 +411,15 @@ window.mountB3 = function(call){
   if(clip?.size)d.video=await upload(clip);else if(!form.has('removevideo')&&old?.video)d.video=old.video;
   const no=Number(get('n')),live=mode==='publish',review=mode==='review';
   const base=draft?versionArgs(draft):{no,rev:0,token:null};
-  await call('save',{...base,body:d,published:live,review,feedback:{points:lines('points'),guide:levels.map((_,i)=>get('g'+i))}});
+  const imageDecisions=Object.fromEntries(Object.keys(draft?.phaseImages||{}).map(slot=>[slot,get('image-'+slot)]));
+  if(Object.entries(imageDecisions).some(([slot,v])=>v==='remove'&&draft.phaseImages[slot].reveal)
+     && !confirm('Ohne dieses Bild sind Personen und Auskünfte der Ansicht sofort sichtbar. Freigaberegel wirklich entfernen?'))return;
+  try{
+    await call('save',{...base,body:d,published:live,review,imageDecisions,feedback:{points:lines('points'),guide:levels.map((_,i)=>get('g'+i))}});
+  }catch(err){
+    if(err.message.startsWith('Phasenbild')&&$('b3ImageSettings'))$('b3ImageSettings').open=true;
+    throw err
+  }
   const title='Lage '+num(no)+' · V'+(base.rev+1);
   const result=title+(live?' ist online.':review?' steht zur Prüfung bereit.':' ist als Entwurf gespeichert.')+
     (!live&&draft?.published?' V'+base.rev+' bleibt online.':'');
@@ -407,6 +450,7 @@ window.mountB3 = function(call){
   if(['courses','files','library'].includes(action))return load(action);
   if(action==='file')return fileDownload(data.files[Number(v)]);
   if(action==='create'||action==='edit')return form(c);
+  if(action==='savedQR')return savedQR(v);
   if(action==='qr')return qr(c);
   if(action==='copy')return notices(await copy($('courseURL')));
   if(action==='print'){document.body.classList.add('b3print');window.print();return}

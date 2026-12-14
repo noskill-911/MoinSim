@@ -200,6 +200,7 @@
         p_selection: event.selection, p_event_id: event.id
       });
       if (pendingChoice !== event) return;
+      if (typeof result?.recorded !== 'boolean') throw new Error('Bestätigung fehlt.');
       clearPendingChoice();
       // The instructor may release the comparison while a successful save is in flight.
       if (snapshot?.revision !== event.revision || (!canSelect() && !isExam())) return;
@@ -570,7 +571,10 @@
     }
     const entries = recorded.map(item => item.recorded + ' um ' + berlinClock.format(Date.parse(snapshot[item.field])) + ' Uhr.');
     if (incomplete) entries.push('Keine Maßnahme bestätigt.');
-    else if (careError) entries.push(careError);
+    if (careError && snapshot?.[careError.field]) careError = '';
+    if (!incomplete && careError && action?.field === careError.field && careError.id === (choice?.id ?? null)) {
+      entries.push(careError.message);
+    }
     const text = entries.join(' ');
     if (el('careStatus').textContent !== text) el('careStatus').textContent = text;
     el('careStatus').hidden = !text;
@@ -749,6 +753,8 @@
         || !action || snapshot[roleActions[action].field] || careBusy || connectionInterrupted) return;
     const revision = careRevision;
     const decisionId = isExam() ? choice.id : null;
+    const problem = { field: roleActions[action].field, id: choice?.id ?? null,
+      message: 'Bestätigung steht aus. Stand prüfen und bei Bedarf erneut versuchen.' };
     const current = () => snapshot?.revision === revision && (!decisionId || choice?.id === decisionId);
     careBusy = true;
     careError = '';
@@ -761,10 +767,10 @@
           for (const { field } of Object.values(roleActions)) {
             if (result[field]) snapshot[field] = result[field];
           }
-        } else careError = 'Zeitpunkt nicht gespeichert. Bitte erneut versuchen.';
+        } else careError = problem;
       }
     } catch {
-      if (current()) careError = 'Zeitpunkt nicht gespeichert. Bitte erneut versuchen.';
+      if (current()) careError = problem;
     } finally {
       careBusy = false;
       render();

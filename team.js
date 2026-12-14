@@ -267,6 +267,7 @@ window.MoinTeam = (() => {
       // An explicit change can overtake an older poll. Only the newest reply may render.
       const token = view.token = {};
       view.writing = Boolean(request);
+      let retry = false;
       if (view.writing) {
         view.body.inert = true;
         view.status.textContent = 'Speichert …';
@@ -277,15 +278,21 @@ window.MoinTeam = (() => {
         if (request || !view.role || view.body.hidden) view.status.textContent = request ? 'Verlauf übernommen.' : '';
         view.body.hidden = false;
         show(view, data);
+        view.failures = 0;
       } catch (error) {
         if (current !== view || token !== view.token) return;
         view.body.hidden = true;
+        retry = error.transient || error.status === 429 || error.status >= 500;
+        if (retry) view.failures = Math.min((view.failures || 0) + 1, 4);
         view.status.replaceChildren((request ? 'Änderung nicht bestätigt. ' : 'Live-Stand nicht verfügbar. ') +
-          error.message + ' ', button('Stand neu laden', () => view.load()));
+          error.message + (retry ? ' Der Stand wird automatisch neu abgerufen. ' : ' '),
+          button('Stand neu laden', () => view.load()));
       } finally {
         if (current === view && token === view.token) {
           view.writing = view.body.inert = false;
-          if (!view.body.hidden) view.timer = setTimeout(() => view.load(), 3000);
+          // Retry reads only. A lost write acknowledgement may still mean success.
+          if (!view.body.hidden || retry) view.timer = setTimeout(() => view.load(),
+            retry ? 3000 * 2 ** (view.failures - 1) : 3000);
         }
       }
     };

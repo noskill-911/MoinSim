@@ -75,9 +75,33 @@
     return draft;
   }
 
-  try { data = JSON.parse(localStorage.getItem(key)); } catch {}
-  if (!validDraft(data)) data = JSON.parse(JSON.stringify(window.TRAUMA_CASES[0]));
+  let baseline = null, dirty = false;
+  try { baseline = localStorage.getItem(key); data = JSON.parse(baseline); } catch {}
+  const loaded = validDraft(data);
+  if (!loaded) data = JSON.parse(JSON.stringify(window.TRAUMA_CASES[0]));
   fillMissingPoints(data);
+
+  function guard(event) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+  function modified(value, status) {
+    dirty = value;
+    if (dirty) window.addEventListener('beforeunload', guard);
+    else window.removeEventListener('beforeunload', guard);
+    el('draftState').textContent = status || (dirty ? 'Ungespeicherte Änderungen' : 'Entwurf gespeichert');
+    message('');
+  }
+  modified(false, loaded
+    ? 'Gespeicherter Entwurf geladen' : 'Beispiel geladen · noch nicht gespeichert');
+  document.addEventListener('input', event => {
+    if (!['choose','import'].includes(event.target.id)) modified(true);
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === key || event.key === null) {
+      el('draftState').textContent = 'Der gespeicherte Entwurf wurde in einem anderen Tab geändert. Vor dem Überschreiben prüfen.';
+    }
+  });
 
   function message(text) {
     el('message').textContent = text;
@@ -158,6 +182,7 @@
   el('add').addEventListener('click', () => {
     if (data.patients.length >= MAX_PATIENTS) return message('Eine Live-Übung unterstützt bis zu ' + MAX_PATIENTS + ' Patienten.');
     commit();
+    modified(true);
     data.patients.push({ name: 'Neuer Patient ' + (data.patients.length + 1), points: initialPoints() });
     current = data.patients.length - 1;
     render();
@@ -166,15 +191,44 @@
   el('remove').addEventListener('click', () => {
     if (data.patients.length <= 1) return message('Mindestens ein Patient ist erforderlich.');
     commit();
+    if (!confirm('„' + (data.patients[current].name || 'Person ' + (current + 1)) + '“ aus dem Entwurf entfernen?')) return;
+    modified(true);
     data.patients.splice(current, 1);
     current = Math.min(current, data.patients.length - 1);
     render();
   });
 
+  el('checkDraft').addEventListener('click', () => {
+    commit();
+    const issue = validate(data);
+    if (!issue) return message('Der Entwurf ist startbereit.');
+    if (issue.patientIndex !== undefined && issue.patientIndex !== current) {
+      current = issue.patientIndex;
+      render();
+    }
+    const row = minutes.indexOf(issue.minute);
+    const column = measures.findIndex(([field]) => field === issue.field);
+    const target = inputs[row]?.[column] || el(issue.field === 'title' ? 'caseTitle' : issue.field);
+    if (target) {
+      if (target.closest('#curve')) el('curve').open = true;
+      target.focus();
+      target.scrollIntoView({block:'center'});
+    }
+    message(issue.message);
+    el('draftState').textContent = (dirty ? 'Ungespeichert · ' : '') + issue.message;
+  });
+
   el('save').addEventListener('click', () => {
     commit();
     try {
-      localStorage.setItem(key, JSON.stringify(data));
+      if (localStorage.getItem(key) !== baseline &&
+          !confirm('Der gespeicherte Entwurf wurde inzwischen geändert. Mit deiner Fassung überschreiben?')) {
+        return message('Nicht überschrieben. Du kannst deine Fassung als JSON exportieren.');
+      }
+      const serialized = JSON.stringify(data);
+      localStorage.setItem(key, serialized);
+      baseline = serialized;
+      modified(false);
       draftStatus('Entwurf gespeichert.');
     } catch {
       message('Der Entwurf konnte in diesem Browser nicht gespeichert werden.');
@@ -183,7 +237,8 @@
 
   el('export').addEventListener('click', () => {
     commit();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    // Keep valid scenarios importable even close to the server's byte limit.
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -203,7 +258,9 @@
         throw new Error('Die Datei enthält ' + incoming.patients.length + ' Patienten. Maximal ' + MAX_PATIENTS + ' sind möglich.');
       }
       if (!validDraft(incoming)) throw new Error('Ungültiger Szenarioentwurf.');
+      if (dirty && !confirm('Ungespeicherte Änderungen verwerfen und die Datei öffnen?')) return;
       data = fillMissingPoints(incoming);
+      modified(true);
       current = 0;
       render();
       draftStatus('Entwurf importiert. Speichere ihn für die Ausbilderansicht.');

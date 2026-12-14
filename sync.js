@@ -62,10 +62,14 @@
         signal: AbortSignal.timeout(20000)
       });
     } catch {
-      throw new Error('Supabase ist momentan nicht erreichbar.');
+      throw Object.assign(new Error('Supabase ist momentan nicht erreichbar.'), { transient: true });
     }
 
-    const data = await response.json().catch(() => null);
+    if (response.status === 204) return null;
+    const data = await response.json().catch(() => {
+      if (response.ok) throw Object.assign(new Error('Antwort unvollständig. Bitte den Stand erneut prüfen.'), { transient: true });
+      return null;
+    });
     if (!response.ok) {
       const message = data?.code === 'PGRST202' ? 'Die zentrale Übung ist noch nicht eingerichtet.'
         : data?.message || data?.msg || 'Die Anfrage ist fehlgeschlagen.';
