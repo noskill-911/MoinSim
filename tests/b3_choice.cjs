@@ -44,7 +44,16 @@ const {chromium}=require('playwright');
     const options=()=>page.locator('[data-unit]:visible').allTextContents();
     const card=i=>page.locator('#b3person'+i).innerText();
     await page.waitForSelector('[data-assessment=affected]');
-    assert.deepEqual(await page.locator('[data-person=pick]').allTextContents(),['Betroffen','Nicht betroffen','Verletzt']);
+    for(const width of [1280,375]){
+      await page.setViewportSize({width,height:820});
+      const picks=page.locator('[data-person=pick]');
+      assert.deepEqual(await picks.allTextContents(),['Nicht betroffen','Betroffen','Verletzt']);
+      const positions=await picks.evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect()));
+      for(let i=1;i<positions.length;i++){
+        const prev=positions[i-1],next=positions[i];
+        assert(next.top>=prev.bottom||(next.top===prev.top&&next.left>=prev.right));
+      }
+    }
     assert.equal(await page.locator('#bpCare button:visible').count(),0);
     await choose('unaffected');await page.click('[data-person=end]');
     await open(1);await choose('affected');

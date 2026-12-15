@@ -69,7 +69,7 @@ window.B3Crew = function(request,receive) {
 window.B3People = function(dialog, request, mark, questions) {
   'use strict';
   const {esc:e}=B3;
-  const labels={affected:'Betroffen',unaffected:'Nicht betroffen',injured:'Verletzt'};
+  const labels={unaffected:'Nicht betroffen',affected:'Betroffen',injured:'Verletzt'};
   const paths={affected:'support',unaffected:'end',injured:'medical'};
   const crews=['Angriffstrupp','Wassertrupp','Schlauchtrupp'];
   const units={medical:crews,support:['Melder',...crews,'Maschinist']};
