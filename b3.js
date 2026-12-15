@@ -114,7 +114,7 @@
      return;
    }
    overview=null;people.reset();attempt=B3Review(item.n);recon=B3Recon();step=0;steps=['dep'];
-   if(item.group==='th'&&Number(item.n)===10)commands=B3Commands({record:attempt.mark,committed:formation.assign,isPerson:role=>[...encountered.values()].includes(role),assign:async(role,path,unit)=>{
+   if(item.group==='th'&&Number(item.n)===10)commands=B3Commands({record:attempt.mark,committed:formation.assign,assistance:people.assistance,isPerson:role=>[...encountered.values()].includes(role),assign:async(role,path,unit)=>{
      if(![...encountered.values()].includes(role))return;
      const current=attempt;
      try{

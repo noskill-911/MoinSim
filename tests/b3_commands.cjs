@@ -38,6 +38,23 @@ const assert=require('node:assert/strict');
    assert.match(await page.evaluate(()=>flow.review()),/Objekt A · Nur ein Zusatz/);
    await click('unit');await click('to:0');await click('spoken');await page.fill('#wp-free','Anderer Auftrag');await click('submit');
    assert.equal(await page.evaluate(()=>sim.jobs.at(-1).state),6);
+   await page.evaluate(()=>{
+     window.orders=B3Commands({record:()=>{},assistance:role=>role==='Person A'?'support':null});
+     orders.mount(document.querySelector('.bc'),{guide:true,stage:'work',targets:['Person A','Person B']});
+   });
+   await click('unit');await click('to:0');await click('spoken');
+   await page.locator('.bcGroup summary').nth(1).click();
+   await page.check('[value=bind]');assert(await page.isDisabled('[value=support]'));
+   await page.uncheck('[value=bind]');assert(await page.isEnabled('[value=support]'));
+   await page.check('[value=support]');assert(await page.isDisabled('[value=bind]'));
+   await click('remove:0');assert(await page.isEnabled('[value=bind]'));
+   await page.check('[value=bind]');
+   await page.selectOption('[data-part="1"]',{label:'Person A'});
+   await click('submit');assert.match(await page.innerText('[role=alert]'),/Binden oder Betreuen/);
+   assert.equal(await page.evaluate(()=>orders.count),0);
+   await page.uncheck('[value=bind]');assert(await page.isDisabled('[value=bind]'));
+   await page.selectOption('[data-part="1"]',{label:'Person B'});
+   assert(await page.isEnabled('[value=bind]'));
    assert.deepEqual(errors,[]);
    console.log('OK · speaking, draft, reassignment, extra note and free order');
  }finally{await browser.close()}

@@ -25,6 +25,9 @@
 .bpChoices button[aria-pressed=true]::after{content:" ✓"}
 .bpChoices button{flex:1 1 8rem}
 #bpAssign button{flex:1 1 9rem}
+#bpCare .bpExcluded:disabled{background:#e4e6e9;color:#62676e;border-color:#c4c8ce;opacity:1;cursor:not-allowed;box-shadow:none}
+#bpCare [aria-pressed=true]:disabled{opacity:1;outline:2px solid var(--blue);outline-offset:2px}
+.bc .bcGroup label:has(input:disabled){opacity:.55;filter:grayscale(1);cursor:not-allowed}
 @media(max-width:480px){.bpChoices{display:grid;grid-template-columns:1fr}}
 #bpCare{margin-top:1rem}
 #bpReport{scroll-margin:7rem}

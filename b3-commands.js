@@ -48,7 +48,21 @@ window.B3Commands = function(options) {
    const find=sel=>host.querySelector(sel);
    const sequence=()=>draft.tasks.map((k,i)=>'<div class="bcRow"><span>'+(i+1)+'. '+e(labels[k])+'</span>'+
      (i?button('up:'+i,'↑'):'')+(i<draft.tasks.length-1?button('down:'+i,'↓'):'')+button('remove:'+i,'×')+'</div>').join('');
+   function assignedHelp(){
+     return stage==='work'&&draft.opts[1]?options.assistance?.(draft.opts[1]):null;
+   }
+   function syncHelp(){
+     const taken=assignedHelp();
+     for(const key of ['bind','support']){
+       const input=find('[name=wpTask][value="'+key+'"]');
+       if(!input)continue;
+       const opposite=key==='bind'?'support':'bind';
+       input.disabled=!input.checked&&(taken===opposite||draft.tasks.includes(opposite));
+     }
+   }
+   host.onfocusin=syncHelp;
    function refresh(){
+     syncHelp();
      const box=find('.bcSequence');
      box.innerHTML=sequence()||'<small>Auftrag auswählen oder frei ergänzen.</small>';
      box.querySelectorAll('button').forEach(b=>{
@@ -105,7 +119,7 @@ window.B3Commands = function(options) {
        draft.tasks=x.checked?[...draft.tasks,x.value]:draft.tasks.filter(k=>k!==x.value);
        refresh();
      }else if(x.hasAttribute('data-topic'))checks.get(key)[x.checked?'add':'delete'](Number(x.dataset.topic));
-     else if(x.hasAttribute('data-part'))draft.opts[Number(x.dataset.part)]=x.value;
+     else if(x.hasAttribute('data-part')){draft.opts[Number(x.dataset.part)]=x.value;syncHelp()}
      else if(x.id==='wp-replace')draft.replace=x.checked;
    };
    host.onclick=ev=>{
@@ -135,7 +149,10 @@ window.B3Commands = function(options) {
        (find('[data-cmd="remove:'+Math.min(draft.tasks.length-1,act==='remove'?i:pos)+'"]')||host).focus({preventScroll:true});
      }else if(act==='submit'){
        const {unit,tasks,opts,note,replace}=draft;
-       const error=engine?engine.order(unit,tasks,tasks.length?'':note,replace):(!tasks.length&&!note.trim()?'Bitte Auftrag auswählen oder frei ergänzen.':'');
+       const taken=assignedHelp();
+       const conflict=tasks.includes('bind')&&(tasks.includes('support')||taken==='support')||
+         tasks.includes('support')&&taken==='bind';
+       const error=conflict?'Pro Person ist nur Binden oder Betreuen möglich. Bitte die Auswahl prüfen.':engine?engine.order(unit,tasks,tasks.length?'':note,replace):(!tasks.length&&!note.trim()?'Bitte Auftrag auswählen oder frei ergänzen.':'');
        if(error){const alert=find('[role=alert]');alert.hidden=false;alert.textContent=error;alert.scrollIntoView({block:'nearest'});return}
        const text=[phase,units[unit],tasks.map(k=>labels[k]).join(' → '),...fields.map(([name],i)=>opts[i]?name+' – '+opts[i]:''),note.trim()].filter(Boolean).join(' · ');
        history.push(text);mark('Dokumentiert · '+text);
