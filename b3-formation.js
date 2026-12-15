@@ -22,7 +22,7 @@ window.B3Formation=function(){
     if(!reasons.size)busy.delete(unit);
     redraw?.();
   }
-  function mount(host,manifest,load,zoom){
+  function mount(host,manifest,load,zoom,mark){
     const button=document.createElement('button'),caption=document.createElement('p');
     button.type='button';button.className='photo';
     caption.className='sub';caption.setAttribute('aria-live','polite');
@@ -57,6 +57,8 @@ window.B3Formation=function(){
       try{
         layers=await Promise.all(['work',...ranks.map(r=>r.slot)].map(slot=>load(manifest[slot].file)));
         if(!host.isConnected)return;
+        const origins=layers.map(layer=>layer.dataset.origin);
+        mark?.(button,origins.every(x=>x==='ai')?'ai':origins.some(x=>x==='ai'||x==='edited')?'edited':'unknown');
         draw();button.replaceChildren(canvas);button.onclick=()=>zoom(button);
       }catch{
         button.textContent='Mannschaftsbild erneut laden';button.onclick=show;

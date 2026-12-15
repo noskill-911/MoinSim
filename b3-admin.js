@@ -163,7 +163,7 @@ window.mountB3 = function(call){
  }
  function qr(c){
   active=c;
-  const u=new URL('b3.html?v=18',location.href);u.hash='kurs='+c.invite;
+  const u=new URL('b3.html?v=19',location.href);u.hash='kurs='+c.invite;
   page('<section class="qr"><div class="tag">MOINSIM · B3 – FÜHRUNGSTRAINING TH</div><h2>'+e(c.label)+'</h2>'+packageSummary(c,true)+'<p>'+(c.enabled?'':'Deaktiviert · ')+'Anmeldung vom '+date(c.opens)+' bis '+date(c.enroll_until)+' Uhr</p><div id="courseQR"></div><p>Mit der Kamera scannen, Zugang aktivieren und persönlichen Link speichern.</p><small>Drei Monate ab Aktivierung'+(c.stops?', längstens bis '+date(c.stops)+' Uhr':'')+'</small><input id="courseURL" aria-label="Lehrgangslink" readonly value="'+e(u.href)+'"></section><div class="line">'+b('copy','Link kopieren')+b('svg','QR für Präsentation ↓',true)+b('print','Drucken')+b('rotate:'+c.id,'QR erneuern')+b('courses','Zur Übersicht')+'</div>');
   const code=window.qrcode(0,'M');code.addData(u.href);code.make();
   $('courseQR').innerHTML=code.createSvgTag({cellSize:8,margin:32,scalable:true});
@@ -172,7 +172,7 @@ window.mountB3 = function(call){
  const status=(text,kind='')=>'<span class="bvBadge '+kind+'">'+e(text)+'</span>';
  const released=x=>status((x.published?'Online':'Archiviert')+' · V'+x.rev,x.published?'bvLive':'');
  const draftStatus=d=>status(stage(d)+' · V'+d.rev,d.review?'bvReview':'bvDraft');
- const previewLink=(no,isDraft=false,label='Vorschau')=>'<a class="action" href="b3.html?v=18#vorschau='+no+(isDraft?'&amp;draft=1':'')+'" target="_blank" rel="noopener" aria-label="'+e(label)+' für Lage '+num(no)+' in neuem Tab">'+e(label)+' ↗</a>';
+ const previewLink=(no,isDraft=false,label='Vorschau')=>'<a class="action" href="b3.html?v=19#vorschau='+no+(isDraft?'&amp;draft=1':'')+'" target="_blank" rel="noopener" aria-label="'+e(label)+' für Lage '+num(no)+' in neuem Tab">'+e(label)+' ↗</a>';
  const editLabel=x=>x.draft?(x.draft.review?'Prüfen und bearbeiten':'Entwurf bearbeiten'):x.published?'Neue Fassung':'Bearbeiten';
  const versionArgs=x=>({no:x.no,rev:x.live_rev??x.rev,token:x.draft?.token??null});
  function caseCard(x){
@@ -428,7 +428,30 @@ window.mountB3 = function(call){
  }
  function files(){
   page('<h3>Downloadarchiv · F0524 · V10</h3><p>Offline-Stand vom 13.12.2026. Spätere Änderungen stehen im Online-Training bereit. Heruntergeladene Kopien bleiben auch nach Kursende verwendbar.</p><p class="hint">Für befristetes Training nur den Lehrgangs-QR verteilen. Ausbilderkarten, Übungsleitung und Quellen bleiben intern.</p>'+
+   '<p>Medienstand 15.12.2026 · Die KI-generierten Übungsszenen zeigen fiktive Personen. Die Downloadfassungen enthalten die überarbeiteten Kennzeichen. Frühere Kopien bitte neu herunterladen.</p>'+
+   (data.editor?b('origins','Bildnachweise anzeigen')+'<div id="mediaReport"></div>':'')+
    data.files.map((file,i)=>'<div class="nav"><strong>'+e(file)+'</strong>'+b('file:'+i,'Herunterladen ↓')+'</div>').join('')+'<div id="saveFile"></div>')
+ }
+ async function origins(){
+  const host=$('mediaReport');
+  if(!host||!data.editor)return;
+  const rows=await call('media_report',{});
+  if(!host.isConnected)return;
+  const types={ai:'KI-generiert',edited:'KI-bearbeitet',photo:'Fotografie'};
+  const persons={fictional:'Fiktive Personen',released:'Personenfreigabe dokumentiert',none:'Keine Personen'};
+  const rights={open:'Prüfung offen',cleared:'Freigabe dokumentiert',hold:'Gesperrt'};
+  host.innerHTML='<h4>Bildnachweise · '+rows.length+' Medien</h4><p>Die Herkunft und die Nutzungsrechte werden getrennt erfasst. Eine KI-Angabe allein ist keine Freigabe.</p>'+
+   b('origins-export','Nachweise speichern')+rows.map(r=>{
+    const id=r.id.length>22?r.id.slice(0,12)+'…':r.id;
+    return '<details><summary>'+e(r.cases?'Lage '+r.cases.map(num).join(', '):'Ohne aktuelle Zuordnung')+' · '+e(id)+' · '+e(types[r.origin]||'Herkunft offen')+' · '+e(rights[r.rights]||'Ungeprüft')+'</summary>'+
+      '<p>'+e(persons[r.people]||'Personenbezug offen')+' · '+e(r.checked_on||'Kein Prüfdatum')+'</p><p>'+e(r.evidence||'Kein Nachweis hinterlegt.')+'</p>'+
+      '<p>'+e(r.rights_note||'')+'</p><p>Original · SHA-256 <code>'+e(r.digest)+'</code></p>'+
+      (r.output?'<p>'+e(r.purpose)+' · SHA-256 <code>'+e(r.output)+'</code></p>':'')+'</details>'
+   }).join('');
+  host.querySelector('[data-b3="origins-export"]').onclick=ev=>{
+   ev.stopPropagation();
+   download(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}),'MoinSim_Bildnachweise.json')
+  }
  }
  async function fileDownload(name){
   const bar=$('saveFile');bar.textContent='Datei wird geladen …';bar.scrollIntoView({block:'nearest'});
@@ -437,10 +460,16 @@ window.mountB3 = function(call){
    const template=await blob.text(),keys=Array.from(new Set([...template.matchAll(/@@M:([\w.-]+)@@/g)].map(m=>m[1]))),media=new Map();
    let index=0;
    async function loadNext(){while(index<keys.length){
-    const k=keys[index++];media.set(k,await as64(await asset(call,k)));bar.textContent='Offline-Medien · '+media.size+' / '+keys.length
+    const k=keys[index++],file=await asset(call,k);
+    media.set(k,{mime:file.type,content:await as64(file)});bar.textContent='Offline-Medien · '+media.size+' / '+keys.length
    }}
    await Promise.all([loadNext(),loadNext(),loadNext()]);
-   blob=new Blob([template.replace(/@@M:([\w.-]+)@@/g,(_,k)=>media.get(k))],{type:'text/html'})
+   const html=template.replace(/data:[\w/.-]+;base64,@@M:([\w.-]+)@@/g,(_,k)=>{
+    const {mime,content}=media.get(k);
+    return 'data:'+mime+';base64,'+content
+   });
+   if(html.includes('@@M:'))throw Error('Offline-Ausgabe unvollständig.');
+   blob=new Blob([html],{type:'text/html'})
   }
   if(!bar.isConnected)return;
   bar.textContent='Datei bereit. ';const a=document.createElement('a');a.textContent='Erneut speichern';a.href=URL.createObjectURL(blob);a.download=name;bar.append(a);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),300000)
@@ -449,6 +478,7 @@ window.mountB3 = function(call){
   const [action,v,id]=cmd.split(':'),c=data?.courses.find(x=>x.id===v);
   if(['courses','files','library'].includes(action))return load(action);
   if(action==='file')return fileDownload(data.files[Number(v)]);
+  if(action==='origins')return origins();
   if(action==='create'||action==='edit')return form(c);
   if(action==='savedQR')return savedQR(v);
   if(action==='qr')return qr(c);

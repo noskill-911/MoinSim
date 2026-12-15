@@ -54,7 +54,7 @@ if(process.env.B3_MEDIA_DIR){
        if(op==='asset'){
          seen.push(p.file);
          const bytes=p.file===broken?Buffer.from('bad'):images.get(p.file)||pixel;
-         result={type:bytes===pixel?'image/gif':'image/webp',data:bytes.toString('base64'),count:1,size:bytes.length,hash:hash(bytes)};
+         result={origin:p.file==='base1'?'unknown':'ai',type:bytes===pixel?'image/gif':'image/webp',data:bytes.toString('base64'),count:1,size:bytes.length,hash:hash(bytes)};
        }
        return r.fulfill({json:result});
      }
@@ -75,6 +75,8 @@ if(process.env.B3_MEDIA_DIR){
      const src=await img.getAttribute('src');
      await img.click();
      await page.waitForSelector('#b3zoom[open] img');
+     assert.equal(await page.locator('#b3zoom .b3-origin').count(),1);
+     assert.equal(await page.locator('#b3zoom .b3-origin').innerText(),'ÜBUNG · KI-GENERIERT');
      assert.equal(await page.getAttribute('#b3zoom img','src'),src);
      await page.click('#b3zoom button');
      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -87,8 +89,10 @@ if(process.env.B3_MEDIA_DIR){
      await page.goto(base+'?test='+n+(preview?'#vorschau='+n:'#zugang=mock'));
      if(!preview)await command(mode+':'+n);
      await ready();assert.deepEqual(seen,[]);
+     assert.match(await page.locator('.b3-disclosure').innerText(),/frei erfunden/);
      await next();await zoom('#b3phaseImage .photo');assert.deepEqual(seen,[imgs.trip.file]);
      await next();await ready();assert.equal(await page.locator('#b3phaseImage').count(),0);
+     assert.equal(await page.locator('#b3main .b3-origin').innerText(),'ÜBUNG · FIKTIVE LAGE');
      for(const v of nums){
        const slot=slots[n],entry=imgs[slot];
        if(entry)assert(!seen.includes(entry.file));

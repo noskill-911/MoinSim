@@ -123,6 +123,7 @@ window.B3WorkView=function(root,d,api){
    const photo=['review','reflection'].includes(stage)?-1:stage==='medic'?2:['questions','handover'].includes(stage)?3:panel==='detail'?1:0;
    const title={work:'Arbeitsphase',change:'Lageänderung',medic:'Rettungsdienst einweisen',handover:'Übergabe an den C-Dienst',questions:'Rückfragen des C-Dienstes',reflection:'Selbstreflexion',review:'Nachbesprechung'}[stage];
    root.innerHTML='<div class="wp"><div class="wpClock"><span>LAGE '+e(d.no)+' · '+(guide?'GEFÜHRT':'SELBSTSTÄNDIG')+'</span>'+clockLabel()+'</div><h2 tabindex="-1">'+title+'</h2>'+
+    (stage==='work'&&m.log.length===1&&!panel?api.disclosure:'')+
     (photo<0?'':'<button type="button" data-work="zoom" class="photo" disabled>Bild wird geladen …</button>')+
     (stage==='work'&&m.log.length===1&&!panel?intro:m.active()?details('Lage bei Übernahme',intro):'')+
     (flash?'<p id="wp-msg" role="status" tabindex="-1">'+e(flash)+'</p>':'')+screen()+
@@ -130,10 +131,10 @@ window.B3WorkView=function(root,d,api){
     (api.preview?'':B3.button('home','Zur Lagenauswahl'))+'</div>';
    if(photo>=0){
     const box=root.querySelector('.photo');
-    const show=url=>{
+    const show=({url,origin})=>{
       if(stopped||seq!==revision)return;
       const img=new Image();img.alt=[d.street,'Fahrerplatz','Rettungsdienst','C-Dienst'][photo];
-      img.onload=()=>{if(seq===revision&&!stopped){box.replaceChildren(img);box.disabled=false}};
+      img.onload=()=>{if(seq===revision&&!stopped){api.mark(box,origin);box.replaceChildren(img);box.disabled=false}};
       img.onerror=fail;img.src=url;
     };
     function fail(){

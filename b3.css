@@ -90,3 +90,10 @@
 .b3 .b3-checklist input[type=checkbox]{flex:none;margin:0 .2rem;accent-color:var(--blue)}
 .b3 .b3-checklist label small{display:block;color:var(--muted);font-weight:400;margin-top:.18rem}
 .b3-recon-review{margin:1rem 0 1.4rem}
+.b3 .b3-disclosure{font-size:.93rem;line-height:1.45;border-left:3px solid var(--blue);padding:.5rem .85rem;background:var(--active-surface)}
+.b3 .b3-origin{display:block;color:white;background:#122e41;font:700 .8125rem/1.5 system-ui,sans-serif;letter-spacing:.04em;padding:.22rem .7rem;text-align:left}
+#b3zoom .b3-origin{max-width:148vh;margin:auto}
+#b3zoom img{max-height:min(85dvh,calc(100dvh - 8rem))}
+#b3zoom canvas{max-height:calc(100dvh - 8rem);object-fit:contain}
+#b3zoom .z1,#b3zoom .z2{max-width:min(148vh,calc((100dvh - 8rem) * 16 / 9))}
+@media print{.b3 .b3-origin{color:black;background:white;break-after:avoid}.b3 .photo{break-inside:avoid}}

@@ -27,7 +27,17 @@
    if(!token)throw new Error('Bitte erneut als Ausbilder anmelden.');
    return rpc(action,draftView?{...p,draft:true,token:item.draftToken}:p,token)
  }
- function url(){return location.origin+location.pathname+'?v=18#zugang='+key}
+ function url(){return location.origin+location.pathname+'?v=19#zugang='+key}
+ const disclosure='<p class="b3-disclosure">Die dargestellte Einsatzlage ist frei erfunden und dient ausschließlich Ausbildungszwecken. Die als KI-generiert gekennzeichneten Szenenbilder und Videos wurden mithilfe künstlicher Intelligenz erstellt. Eine Darstellung tatsächlicher Schadensereignisse oder eine Zuschreibung von Verantwortlichkeiten an reale Personen oder Unternehmen ist nicht beabsichtigt.</p>';
+ function mark(box,origin){
+   box.dataset.origin=origin;
+   const label=origin==='ai'?'ÜBUNG · KI-GENERIERT':origin==='edited'?'ÜBUNG · KI-BEARBEITET':'ÜBUNG · FIKTIVE LAGE';
+   let strip=box.previousElementSibling;
+   if(!strip?.classList.contains('b3-origin')){
+     strip=document.createElement('span');strip.className='b3-origin';box.before(strip);
+   }
+   strip.textContent=label;
+ }
  function reset(){
    stopWork?.();stopWork=null;formation?.detach();
    epoch++;people.close();zoom.close();zoom.lastElementChild.replaceChildren();root.querySelectorAll('video').forEach(v=>v.pause());
@@ -105,8 +115,9 @@
        guide:mode==='guide',preview,explore:i=>explore(scenario.nums[i]),
        contact:async()=>{const p=await sessionCall('person',{...activeCase(),idx:0,op:'contact',path:'contact'});
          return {...p,role:scenario.patients?.[0]?.role||'Fahrer'}},
-       photo:async i=>{const blob=await media(scenario.media[i]);return epoch===current?make(blob):''},
-       zoom:img=>{if(img){zoom.lastElementChild.className='';zoom.lastElementChild.replaceChildren(img.cloneNode());zoom.showModal()}},
+       disclosure,mark,
+       photo:async i=>{const blob=await media(scenario.media[i]);return {url:epoch===current?make(blob):'',origin:blob.origin}},
+       zoom:img=>{if(img)openZoom(img.closest('.photo'))},
        finish:()=>preview?review:call('finish',activeCase()),
        error:err=>notice(err.message),
        restart:()=>preview?start():run(()=>act(mode+':'+scenario.n))
@@ -191,6 +202,7 @@
    }
    const phaseImage=['trip','work','medic','handover'].includes(s)&&d.phaseImages?.[s];
    if(phaseImage)body='<div id="b3phaseImage"></div>'+body;
+   if(s==='dep')body=disclosure+body;
    const commandStep=commands&&['trip','work'].includes(s);
    if(commandStep)body+='<section class="bc tile" tabindex="-1" id="bc-stage"></section>';
    if(d.medic&&['medic','handover','end','discussion','work','radio'].includes(s))body+=people.transferPanel(s,ambulance());
@@ -205,8 +217,8 @@
      formation.mount($('b3phaseImage'),d.phaseImages,async file=>{
        const blob=await media(file);
        if(id!==epoch)throw Error('Ansicht gewechselt');
-       const img=new Image();img.src=make(blob);await img.decode();return img;
-     },openZoom);
+       const img=new Image();img.dataset.origin=blob.origin;img.src=make(blob);await img.decode();return img;
+     },openZoom,mark);
    }else if(phaseImage)extraPhoto($('b3phaseImage'),phaseImage,title);
    if(commandStep){
      commands.mount($('bc-stage'),{stage:s,guide,people:s==='work'?[...encountered.values()]:[]});
@@ -242,7 +254,7 @@
        if(id!==epoch||!box.isConnected)return;
        const img=new Image();img.src=make(blob);img.alt=alt;
        await img.decode();if(id!==epoch||!box.isConnected)return;
-       box.replaceChildren(img);box.disabled=false;
+       mark(box,blob.origin);box.replaceChildren(img);box.disabled=false;
        box.onclick=()=>openZoom(box);
        const caption=document.createElement('p');caption.className='sub';
        caption.textContent=entry.label+' · Zum Vergrößern antippen';
@@ -258,6 +270,7 @@
    const src=box.querySelector('img,canvas'),copy=src.cloneNode();
    if(src.tagName==='CANVAS')copy.getContext('2d').drawImage(src,0,0);
    zoom.lastElementChild.replaceChildren(copy);
+   mark(zoom.lastElementChild,box.dataset.origin);
    zoom.showModal();
  }
  function showFindings(s,view,data,guide,id){
@@ -325,7 +338,7 @@
     }
     if(epoch!==id)return;
     if(s===0)overview=blob;
-    box.replaceChildren(img);box.disabled=false;box.nextElementSibling.hidden=false;
+    mark(box,blob.origin);box.replaceChildren(img);box.disabled=false;box.nextElementSibling.hidden=false;
     let caption=item.captions[s];
     if(exploring){
       const panel=$('b3findings');
@@ -398,7 +411,12 @@
    if(action==='zoom')return openZoom(root.querySelector('[data-b3="zoom"]'));
    if(action==='clip'){
      const el=$('clip');el.textContent='Film wird geladen …';
-     try{const blob=await media(item.video);if(!el.isConnected)return;const video=document.createElement('video');video.controls=true;video.playsInline=true;video.muted=true;video.src=make(blob);el.replaceChildren(video);video.play().catch(()=>{})}catch(err){el.innerHTML=b('clip','Film erneut laden');throw err}return
+     try{
+       const blob=await media(item.video);if(!el.isConnected)return;
+       const video=document.createElement('video');video.controls=true;video.playsInline=true;video.muted=true;
+       video.setAttribute('aria-label',blob.origin==='ai'?'Übung · KI-generiertes Video':'Übung · Video');
+       video.src=make(blob);el.replaceChildren(video);video.play().catch(()=>{});
+     }catch(err){el.innerHTML=b('clip','Film erneut laden');throw err}return
    }
    if(action==='reported'&&commands&&steps[step]==='radio'){
      attempt.mark('radio:sent','Rückmeldung an die Leitstelle gesprochen');

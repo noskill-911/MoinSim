@@ -22,6 +22,8 @@
    }
    const blob=new Blob(parts,{type:part.type});
    if(blob.size!==part.size||hex(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))!==part.hash)throw new Error('Datei unvollständig. Bitte erneut versuchen.');
+   // The server binds this value to the original digest even for a presentation copy.
+   Object.defineProperty(blob,'origin',{value:part.origin||'unknown'});
    return blob;
  }
  const as64 = b=>new Promise((resolve,reject)=>{const f=new FileReader();f.onload=()=>resolve(f.result.split(',')[1]);f.onerror=reject;f.readAsDataURL(b)});
