@@ -186,6 +186,25 @@ window.mountB3 = function(call){
    (data.editor?'<details><summary>Verwalten</summary><div class="line">'+b('editor:'+x.no,editLabel(x),true)+b('versions:'+x.no,'Versionen')+
     (d&&current?previewLink(x.no,true,'Entwurf'):'')+'</div></details>':'')+'</article>'
  }
+ async function checkCases(host){
+  if(!host||!data?.editor)return;
+  host.textContent='Lagen und Entwürfe werden geprüft …';
+  try{
+   const rows=await call('quality',{});
+   if(!host.isConnected)return;
+   const live=rows.filter(x=>!x.draft),flagged=rows.filter(x=>x.issues.length);
+   const summary=live.length+' freigegeben · '+(rows.length-live.length)+' Entwürfe · '+
+     (flagged.length?flagged.length+' mit Prüfbedarf':'keine technischen Auffälligkeiten');
+   const line=x=>'Lage '+num(x.no)+' · '+(x.draft?'Entwurf ':'')+'V'+x.rev;
+   host.innerHTML='<details'+(flagged.length?' open':'')+'><summary>Qualitätsprüfung · '+e(summary)+'</summary>'+
+    '<p>Geprüft werden Bildzuordnung, Dateien, Personen, Auskünfte und Freigabezeitpunkte. Taktische Plausibilität und Nutzungsrechte bitte gesondert beurteilen.</p>'+
+    flagged.map(x=>'<section class="tile"><strong>'+e(line(x))+'</strong><ul>'+x.issues.map(t=>'<li>'+e(t)+'</li>').join('')+'</ul></section>').join('')+
+    '<details><summary>Alle geprüften Fassungen</summary><ul>'+rows.map(x=>'<li>'+e(line(x))+' · '+x.views+' Hauptansichten · Kontakte '+x.people+' · Hinweise '+x.issues.length+'</li>').join('')+'</ul></details>'+
+    b('quality','Erneut prüfen')+'</details>';
+  }catch{
+   if(host.isConnected)host.innerHTML='<p>Qualitätsprüfung derzeit nicht verfügbar.</p>'+b('quality','Erneut prüfen');
+  }
+ }
  function library(){
   const group=k=>{
    const list=data.cases.filter(c=>c.group===k);
@@ -195,8 +214,10 @@ window.mountB3 = function(call){
     Object.entries({all:'Alle Stände',online:'Online',draft:'In Bearbeitung',review:'Zur Prüfung',archived:'Archiviert'}).map(([v,label])=>'<option value="'+v+'" '+(v===versionFilter?'selected':'')+'>'+label+'</option>').join('')+'</select>':'';
   page('<p>Die Vorschau öffnet die Lage im neuen Tab und belegt keinen Teilnehmerplatz.</p>'+
     '<div class="line msSearch"><input type="search" aria-label="Lagen nach Nummer, Titel oder Bereich filtern" id="b3search" placeholder="Nummer oder Titel der Lage" value="'+e(searchTerm)+'">'+filter+(data.editor?b('new','Neue Lage',true):'')+b('library','Aktualisieren')+'</div>'+
+    (data.editor?'<div class="tile" id="b3quality" aria-live="polite"></div>':'')+
     '<p class="hint" id="b3empty" role="status" hidden>Keine passende Lage. Prüfe Suchbegriff und Filter.</p>'+
     (data.cases.length?group('th')+group('tactic'):'<p class="hint">Noch keine Lagen vorhanden.</p>'))
+  if(data.editor)checkCases($('b3quality'));
   const search=$('b3search');
   search.oninput=()=>{
     searchTerm=search.value;
@@ -253,8 +274,8 @@ window.mountB3 = function(call){
   }
   await load('library');notices(result)
  }
- const checklist=['Personen, Rollen und Sitzpositionen stimmen. Keine zusätzlichen Beteiligten.','Fahrzeuge, Körperhaltung, Anstoß, Spuren und Schäden passen in allen Ansichten zusammen.','Nur vorgegebene Gefahren und Befunde. Die Depesche verrät keine Personenschäden.','Erkennbarkeit auf Smartphone, Beamer und im Druck sowie Nutzungsrechte geprüft.'];
- function checks(){return '<h3>Freigabeprüfung</h3><p>Bei Verkehrsunfällen gilt der <a target="_blank" rel="noopener noreferrer" href="'+e(data.standard)+'">Bildstandard F0524 in Notion</a>.</p>'+checklist.map(t=>'<label><input type="checkbox" class="quality"> '+e(t)+'</label>').join('')}
+ const checklist=['Personen, Rollen, Positionen und verfügbare Kräfte stimmen in jeder Phase.','Fahrzeuge, Schäden und Spuren passen zusammen. Kennzeichen sind unleserlich. Firmen und Orte wurden auf Verwechslungen geprüft.','Befunde und Kontakte erscheinen erst zum vorgesehenen Zeitpunkt. Die Depesche nimmt keine Erkundungsergebnisse vorweg.','Herkunft, Nutzungsrechte und KI-Hinweise geprüft. Details bleiben auf Smartphone, Tablet, Desktop, Beamer und im Druck erkennbar.'];
+ function checks(){return '<h3>Freigabeprüfung</h3><p>Für neue Bilder und Videos gilt der <a target="_blank" rel="noopener noreferrer" href="'+e(data.standard)+'">Bildstandard F0524 in Notion</a>. Die technische Prüfung des gespeicherten Entwurfs steht unter „Lagen &amp; Vorschau“.</p>'+checklist.map(t=>'<label><input type="checkbox" class="quality"> '+e(t)+'</label>').join('')}
  const profiles={affected:'SK B · Betroffen',unaffected:'Nicht betroffen · Exponiert',minor:'SK III · Leicht',urgent:'SK II · Dringlich',critical:'SK I · Kritisch mit Verlauf','critical-steady':'SK I · Kritisch, stabiler Verlauf'};
  function personForm(v,i){
   const k='bp'+i+'-';
@@ -479,6 +500,7 @@ window.mountB3 = function(call){
   if(['courses','files','library'].includes(action))return load(action);
   if(action==='file')return fileDownload(data.files[Number(v)]);
   if(action==='origins')return origins();
+  if(action==='quality')return checkCases($('b3quality'));
   if(action==='create'||action==='edit')return form(c);
   if(action==='savedQR')return savedQR(v);
   if(action==='qr')return qr(c);

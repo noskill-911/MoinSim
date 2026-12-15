@@ -9,7 +9,9 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright');
   await page.goto('https://localhost/');
   for(const name of ['common','admin','work','recon','commands','work-view'])await page.addScriptTag({path:'b3-'+name+'.js'});
   await page.evaluate(()=>{
+    let runs=0;
     const api=async(action,p)=>{
+      if(action==='quality')return [{no:1,rev:4,draft:true,views:2,people:1,issues:runs++?[]:['Bild <b>fehlt</b>']}];
       if(action==='list')return {editor:true,cases:[],courses:[],files:['exercise.html']};
       if(action==='media_report')return [{id:'file',origin:'ai',people:'fictional',cases:[2,8],evidence:'<i>Proof</i>',rights:'open'}];
       if(action==='asset'){
@@ -22,6 +24,11 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright');
     mountB3(api).open();
   });
   const click=k=>page.locator('[data-b3="'+k+'"]').click();
+  await page.waitForSelector('#b3quality details[open]');
+  assert.match(await page.locator('#b3quality').innerText(),/Lage 01 · Entwurf V4/);
+  assert.equal(await page.locator('#b3quality b').count(),0);
+  await click('quality');
+  await page.getByText(/keine technischen Auffälligkeiten/).waitFor();
   await click('files');await click('origins');
   assert.match(await page.locator('#mediaReport').innerText(),/Lage 02, 08 · file · KI-generiert · Prüfung offen/);
   assert.equal(await page.locator('#mediaReport i').count(),0);
