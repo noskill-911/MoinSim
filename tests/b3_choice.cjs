@@ -18,6 +18,7 @@ const {chromium}=require('playwright');
     await page.addScriptTag({path:'b3-overview.js'});
     await page.addScriptTag({path:'b3-review.js'});
     await page.addScriptTag({path:'b3-work.js'});
+    await page.addScriptTag({path:'b3-debrief.js'});
     await page.addScriptTag({path:'b3-dispatch.js'});
     await page.addScriptTag({path:'b3-commands.js'});
     await page.evaluate(()=>{

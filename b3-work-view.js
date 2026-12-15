@@ -16,7 +16,7 @@ window.B3WorkView=function(root,d,api){
  const intro='<p><b>'+e(d.keyword)+' · '+e(d.street)+'</b><br>'+e(d.info)+'</p><p>'+e(d.start)+' · '+e(c.weather)+'</p><p><strong>Florian Hamburg '+e(c.engine)+'</strong> · Stärke '+e(c.strength)+'</p><p>'+e(d.story)+'</p><p>'+e(c.initialText)+'</p><strong>Bereits alarmiert</strong><p>'+e(d.units)+'</p><strong>Letzte Rückmeldung an die RLST</strong><p>'+e(d.radio)+'</p>';
  const recon=B3Recon();
  const forces=B3Overview.board(()=>B3Overview.work(m,c.units));
- const dispatch=B3Dispatch({engine:m});
+ const dispatch=B3Dispatch({engine:m,units:c.units,initial:[d.info,c.initialText,d.radio].filter(Boolean).join(' · ')});
  let patient=null,crew=null,job=null,report='';
  // In the takeover scenario the first crew is already treating the driver.
  function followCrew(){
@@ -91,16 +91,9 @@ window.B3WorkView=function(root,d,api){
  const history=()=>B3Overview.history(m.log.map(x=>({...x,first:clock(x.real),second:'+'+clock(x.sec)})),c.units);
  const summary=()=>B3Overview.lines(history());
  function review(){
-   const gap=m.jobs.filter(j=>![3,4].includes(j.state));
-   const observed=m.jobs.some(j=>j.state===3);
-   const changeIndex=m.log.findIndex(x=>x.kind==='report'&&x.label.includes('Zustandsänderung gemeldet'));
-   const reacted=m.log.slice(changeIndex+1).some(x=>x.label.endsWith('· beauftragt'));
-   return '<h3>Zeitverlauf</h3>'+B3Overview.timeline(history(),'Übungszeit · simulierte Einsatzzeit · Ereignis')+
+   return dispatch.analysis()+'<h3>Zeitverlauf</h3>'+B3Overview.timeline(history(),'Übungszeit · simulierte Einsatzzeit · Ereignis')+
     commands.review()+dispatch.review()+
-    (gap.length?'<p class="hint">Welche offenen Aufträge oder unbestätigten Wirkungen haben Sie übergeben?</p>':'')+
-    (!observed?'<p>Keine Wirkung als bestätigt dokumentiert. Was war erkennbar, was blieb offen?</p>':'')+
     (!m.latest('care')?'<p class="warn">Der Versorgungsauftrag wurde abgelöst. Wer stellte die weitere Betreuung sicher?</p>':'')+
-    (!reacted?'<p>Nach der Zustandsänderung ist kein weiterer Befehl vermerkt. Wie begründen Sie Ihren Entschluss?</p>':'')+
     (!m.radio?'<p>Kein Funkspruch dokumentiert. War die letzte Rückmeldung noch aktuell?</p>':'')+
     '<h3>Fachlicher Abgleich</h3>'+list(feedback.points)+list(feedback.guide.slice(2,5))+'<p><b>Alternative</b> · '+e(feedback.guide[5])+'</p><p class="warn">'+e(feedback.guide[6])+'</p>'+
     '<p>Beurteilen Sie Ihre mündlichen Aussagen selbst. Der Verlauf erfasst nur dokumentierte Aktionen. Auch andere begründete Wege sind möglich.</p>'+
@@ -196,6 +189,7 @@ window.B3WorkView=function(root,d,api){
         m.record('Rückfrage beantwortet · '+questionList[idx],'report');
         if(++idx===questionList.length)m.next();
       }else{
+        if(m.stage==='handover')dispatch.handover();
         m.next();if(m.stage==='questions')questionList=m.questions();
       }
     }else if(m.active()){
@@ -205,10 +199,10 @@ window.B3WorkView=function(root,d,api){
       }else if(key==='ask'){
         const [q,a]=answers.get(Number(arg));asked.add(Number(arg));
         flash=Number(arg)===0&&m.stage==='change'?c.change:'Bei Übernahme · '+a;
-        m.record('Erfragt · '+q,'contact');time=5;
+        m.record('Erfragt · '+q,'contact',false,{fact:flash});time=5;
       }else if(key==='detail'){
         const data=await api.explore(1);if(stopped)return;
-        answers.set('detail',data.findings[0]);panel='detail';m.record('Fahrerplatz kontrolliert','contact');time=5;
+        answers.set('detail',data.findings[0]);panel='detail';m.record('Fahrerplatz kontrolliert','contact',false,{fact:data.findings[0]?.[1]});time=5;
       }else if(key==='summary'){
         if(!canSummarize())return;
         panel='summary';m.record('Erkundung abgeschlossen');
@@ -232,7 +226,7 @@ window.B3WorkView=function(root,d,api){
         if(key==='monitor'){
           patient??=await api.contact();if(stopped)return;
           recon.remember('patient',patient.role||'Fahrer');
-          m.record('Monitor und XABCDE eingesehen','contact');time=5;
+          m.record('Monitor und XABCDE eingesehen','contact',false,{fact:patient.story});time=5;
         }
         panel=key;
       }

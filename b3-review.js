@@ -17,15 +17,16 @@ window.B3Review = function(no,snapshot) {
   ];
   let end,cutoff;
   const now=()=>Math.floor((performance.now()-origin)/1000);
-  function mark(key,label,kind=B3Overview.category(key)){
+  function mark(key,label,kind=B3Overview.category(key),meta={}){
     // Keep callbacks during discussion in case the participant returns to the exercise.
-    if(!events.has(key))events.set(key,{sec:now(),label,kind,busy:snapshot?.()})
+    if(!events.has(key))events.set(key,{key,sec:now(),label,kind,busy:snapshot?.(),meta})
   }
   function time(sec){
     return (sec>=3600?num(Math.floor(sec/3600))+':':'')+num(Math.floor(sec/60)%60)+':'+num(sec%60)
   }
   const stamp=sec=>clock.format(start+1000*sec);
-  const rows=()=>B3Overview.history([...Array.from(events.values()).slice(0,cutoff),{sec:end,label:'Zur Nachbesprechung',kind:'phase'}]
+  const trace=()=>Array.from(events.values()).slice(0,cutoff);
+  const rows=()=>B3Overview.history([...trace(),{sec:end,label:'Zur Nachbesprechung',kind:'phase'}]
     .map(row=>({...row,first:stamp(row.sec),second:'+'+time(row.sec)})));
   function timeline(){
     return '<div class="brOverview">'+[['Beginn',stamp(0)],['Ende',stamp(end)],['Dauer',time(end)]].map(([label,value])=>
@@ -63,5 +64,5 @@ window.B3Review = function(no,snapshot) {
       'Wie sicher beherrschst du diese Lage?',choice?.[1]||'Keine Einschätzung'];
     download(new Blob([lines.join('\r\n')],{type:'text/plain;charset=utf-8'}),'MoinSim-B3-Lage-'+num(no)+'-Reflexion.txt')
   }
-  return {mark,now,remember,timeline,discussion,rating,report,resume(){end=cutoff=undefined}}
+  return {mark,now,trace,remember,timeline,discussion,rating,report,resume(){end=cutoff=undefined}}
 };

@@ -8,9 +8,9 @@ function simulation(config,now=()=>performance.now()){
  let sec=0,stage='work',arrival=Infinity,end=null,radio=0;
  const elapsed=()=>end??Math.floor((now()-origin)/1000);
  let listener;
- function record(label,kind='phase',incoming=false){
+ function record(label,kind='phase',incoming=false,meta={}){
    if(end!==null)return;
-   const entry={real:elapsed(),sec,label,kind,busy:config.units.filter((_,i)=>pendingFor(i).length)};
+   const entry={real:elapsed(),sec,label,kind,meta:{...meta,incoming},busy:config.units.filter((_,i)=>pendingFor(i).length)};
    log.push(entry);
    listener?.(entry,incoming);
  }
@@ -47,18 +47,18 @@ function simulation(config,now=()=>performance.now()){
      record(result,'report',true);return result;
    }
    // A direct reassignment never creates a free interval between the two orders.
-   for(const j of pending){record(line(j)+' · abgelöst','order');j.state=4}
+   for(const j of pending){record(line(j)+' · abgelöst','order',false,{action:'replace',job:j.id});j.state=4}
    let cursor=sec;
    for(const code of unique){
      const j=add(unit,code,'');
      j.start=cursor+5;
      j.due=j.start+config.actions[code][1];
      cursor=j.due;
-     record(line(j)+' · beauftragt','order');
+     record(line(j)+' · beauftragt','order',false,{action:'issue',job:j.id});
    }
    if(note.trim()){
      const j=add(unit,'custom',note.trim().slice(0,200),6);
-     record(line(j)+' · Rückfrage erforderlich. Bitte den freien Auftrag klären.','report',true);
+     record(line(j)+' · Rückfrage erforderlich. Bitte den freien Auftrag klären.','report',true,{action:'issue',job:j.id});
    }
    return '';
  }
@@ -71,13 +71,13 @@ function simulation(config,now=()=>performance.now()){
      j.start=sec+5;j.due=j.start+config.actions[j.code][1];j.state=0;
    }else if(j.state===6)j.state=2;
    else j.state=ok?3:5;
-   record(line(j)+' · '+describe(j),'decision');
+   record(line(j)+' · '+describe(j),'decision',false,{action:'check',job:j.id,state:j.state});
  }
  function cancel(unit){
    if(!active())return;
    for(const j of pendingFor(unit)){
      if(config.keepInitial&&j.due===Infinity)continue;
-     j.state=4;record(line(j)+' · Auftrag aufgehoben','decision');
+     j.state=4;record(line(j)+' · Auftrag aufgehoben','decision',false,{action:'cancel',job:j.id});
    }
  }
  function change(){
@@ -85,14 +85,14 @@ function simulation(config,now=()=>performance.now()){
    stage='change';arrival=sec+config.delay;
    record('Erste Befehlsgebung abgeschlossen');
    const team=latest('care');
-   record((team?config.units[team.unit]+' · ':'')+'Zustandsänderung gemeldet · '+config.change,'report',true);
+   record((team?config.units[team.unit]+' · ':'')+'Zustandsänderung gemeldet · '+config.change,'report',true,{action:'change'});
  }
  function advance(by=Infinity){
    if(!active())return [];
    const messages=[];
-   function notify(message){
+   function notify(message,meta){
      messages.push(message);
-     record(message,'report',true);
+     record(message,'report',true,meta);
    }
    const target=sec+(by===Infinity&&arrival===Infinity&&!jobs.some(j=>open(j)&&isFinite(j.due))?30:by);
    while(active()){
@@ -112,7 +112,7 @@ function simulation(config,now=()=>performance.now()){
        }
        if(j.state===1&&j.due===sec){
          j.state=2;
-         notify(config.units[j.unit]+' an Fahrzeugführer · '+(j.code==='road'?'Verkehrsabsicherung durchgeführt.':'Auftrag ausgeführt · '+j.label));
+         notify(config.units[j.unit]+' an Fahrzeugführer · '+(j.code==='road'?'Verkehrsabsicherung durchgeführt.':'Auftrag ausgeführt · '+j.label),{action:'done',job:j.id});
        }
      }
      if(sec>=arrival){stage='medic';notify('Weitere Kräfte eingetroffen')}
@@ -122,7 +122,7 @@ function simulation(config,now=()=>performance.now()){
  }
  function report(kind,detail){
    if(!active())return;
-   radio++;record('RLST · '+kind+(detail?' · '+detail:''),'report');
+   radio++;record('RLST · '+kind+(detail?' · '+detail:''),'report',false,{action:'radio'});
  }
  function next(){
    if(stage==='medic'){stage='handover';record('Rettungsdienst persönlich eingewiesen','report')}

@@ -472,7 +472,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
       const opening=!get('bpCare');
       if(opening){
         describe(x,data);
-        mark('contact:'+x.idx,'Erstkontakt · '+x.role)
+        mark('contact:'+x.idx,'Erstkontakt · '+x.role,{fact:[data.story,...x.notes].filter(Boolean).join(' · ')})
       }
       dialog.querySelector('fieldset').disabled=false;
       if(path!=='medical'||data.pending||(transferred(x)&&!x.crew))return showAction(x);

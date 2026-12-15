@@ -20,14 +20,14 @@
  let attempt,recon,stopWork,commands,formation,forces,dispatch;
  const encountered=new Map(),revealed=new Set();
  const people=B3People($('bpDialog'),payload=>sessionCall('person',{...payload,no:item.n,rev:item.rev}),
-   (id,label)=>{attempt?.mark(id,label);dispatch?.person(id,label)},idx=>mode==='guide' && recon?.conversation(idx),()=>formation);
+   (id,label,meta)=>{attempt?.mark(id,label,undefined,meta);dispatch?.person(id,label)},idx=>mode==='guide' && recon?.conversation(idx),()=>formation);
  function sessionCall(action,p){
    if(!preview)return call(action,{...activeCase(),...p});
    const token=JSON.parse(read('traumasim:trainer-session')||'null')?.access_token;
    if(!token)throw new Error('Bitte erneut als Ausbilder anmelden.');
    return rpc(action,draftView?{...p,draft:true,token:item.draftToken}:p,token)
  }
- function url(){return location.origin+location.pathname+'?v=21#zugang='+key}
+ function url(){return location.origin+location.pathname+'?v=22#zugang='+key}
  const disclosure='<p class="b3-disclosure">Die dargestellte Einsatzlage ist frei erfunden und dient ausschließlich Ausbildungszwecken. Die als KI-generiert gekennzeichneten Szenenbilder und Videos wurden mithilfe künstlicher Intelligenz erstellt. Eine Darstellung tatsächlicher Schadensereignisse oder eine Zuschreibung von Verantwortlichkeiten an reale Personen oder Unternehmen ist nicht beabsichtigt.</p>';
  function mark(box,origin){
    box.dataset.origin=origin;
@@ -128,7 +128,7 @@
    overview=null;people.reset();
    if(item.group==='th')forces=B3Overview.board(()=>B3Overview.normal(formation,people,dispatch),formation);
    attempt=B3Review(item.n,forces?.snapshot);recon=B3Recon();step=0;steps=['dep'];
-   if(item.group==='th'&&Number(item.n)===10)dispatch=B3Dispatch({rank:formation,people,attempt});
+   if(item.group==='th'&&Number(item.n)===10)dispatch=B3Dispatch({rank:formation,people,attempt,initial:[item.keyword,item.info].filter(Boolean).join(' · ')});
    if(dispatch)commands=B3Commands({record:attempt.mark,dispatch,assistance:people.assistance,
      assign:(role,path,unit)=>people.order(role,path,unit)});
    if(item.group==='th')steps.push('trip');
@@ -189,7 +189,7 @@
      title='Einsatzende';body=task('Schließt euren Einsatz im Wortlaut ab.', ['Ist euer Auftrag erfüllt?','An wen übergebt ihr die Einsatzstelle? Welche Restgefahren nennt ihr?','Ist das Fahrzeug einsatzbereit?','Sprecht die Abschlussmeldung. Endet nur euer Auftrag oder der gesamte Einsatz?'])
    }else if(s==='discussion'){
      dispatch?.freeze();
-     title='Nachbesprechung';body=attempt.discussion()+(commands?dispatch.review()+commands.review():'')+
+     title='Nachbesprechung';body=(dispatch?.analysis()||'')+attempt.discussion()+(commands?dispatch.review()+commands.review():'')+
        '<details><summary>Fragen für das gemeinsame Gespräch</summary>'+list(['Welche Erkenntnis war entscheidend?','Woran erkennt ihr, dass eure Maßnahmen erfolgreich sind?','Was würdet ihr beim nächsten Mal anders machen?'])+'</details>'
    }else{
      title=s===0?(th?'Eintreffphase':'Ausgangslage'):s===1&&d.event?'Lageänderung':th?'Erkundung':'Beurteilung';
@@ -233,7 +233,7 @@
    if(typeof view==='number')loadImage(view,exploring,guide,title);
    else if(s!=='discussion'){
      if(showSummary)$('b3Summary').append(recon.overview());
-     attempt.mark(showSummary?'summary':'step:'+step,title)
+     attempt.mark(showSummary?'summary':'step:'+step,title,undefined,{fact:s==='trip'?d.radio:s==='medic'?d.medic:undefined})
    }
  }
  function media(file){
@@ -309,7 +309,7 @@
      el.ontoggle=()=>{
        if(!el.open||epoch!==id||el.hidden)return;
        const title=rows[i][0],entry=item.phaseImages?.[keys[i]];
-       attempt.mark('ask:'+view+':'+i,'Auskunft · '+title);
+       attempt.mark('ask:'+view+':'+i,'Auskunft · '+title,'contact',{fact:rows[i][1]});
        if(entry)extraPhoto(el,entry,'Detailansicht · '+(el.querySelector('summary').textContent));
        if(i===gate&&locked()){revealed.add(keys[i]);expose()}
      };
@@ -346,13 +346,14 @@
     if(epoch!==id)return;
     if(s===0)overview=blob;
     mark(box,blob.origin);box.replaceChildren(img);box.disabled=false;box.nextElementSibling.hidden=false;
-    let caption=item.captions[s];
+    let caption=item.captions[s],change;
     if(exploring){
       const panel=$('b3findings');
       panel.textContent='Erkundung wird geladen …';
       const data=await explore(view);
       if(epoch!==id)return;
       caption=replaced?'Detailansicht':data.caption;
+      if($('b3change'))change=data.change;
       if($('b3change'))$('b3change').innerHTML=hint(data.change)+(guide?'<p>Welche Aufträge ändert ihr jetzt? Was meldet ihr der Leitstelle?</p>':'');
       showFindings(s,view,data,guide,id);
     }
@@ -361,7 +362,8 @@
 
     if(item.group==='tactic')recon.scene(tools,item,s,guide);
     if(tools.childElementCount)(root.querySelector('#b3findings')||root.querySelector('.nav')).before(tools);
-    attempt.mark('step:'+step,title+' · Bild '+item.n+'.'+view);
+    attempt.mark('step:'+step,title+' · Bild '+item.n+'.'+view,'phase',
+      {arrival:steps[step]===0,view,action:change?'change':undefined,fact:change|| (guide?caption:undefined)});
     next.disabled=false;
    }catch(err){
     if(epoch!==id)return;
@@ -376,7 +378,7 @@
    const recap=document.createElement('div');
    recon.review(recap,mode==='guide');
    people.freeze();
-   show('<div class="tag">SELBSTKONTROLLE · LAGE '+num(item.n)+' · V'+item.rev+' · '+(mode==='guide'?'GEFÜHRT':'PRÜFUNG')+'</div><h2>'+e(item.title||'Auswertung')+'</h2>'+attempt.timeline()+(commands?dispatch.review()+commands.review():'')+hint(g[0])+people.review(f.targets)+'<h3>Entscheidende Beobachtungen</h3>'+list(f.points)+'<h3>Abgleich mit eurem Vorgehen</h3>'+list(g.slice(2,5))+'<p><b>Vertretbare Alternative</b><br>'+e(g[5])+'</p><p class="warn"><b>Kritischer Punkt</b><br>'+e(g[6])+'</p>'+hint(g[7])+attempt.rating(preview))
+   show('<div class="tag">SELBSTKONTROLLE · LAGE '+num(item.n)+' · V'+item.rev+' · '+(mode==='guide'?'GEFÜHRT':'PRÜFUNG')+'</div><h2>'+e(item.title||'Auswertung')+'</h2>'+(dispatch?.analysis()||'')+attempt.timeline()+(commands?dispatch.review()+commands.review():'')+hint(g[0])+people.review(f.targets)+'<h3>Entscheidende Beobachtungen</h3>'+list(f.points)+'<h3>Abgleich mit eurem Vorgehen</h3>'+list(g.slice(2,5))+'<p><b>Vertretbare Alternative</b><br>'+e(g[5])+'</p><p class="warn"><b>Kritischer Punkt</b><br>'+e(g[6])+'</p>'+hint(g[7])+attempt.rating(preview))
    root.querySelector('.brRating').before(recap);
  }
  async function act(cmd){
@@ -446,6 +448,7 @@
      }
      if(step===steps.length-1){const f=preview?review:await call('finish',activeCase());steps=[];return self(f)}
      if(!preview)await call('status',activeCase());
+     if(steps[step]==='handover')dispatch?.handover();
      // A single, explicit completion screen after the last successfully loaded view.
      if(mode==='guide'&&!recon.shown()&&steps[step]===item.media.length-1)showSummary=true;
      else{showSummary=false;step++}

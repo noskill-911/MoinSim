@@ -138,3 +138,24 @@
 .b3 .bdState:is(.s2,.s5,.s6){background:var(--yellow-bg);color:var(--yellow-ink)}
 .b3 .bdState.s3{background:var(--green-bg);color:var(--green-ink)}
 .b3 .bdState.s7{background:var(--red-bg);color:var(--red-ink)}
+.b3 .bfReview{border-top:3px solid var(--blue);margin:1rem 0 1.6rem;padding-top:.45rem;overflow-wrap:anywhere}
+.b3 .bfReview h4{margin:1rem 0 .45rem}
+.b3 .bfMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+.b3 .bfMetrics div{font-weight:600;font-size:.92rem;padding:.7rem;border-radius:var(--radius);background:var(--active-surface)}
+.b3 .bfMetrics b{display:block;color:var(--blue);font-size:1.55rem;font-variant-numeric:tabular-nums;line-height:1.3}
+.b3 .bfReview ul{list-style:none;padding:0;margin:.6rem 0 1rem}
+.b3 .bfReview li{padding:.52rem .1rem;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.b3 .bfReview>ul{border-left:3px solid var(--active-line);padding:0 .7rem}
+.b3 .bfReview li:last-child{border-bottom:0}
+.b3 .bfReview details{padding:0;background:var(--surface)}
+.b3 .bfReview summary{padding:.75rem}
+.b3 .bfReview details[open]{padding:0 .75rem .45rem}
+.b3 .bfReview details[open] summary{margin:0 -.75rem .65rem;background:var(--active-surface)}
+.b3 .bfReview details p:last-child{font-weight:600;margin-bottom:.5rem}
+.b3 .bfReview select{display:block;max-width:100%;width:100%;margin:.3rem 0 .8rem;text-overflow:ellipsis;min-height:44px}
+.b3 .bfReview [data-bf-selected]{display:block;color:var(--blue)}
+@media(max-width:540px){
+ .b3 .bfMetrics{grid-template-columns:1fr;gap:.22rem}
+ .b3 .bfMetrics div{display:flex;align-items:center;padding:.34rem .65rem;gap:.55rem}
+ .b3 .bfMetrics b{font-size:1.16rem;min-width:1.6rem}
+}

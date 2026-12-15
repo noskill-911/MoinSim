@@ -12,7 +12,7 @@ const assert=require('node:assert/strict');
    await p.clock.install();
    await p.setContent('<main class="b3"><section class="panel"><h2>Arbeitsphase</h2><section class="bc" tabindex="-1"></section><div id="review"></div></section></main>');
    for(const name of ['style','b3','b3-work'])await p.addStyleTag({path:name+'.css'});
-   for(const name of ['common','review','work','overview','dispatch','commands','formation','recon','work-view'])await p.addScriptTag({path:'b3-'+name+'.js'});
+   for(const name of ['common','review','work','overview','debrief','dispatch','commands','formation','recon','work-view'])await p.addScriptTag({path:'b3-'+name+'.js'});
    await p.evaluate(()=>{
      const rank=B3Formation(),people={assignments:()=>[],updateOptions(){}};
      const board=B3Overview.board(()=>B3Overview.normal(rank,people,flow),rank);

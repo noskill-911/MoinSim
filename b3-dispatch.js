@@ -5,15 +5,15 @@ window.B3Dispatch=function(options){
   const {engine,rank,people,attempt}=options;
   const e=B3.esc,simulated=!!engine;
   const messages=[],effects=new Map();
-  let m=engine,names,box,timer,expanded=false,origin,seq=0,frozen=false,summary=[];
+  let m=engine,names=options.units,box,timer,expanded=false,origin,seq=0,frozen=false,summary=[],handoff,debrief;
   const seconds=()=>simulated?m.sec:attempt.now();
-  function log(label,kind){
-    if(simulated)m.record(label,kind);
-    else attempt.mark('dispatch:'+seq++,label,kind);
+  function log(label,kind,meta){
+    if(simulated)m.record(label,kind,false,meta);
+    else attempt.mark('dispatch:'+seq++,label,kind,meta);
   }
   function receive(label){
     if(frozen)return;
-    messages.push({label,stamp:m.clock(seconds()),read:false});
+    messages.push({label,stamp:m.clock(seconds()),read:false,sec:seconds()});
     draw();
   }
   function event(entry,incoming){
@@ -24,7 +24,7 @@ window.B3Dispatch=function(options){
         else if(assigned)rank.release(name,'dispatch');
       }
       rank.notify();people.updateOptions();
-      log(entry.label,entry.kind);
+      log(entry.label,entry.kind,entry.meta);
     }
     if(incoming)receive(entry.label);
     else if(!simulated||entry.kind==='decision')draw();
@@ -139,12 +139,12 @@ window.B3Dispatch=function(options){
     let error='';
     if(action==='read'){
       const x=messages[i];if(!x||x.read)return;
-      x.read=true;log('Empfang bestätigt · '+x.label,'decision');
+      x.read=true;x.readAt=seconds();log('Empfang bestätigt · '+x.label,'decision',{action:'ack'});
     }else if(action==='verified'||action==='unclear'){
       const row=contacts().find(x=>x.key===id);
       if(!row?.ready)return;
       const result=action==='verified'?'Wirkung kontrolliert':'Wirkung offen';
-      effects.set(id,result);log(row.label+' · '+result,'decision');
+      effects.set(id,result);log(row.label+' · '+result,'decision',{action:'check',job:id,state:action==='verified'?3:5});
     }else if(action==='cancel'){
       if(!confirm('Alle laufenden Teilaufträge für '+names[i]+' aufheben?'))return;
       m.cancel(i);
@@ -166,9 +166,20 @@ window.B3Dispatch=function(options){
     box.onclick=click;anchor.after(box);
     sync();rank?.notify();draw();schedule();
   }
+  function handover(){
+    sync();
+    // Keep an independent snapshot. Acknowledgements during follow-up questions
+    // and callbacks during reflection must not rewrite the handover.
+    handoff={at:seconds(),events:simulated?m.log.slice():attempt.trace(),
+      jobs:m.jobs.map(j=>({id:j.id,label:m.line(j)+(j.note?' · '+j.note:''),state:j.state,status:m.describe(j)})),
+      people:contacts().map(row=>({...row,status:contactState(row),effect:effects.get(row.key)})),
+      messages:messages.map(x=>({...x}))};
+  }
   function freeze(){
     if(frozen)return;
+    if(!handoff)handover();
     sync();frozen=true;clearTimeout(timer);
+    debrief=B3Debrief({...handoff,units:names,simulated,initial:options.initial});
     summary=[...rows().map(j=>j.label+' · '+j.state),...messages.filter(x=>!x.read).map(x=>'Empfang offen · '+x.label)];
   }
   function review(){
@@ -176,6 +187,7 @@ window.B3Dispatch=function(options){
     return summary.length?'<h3>Auftragsstand bei Abschluss</h3><ul>'+summary.map(s=>'<li>'+e(s)+'</li>').join('')+'</ul>':'';
   }
   return {setup,issue,pendingFor:i=>m.pendingFor(i),occupied:name=>rank.occupied(name),
-    failed(label){log(label,'report');receive(label)},mount,detach,freeze,review,
-    lines:()=>summary.length?['Auftragsstand bei Abschluss',...summary,'']:[],person,receive,duty,checks};
+    failed(label){log(label,'report',{incoming:true});receive(label)},mount,detach,freeze,review,handover,
+    analysis:()=>debrief.html(),
+    lines:()=>[...debrief.lines,...(summary.length?['Auftragsstand bei Abschluss',...summary,'']:[])],person,receive,duty,checks};
 };
