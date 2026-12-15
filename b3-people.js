@@ -66,14 +66,15 @@ window.B3Crew = function(request,receive) {
 };
 
 // One instance per B3 tab. The server verifies the care clock on every reading.
-window.B3People = function(dialog, request, mark, questions) {
+window.B3People = function(dialog, request, mark, questions, roster) {
   'use strict';
   const {esc:e}=B3;
   const labels={unaffected:'Nicht betroffen',affected:'Betroffen',injured:'Verletzt'};
   const paths={affected:'support',unaffected:'end',injured:'medical'};
   const crews=['Angriffstrupp','Wassertrupp','Schlauchtrupp'];
-  const units={medical:crews,support:['Melder',...crews,'Maschinist']};
-  const actions={medical:'Medizinische Erstversorgung eingeleitet',support:'Binden oder Betreuen eingeleitet',end:'Gespräch beenden'};
+  const helpers=['Fahrzeugführer (selbst)','Melder',...crews,'Maschinist'];
+  const units={medical:crews,bind:helpers,support:helpers};
+  const actions={medical:'Medizinische Erstversorgung beauftragt',bind:'Binden eingeleitet',support:'Betreuen eingeleitet',end:'Gespräch beenden'};
   const titles={X:'Blutung',A:'Atemweg',B:'Atmung',C:'Kreislauf',D:'Bewusstsein',E:'Untersuchung'};
   const metrics=[['h','Puls','/min',25],['o','SpO₂','%',25],['r','AF','/min',40],['g','GCS','/15',45],['s','Blutdruck','mmHg',70]];
   const time=s=>[Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':');
@@ -109,20 +110,20 @@ window.B3People = function(dialog, request, mark, questions) {
       mark('end:'+active.idx,'Gespräch beendet · '+active.role);
       return close()
     }
-    if(cmd==='ask'||cmd==='cancel'){
-      get('bpAssign').hidden=true;
-      get('bpAsk').hidden=cmd==='ask';get('bpConfirm').hidden=cmd!=='ask';
-      get(cmd==='ask'?'bpYes':'bpAsk').focus()
+    if(cmd==='ask')ask(button.dataset.path);
+    if(cmd==='cancel'){
+      showAction(active);
+      get('bpCare').querySelector('[data-path="'+button.dataset.path+'"]')?.focus();
     }
     if(cmd==='confirm'){
       get('bpConfirm').hidden=true;
       get('bpAssign').hidden=false;
       get('bpAssign').querySelector('button').focus();
     }
-    if(cmd==='assign')refresh('care',button.dataset.unit);
+    if(cmd==='assign')refresh('care',button.dataset.unit,button.dataset.path);
     if(cmd==='retry')refresh(initialOp(active))
   });
-  function freeze(){entries.forEach(x=>{x.frozen=true;x.crew?.stop()})}
+  function freeze(){entries.forEach(x=>{x.frozen=true;x.crew?.stop();clearInterval(x.countdown);clearTimeout(x.handoff)})}
   function reset(){
     close();freeze();entries=[]
   }
@@ -137,13 +138,15 @@ window.B3People = function(dialog, request, mark, questions) {
   }
   function linkBody(x){
     const lines=[];
-    if(x.units.support)lines.push('Betreut durch '+x.units.support);
-    if(x.units.medical){
+    if(!x.crew&&x.units.bind)lines.push('Gebunden durch '+x.units.bind);
+    if(!x.crew&&x.units.support)lines.push('Betreut durch '+x.units.support);
+    if(x.crew){
       lines.push('Medizinisch erstversorgt durch '+x.units.medical);
       lines.push(x.report?'Trupprückmeldung · '+x.report:'Rückmeldung ausstehend');
     }
-    const action=x.units.medical?'Monitor öffnen':lines.length?'Kontakt öffnen':labels[x.choice]||'Ansprechen';
-    return lines.map(line=>'<span>'+e(line)+'</span>').join('')+'<strong>'+e(action)+'</strong>';
+    const action=x.crew?'Monitor öffnen':x.due||lines.length?'Kontakt öffnen':labels[x.choice]||'Ansprechen';
+    const wait=x.due?'<span id="b3wait'+x.idx+'">'+e(responding(x))+'</span>':'';
+    return lines.map(line=>'<span>'+e(line)+'</span>').join('')+wait+'<strong>'+e(action)+'</strong>';
   }
   function updateLinks(){
     for(const x of entries){
@@ -182,28 +185,97 @@ window.B3People = function(dialog, request, mark, questions) {
     if(x!==active||!get('bpReport')||!x.tickets.medical)return;
     const node=get('bpReport');
     node.hidden=false;
-    node.textContent=x.units.medical+(x.report?' meldet · '+x.report:' · Erstversorgung läuft. Rückmeldung steht aus.');
+    node.textContent=x.due?responding(x):x.units.medical+(x.report?' meldet · '+x.report:' · Erstversorgung läuft. Rückmeldung steht aus.')+
+      (x.released?.length?' · Bei Übernahme freigegeben · '+x.released.join(', '):'');
     node.className=x.report?'hint':'sub';
+  }
+  const bridge=['Melder','Fahrzeugführer (selbst)'];
+  const unitKey=(x,path)=>'person:'+x.idx+':'+path;
+  const remaining=x=>time(Math.max(0,Math.ceil((x.due-Date.now())/1000)));
+  const responding=x=>x.units.medical+(x.due>Date.now()?' · Übernahme in '+remaining(x):' · Übernahme wird abgefragt …');
+  function optionsFor(x,path){
+    if(path==='medical')return crews;
+    return x.choice==='injured'||x.tickets.medical?bridge:helpers;
+  }
+  function updateOptions(){
+    const box=get('bpAssign');
+    if(!box||!active||active.starting)return;
+    for(const button of box.querySelectorAll('[data-unit]')){
+      const unit=button.dataset.unit;
+      const busy=roster?.()?.occupied(unit);
+      button.disabled=!!busy;
+      button.textContent=unit+(busy?' · im Einsatz':'');
+    }
+  }
+  function waitForCrew(x,seconds){
+    x.due=Date.now()+seconds*1000;
+    clearInterval(x.countdown);
+    clearTimeout(x.handoff);
+    x.countdown=setInterval(()=>{
+      if(x===active&&get('bpReport'))report(x);
+      const note=document.getElementById('b3wait'+x.idx);
+      if(note)note.textContent=responding(x);
+    },1000);
+    async function check(){
+      if(x.frozen||!x.due)return;
+      try{
+        const data=await request({idx:x.idx,op:'monitor',...x.tickets.medical});
+        if(x.frozen||!x.due)return;
+        if(data.pending)return waitForCrew(x,data.pending);
+        if(!data.monitor)throw Error('Keine Rückmeldung');
+        takeover(x,data);
+        if(x===active&&get('bpCare'))showAction(x);
+      }catch{
+        if(!x.frozen&&x.due){
+          x.handoff=setTimeout(check,5000);
+          if(active===x&&get('bpReport'))get('bpReport').textContent='Übernahme wird erneut abgefragt …';
+        }
+      }
+    }
+    x.handoff=setTimeout(check,seconds*1000);
+  }
+  function takeover(x,data){
+    if(x.frozen||x.crew)return;
+    clearInterval(x.countdown);clearTimeout(x.handoff);x.due=null;
+    const unit=x.units.medical;
+    x.released=[];
+    for(const path of ['bind','support']){
+      const helper=x.units[path];
+      if(!helper)continue;
+      roster?.()?.release(helper,unitKey(x,path));
+      if(!roster?.()?.occupied(helper))x.released.push(helper);
+    }
+    const message=x.released.length?' · Wieder frei · '+x.released.join(', '):'';
+    mark('takeover:'+x.idx,unit+' übernimmt die Erstversorgung · '+x.role+message);
+    x.crew=B3Crew(p=>request({...p,idx:x.idx,...x.tickets.medical}),label=>{
+      x.report=label;
+      mark('triage:'+x.idx,unit+' meldet · '+x.role+' · '+label);
+      report(x);updateLinks();
+    });
+    x.crew.observe(data);
+    report(x);updateLinks();updateOptions();
   }
   function startCare(x,path,unit){
     if(x.starting)return x.starting;
-    x.starting=request({idx:x.idx,op:'care',path}).then(data=>{
+    const medical=path==='medical';
+    const route=medical?'dispatch':'support';
+    const rank=roster?.(),key=unitKey(x,path);
+    if(rank?.occupied(unit))throw Error('Diese Funktion ist bereits im Einsatz.');
+    rank?.assign(unit,key);
+    x.starting=Promise.resolve().then(()=>request({idx:x.idx,op:'care',path:route})).then(data=>{
       if(!entries.includes(x)||x.frozen)return data;
-      x.tickets[path]={at:data.at,proof:data.proof};
+      if(!medical&&x.crew){rank?.release(unit,key);return data}
+      x.tickets[path]={at:data.at,proof:data.proof,path:route};
       x.units[path]=unit;
       mark(path+':'+x.idx,unit+' · '+actions[path]+' · '+x.role);
-      if(path==='medical'){
-        x.crew=B3Crew(p=>request({...p,idx:x.idx}),label=>{
-          x.report=label;
-          mark('triage:'+x.idx,unit+' meldet · '+x.role+' · '+label);
-          report(x);updateLinks();
-        });
-        x.crew.observe(data);
+      if(medical){
+        if(data.pending)waitForCrew(x,data.pending);
+        else takeover(x,data);
         report(x);
       }
       updateLinks();
       return data;
-    }).finally(()=>{x.starting=null});
+    }).catch(err=>{rank?.release(unit,key);throw err}).finally(()=>{x.starting=null;updateOptions()});
     return x.starting;
   }
   async function order(role,path,unit){
@@ -211,9 +283,10 @@ window.B3People = function(dialog, request, mark, questions) {
     const matches=entries.filter(x=>x.role===role);
     if(matches.length!==1)return false;
     const x=matches[0];
-    if(x.starting)await x.starting;
+    while(x.starting)await x.starting;
     if(!entries.includes(x)||x.frozen)return false;
     if(x.tickets[path])return x.units[path]===unit;
+    if(x.crew||!optionsFor(x,path).includes(unit)||roster?.()?.occupied(unit))return false;
     await startCare(x,path,unit);
     if(active===x&&get('bpCare'))showAction(x);
     return true;
@@ -222,19 +295,26 @@ window.B3People = function(dialog, request, mark, questions) {
     stop();
     get('bpError').hidden=true;
     const path=paths[x.choice],box=get('bpCare');
-    if(!path){box.innerHTML='<p>Wähle eine Einordnung für den nächsten Schritt.</p>';return}
-    if(path==='end'){box.innerHTML='<button type="button" data-person="end">'+actions.end+'</button>';return}
-    if(x.tickets[path]){
-      if(path==='support')box.innerHTML='<p class="good">'+actions.support+' · '+e(x.units.support)+'</p>';
-      else{box.textContent='Monitor wird geladen …';refresh('monitor')}
-      return
+    if(x.crew){
+      box.textContent='Monitor wird geladen …';refresh('monitor');return
     }
-    box.innerHTML='<button type="button" data-person="ask" id="bpAsk">'+actions[path]+'</button>'+
-      '<div id="bpConfirm" hidden><p>'+(path==='support'?'Habt ihr das Binden oder Betreuen eingeleitet?':'Haben zwei Einsatzkräfte die medizinische Erstversorgung eingeleitet?')+'</p>'+
-      '<div class="line"><button type="button" data-person="confirm" id="bpYes">Ja, bestätigen</button><button type="button" data-person="cancel" class="action-secondary">Abbrechen</button></div></div>'+
-      '<div id="bpAssign" hidden><p><strong>Wer übernimmt '+(path==='medical'?'die medizinische Erstversorgung':'das Binden oder Betreuen')+'?</strong></p><div class="line">'+
-      units[path].map(unit=>'<button type="button" data-person="assign" data-unit="'+unit+'">'+unit+'</button>').join('')+
-      '<button type="button" data-person="cancel" class="action-secondary">Abbrechen</button></div></div>'
+    if(!path&&!x.due){box.innerHTML='<p>Wähle eine Einordnung für den nächsten Schritt.</p>';return}
+    if(path==='end'&&!x.due){box.innerHTML='<button type="button" data-person="end">'+actions.end+'</button>';return}
+    const choices=['bind','support'];
+    if(path==='medical'&&!x.due)choices.push('medical');
+    box.innerHTML='<div class="line">'+choices.map(key=>x.tickets[key]?
+      '<p class="good">'+actions[key]+' · '+e(x.units[key])+'</p>':
+      '<button type="button" data-person="ask" data-path="'+key+'">'+(key==='medical'?'Medizinische Erstversorgung einleiten':actions[key])+'</button>').join('')+'</div>';
+  }
+  function ask(path){
+    const task={bind:'das Binden',support:'das Betreuen',medical:'die medizinische Erstversorgung'}[path];
+    const question=path==='medical'?'Habt ihr die medizinische Erstversorgung befohlen? Der Trupp übernimmt nach einer Minute.':'Habt ihr '+task+' eingeleitet?';
+    const cancel='<button type="button" data-person="cancel" data-path="'+path+'" class="action-secondary">Abbrechen</button>';
+    get('bpCare').innerHTML='<div id="bpConfirm"><p>'+question+'</p>'+
+      '<div class="line"><button type="button" data-person="confirm" id="bpYes">Ja, bestätigen</button>'+cancel+'</div></div>'+
+      '<div id="bpAssign" hidden><p><strong>Wer übernimmt '+task+'?</strong></p><div class="line">'+
+      optionsFor(active,path).map(unit=>'<button type="button" data-person="assign" data-path="'+path+'" data-unit="'+unit+'">'+unit+'</button>').join('')+cancel+'</div></div>';
+    updateOptions();get('bpYes').focus();
   }
   function buildMonitor(){
     get('bpCare').innerHTML='<section class="bpMonitor" aria-label="Patientenmonitor"><div class="bpHeadline"><strong>Monitor</strong><span>Seit Erstversorgung <time id="bpTime"></time></span></div>'+
@@ -264,13 +344,14 @@ window.B3People = function(dialog, request, mark, questions) {
     };
     clearInterval(tick);clock();tick=setInterval(clock,1000)
   }
-  async function refresh(op,unit){
+  async function refresh(op,unit,action){
     const x=active;
-    if(op==='care'&&(!units[paths[x?.choice]]?.includes(unit)||x.starting||x.tickets[paths[x.choice]]))return;
+    if(!x||!dialog.open)return;
+    if(op==='care'&&(!optionsFor(x,action).includes(unit)||x.starting||x.crew||x.tickets[action]||
+        (action==='medical'?x.choice!=='injured':!x.due&&!['injured','affected'].includes(x.choice))))return;
     const id=++serial;
     clearTimeout(timer);
-    if(!x||!dialog.open)return;
-    const path=op==='contact'?'contact':op==='monitor'?'medical':paths[x.choice];
+    const path=op==='contact'?'contact':op==='monitor'?'medical':action;
     if(op==='care'&&get('bpYes')){
       dialog.querySelector('fieldset').disabled=true;
       get('bpCare').querySelectorAll('button').forEach(b=>b.disabled=true)
@@ -287,7 +368,9 @@ window.B3People = function(dialog, request, mark, questions) {
         mark('contact:'+x.idx,'Erstkontakt · '+x.role)
       }
       dialog.querySelector('fieldset').disabled=false;
-      if(op==='contact'||path==='support')return showAction(x);
+      if(path!=='medical'||data.pending)return showAction(x);
+      if(!data.monitor)throw Error('Monitor nicht verfügbar. Bitte erneut laden.');
+      if(!x.crew)takeover(x,data);
       get('bpCare').removeAttribute('aria-live');
       if(op==='monitor'&&data.triage)x.crew?.observe(data);
       paint(data);
@@ -315,6 +398,8 @@ window.B3People = function(dialog, request, mark, questions) {
   });
   function performed(x){
     const done=Object.keys(x.tickets).map(path=>x.units[path]+' · '+actions[path]);
+    if(x.due)done.push('Übernahme ausstehend');
+    if(x.crew)done.push('Erstversorgung übernommen'+(x.released.length?' · Freigegeben · '+x.released.join(', '):''));
     if(x.ended)done.push('Gespräch beendet');
     return done.join(' · ')||'Keine Aktion bestätigt'
   }

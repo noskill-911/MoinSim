@@ -34,6 +34,9 @@ with live as (
  else body->>'group'<>'th' or body ? 'phase' end
  union all select no,rev,'Mehrere Freigaberegeln für dieselbe Ansicht' from links
  where reveal group by no,rev,split_part(slot,':',2) having count(*)>1
+ union all select no,rev,'Mannschaftsbild unvollständig' from links
+ where slot in ('work','work:front','work:back') group by no,rev
+ having bool_or(slot like 'work:%') and count(*)<>3
  union all select no,rev,'Anfahrtsbild fehlt' from live l where body->>'group'='th' and not body ? 'phase'
  and not exists(select from links p where p.no=l.no and p.slot='trip')
 )

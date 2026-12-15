@@ -291,7 +291,7 @@ window.mountB3 = function(call){
    form.elements.group.onchange=update;form.elements.n.oninput=update;update()
  }
  function imageSettings(x){
-   const entries=Object.entries(x?.phaseImages||{});
+   const entries=Object.entries(x?.phaseImages||{}).filter(([slot])=>!slot.startsWith('work:'));
    if(!entries.length)return '';
    const names={trip:'Anfahrt',work:'Arbeitsphase',medic:'Rettungsdienst',handover:'Übergabe'};
    return '<details id="b3ImageSettings"><summary>Phasenbilder · '+entries.length+'</summary>'+
@@ -411,7 +411,7 @@ window.mountB3 = function(call){
   if(clip?.size)d.video=await upload(clip);else if(!form.has('removevideo')&&old?.video)d.video=old.video;
   const no=Number(get('n')),live=mode==='publish',review=mode==='review';
   const base=draft?versionArgs(draft):{no,rev:0,token:null};
-  const imageDecisions=Object.fromEntries(Object.keys(draft?.phaseImages||{}).map(slot=>[slot,get('image-'+slot)]));
+  const imageDecisions=Object.fromEntries(Object.keys(draft?.phaseImages||{}).map(slot=>[slot,get('image-'+(slot.startsWith('work:')?'work':slot))]));
   if(Object.entries(imageDecisions).some(([slot,v])=>v==='remove'&&draft.phaseImages[slot].reveal)
      && !confirm('Ohne dieses Bild sind Personen und Auskünfte der Ansicht sofort sichtbar. Freigaberegel wirklich entfernen?'))return;
   try{

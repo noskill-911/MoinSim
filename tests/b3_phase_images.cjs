@@ -10,10 +10,11 @@ const slots={1:'view:3',2:'view:3',3:'finding:2:1',5:'finding:1:1',6:'finding:2:
 function fixture(no){
  const nums=no===5?[1,3]:[1,2,3],imgs={trip:image('trip')};
  if(slots[no])imgs[slots[no]]=image('detail',no===6);
+ if(no===2)imgs.handover={...image('officerB'),label:'Übergabe an den B-Dienst'};
  if(no===10)Object.assign(imgs,{medic:image('medic'),handover:image('handover')});
  return {no,rev:1,nums,imgs,people:[{idx:0,role:'Person A',view:2}],zoom:[0,0,no<3?no:0],
    findings:nums.flatMap(v=>[['Frage A','Antwort A',v],['Frage B','Antwort B',v]]),
-   captions:nums.map(v=>'Ansicht '+v),medic:no===10?'Einweisen':null,handover:'Übergeben'};
+   captions:nums.map(v=>'Ansicht '+v),medic:no===10?'Einweisen':null,handover:no===2?null:'Übergeben'};
 }
 const fixtures=Array.from({length:10},(_,i)=>fixture(i+1));
 const images=new Map();
@@ -125,6 +126,14 @@ if(process.env.B3_MEDIA_DIR){
          }
          break;
        }
+     }
+     if(n===2){
+       if(mode==='guide'){await next();await ready()}
+       await next();await ready();
+       assert.equal(await page.locator('#b3main ol li').count(),mode==='guide'?3:0);
+       assert.doesNotMatch(await page.innerText('#b3main'),/Alarmstichworterhöhung|Reicht THK/);
+       await next();await zoom('#b3phaseImage .photo');
+       assert.match(await page.innerText('#b3main'),/Der B-Dienst trifft ein/);
      }
      if(n===10){
        if(mode==='guide'){

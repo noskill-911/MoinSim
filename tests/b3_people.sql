@@ -73,6 +73,21 @@ begin
        if not (v->'monitor' ?& array['h','o','r','g','s','d']) or not (v->'findings' ?& array['X','A','B','C','D','E']) then raise exception 'missing readings % %',i,j;end if;
      end if;
    end loop;
+   token:=public.moinsim_b3('person',p||'{"op":"care","path":"dispatch"}');
+   if token->>'pending' is distinct from '60' or token ?| array['monitor','triage','findings'] then raise exception 'early dispatch';end if;
+   foreach t in array array[59,60,85,89,90] loop
+     tm:=floor(extract(epoch from clock_timestamp())*1000)-t*1000;
+     select encode(extensions.hmac(concat_ws('/',actor,i,c->>'rev',j,tm,'dispatch'),secret,'sha256'),'hex') into sig from moinsim_b3.clock_key;
+     v:=public.moinsim_b3('person',p||jsonb_build_object('op','monitor','path','dispatch','at',tm,'proof',sig));
+     if t<60 then
+       if v ?| array['monitor','triage','findings'] or v->>'pending' is distinct from '1' then raise exception 'early takeover';end if;
+     elsif v ? 'pending' or not v ? 'monitor' or (v->>'elapsed')::int is distinct from (t-60)
+       or (v->'monitor' ? 'h')<>(t>=85) or (v ? 'triage')<>(t>=90) then raise exception 'takeover timing % % %',i,j,t;end if;
+   end loop;
+   begin
+     perform public.moinsim_b3('person',p||token||'{"op":"monitor","path":"medical"}');
+     raise exception 'dispatch clock bypass';
+   exception when raise_exception then if sqlerrm<>'Versorgung bitte erneut bestätigen.' then raise;end if;end;
    -- Compatibility with clients that opened before this update.
    v:=public.moinsim_b3('person',p||'{"op":"contact"}');
    if not (v ?& array['name','age','story']) or v ?| array['monitor','findings','at','profile'] then raise exception 'contact % %',i,j;end if;

@@ -17,10 +17,10 @@
  const draftView=!!preview&&params.get('draft')==='1';
  function activeCase(){return {no:item.n,rev:item.rev,attempt:item.attempt}}
  const call=(action,args={})=>rpc(action,{...args,key});
- let attempt,recon,stopWork,commands;
+ let attempt,recon,stopWork,commands,formation;
  const encountered=new Map(),revealed=new Set();
  const people=B3People($('bpDialog'),payload=>sessionCall('person',{...payload,no:item.n,rev:item.rev}),
-   (id,label)=>attempt?.mark(id,label),idx=>mode==='guide' && recon?.conversation(idx));
+   (id,label)=>attempt?.mark(id,label),idx=>mode==='guide' && recon?.conversation(idx),()=>formation);
  function sessionCall(action,p){
    if(!preview)return call(action,{...activeCase(),...p});
    const token=JSON.parse(read('traumasim:trainer-session')||'null')?.access_token;
@@ -29,7 +29,7 @@
  }
  function url(){return location.origin+location.pathname+'#zugang='+key}
  function reset(){
-   stopWork?.();stopWork=null;
+   stopWork?.();stopWork=null;formation?.detach();
    epoch++;people.close();zoom.close();zoom.lastElementChild.replaceChildren();root.querySelectorAll('video').forEach(v=>v.pause());
    while(urls.length)URL.revokeObjectURL(urls.pop());msg.hidden=true;
  }
@@ -96,7 +96,7 @@
  let overview,showSummary=false;
  function start(){
    encountered.clear();revealed.clear();showSummary=false;
-   commands=null;
+   commands=null;formation=B3Formation();
    if(item.phase?.version===1){
      reset();steps=[];overview=null;people.reset();attempt=recon=null;
      const current=epoch,scenario=item;
@@ -114,7 +114,7 @@
      return;
    }
    overview=null;people.reset();attempt=B3Review(item.n);recon=B3Recon();step=0;steps=['dep'];
-   if(item.group==='th'&&Number(item.n)===10)commands=B3Commands({record:attempt.mark,assign:async(role,path,unit)=>{
+   if(item.group==='th'&&Number(item.n)===10)commands=B3Commands({record:attempt.mark,committed:formation.assign,isPerson:role=>[...encountered.values()].includes(role),assign:async(role,path,unit)=>{
      if(![...encountered.values()].includes(role))return;
      const current=attempt;
      try{
@@ -157,13 +157,13 @@
      body='<div id="b3Summary"></div>';
    }else if(commands&&s==='work'){
      title='Erste Arbeitsphase';
-     body=photo(0)+task('Weisen Sie Ihre Mannschaft in die erkundete Lage ein und erteilen Sie Ihre Befehle.', ['Was ist gesichert, was ist noch offen?','Welche Aufgaben haben Vorrang? Welche weiteren Maßnahmen planen Sie?']);
+     body=(d.phaseImages?.work?'<details><summary>Übersicht der Einsatzstelle</summary>'+photo(0)+'</details>':photo(0))+task('Weisen Sie Ihre Mannschaft in die erkundete Lage ein und erteilen Sie Ihre Befehle.', ['Was ist gesichert, was ist noch offen?','Welche Aufgaben haben Vorrang? Welche weiteren Maßnahmen planen Sie?']);
    }else if(commands&&s==='radio'){
      title='Rückmeldung an die Leitstelle';
-     body=task('Geben Sie die Rückmeldung im Wortlaut.', ['Was liegt vor, welche Maßnahmen laufen und welche Kräfte brauchen Sie?', 'Reicht das Einsatzstichwort aus? Fordern Sie eine nötige Erhöhung gesondert an.'])+
+     body=task('Geben Sie der Leitstelle als '+(d.engine||'05-HLF-1')+' eine Rückmeldung im Wortlaut.', ['Was liegt vor, welche Maßnahmen laufen und welche weiteren Kräfte brauchen Sie?'])+
        '<div class="line">'+b('reported','Rückmeldung gesprochen',true)+'</div><p id="bc-radio" role="status" hidden></p>';
    }else if(s==='work'){
-     title='Erste Arbeitsphase';body=task('Führt die erste Arbeitsphase bis zur Rückmeldung durch.', ['Weist die Trupps in Lage, Gefahren und Einsatzziel ein.','Erteilt die Befehle im Wortlaut. Wer soll was, womit, wo und auf welchem Weg tun?','Gebt der Leitstelle als 05-HLF-1 eine Rückmeldung. Was liegt vor, was läuft und welche Kräfte braucht ihr?','Reicht '+(d.keyword||'THK')+' aus? Fordert eine nötige Alarmstichworterhöhung separat an.'])+'<h3>Weitere Arbeitsphasen</h3><p>Was bleibt zu tun? Fasst kurz zusammen, wer die nächsten Maßnahmen übernimmt.</p>'
+     title='Erste Arbeitsphase';body=task('Führt die erste Arbeitsphase bis zur Rückmeldung durch.', ['Weist die Trupps in Lage, Gefahren und Einsatzziel ein.','Erteilt die Befehle im Wortlaut. Wer soll was, womit, wo und auf welchem Weg tun?','Gebt der Leitstelle als '+(d.engine||'05-HLF-1')+' eine Rückmeldung. Was liegt vor, welche Maßnahmen laufen und welche weiteren Kräfte braucht ihr?'])+'<h3>Weitere Arbeitsphasen</h3><p>Was bleibt zu tun? Fasst kurz zusammen, wer die nächsten Maßnahmen übernimmt.</p>'
    }else if(s==='medic'){
      title='Rettungsdienst einweisen';body=task(d.medic,[
        'Wo empfangt ihr den Rettungsdienst und wie erreicht er die Einsatzstelle?',
@@ -171,7 +171,8 @@
        'Wie stimmt ihr das weitere Vorgehen ab?'
      ])
    }else if(s==='handover'){
-     title='Übergabe';body=task(d.handover||'Der Führungsdienst trifft ein. Übergebt den Einsatz im Wortlaut.', ['Vorgefundene Lage und Änderungen','Eingeleitete Maßnahmen und bestätigte Wirkung','Offene Maßnahmen und Zuständigkeiten','Verbleibende Gefahren und wirksame Sicherungen','Führung ausdrücklich übergeben und eigenen Auftrag klären.'+(d.medic?'':' Bei Bedarf Rettungsdienst einweisen.')])
+     const service=d.phaseImages?.handover?.label?.match(/\b[BC]-Dienst\b/)?.[0]||'Führungsdienst';
+     title='Übergabe';body=task(d.handover||'Der '+service+' trifft ein. Übergebt den Einsatz im Wortlaut.', ['Vorgefundene Lage und Änderungen','Eingeleitete Maßnahmen und bestätigte Wirkung','Offene Maßnahmen und Zuständigkeiten','Verbleibende Gefahren und wirksame Sicherungen','Führung ausdrücklich übergeben und eigenen Auftrag klären.'+(d.medic?'':' Bei Bedarf Rettungsdienst einweisen.')])
    }else if(s==='end'){
      title='Einsatzende';body=task('Schließt euren Einsatz im Wortlaut ab.', ['Ist euer Auftrag erfüllt?','An wen übergebt ihr die Einsatzstelle? Welche Restgefahren nennt ihr?','Ist das Fahrzeug einsatzbereit?','Sprecht die Abschlussmeldung. Endet nur euer Auftrag oder der gesamte Einsatz?'])
    }else if(s==='discussion'){
@@ -195,7 +196,14 @@
    const complete=guide&&!showSummary&&!recon.shown()&&s===d.media.length-1;
    const label=complete?'Erkundung abschließen':gate?'Entschluss steht':({trip:'Anfahrtsphase',explore:'Erkundung',work:'Erste Arbeitsphase',radio:'Rückmeldung',medic:'Rettungsdienst',handover:'Übergabe',end:'Einsatzende',discussion:'Nachbesprechung'}[next]||(next===undefined?'Abschließen & auswerten':next===0?'Eintreffen':'Weiter erkunden'));
    show('<div class="tag">LAGE '+num(d.n)+' · V'+d.rev+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><h2>'+title+'</h2>'+body+'<div class="nav">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle',guide?'Zur Prüfungssimulation':'Zur geführten Ansicht')));
-   if(phaseImage)extraPhoto($('b3phaseImage'),phaseImage,title);
+   if(s==='work'&&phaseImage&&d.phaseImages['work:front']&&d.phaseImages['work:back']){
+     const id=epoch;
+     formation.mount($('b3phaseImage'),d.phaseImages,async file=>{
+       const blob=await media(file);
+       if(id!==epoch)throw Error('Ansicht gewechselt');
+       const img=new Image();img.src=make(blob);await img.decode();return img;
+     },openZoom);
+   }else if(phaseImage)extraPhoto($('b3phaseImage'),phaseImage,title);
    if(commandStep){
      const targets=s==='work'?['Pkw','Gehweg','Verkaufsraum',...encountered.values()]:s===0?['Pkw','Gehweg']:[];
      commands.mount($('bc-stage'),{stage:s===0?'arrival':s,guide,targets});
@@ -244,7 +252,9 @@
  }
  function openZoom(box){
    zoom.lastElementChild.className=box.className.replace('photo','');
-   zoom.lastElementChild.replaceChildren(box.querySelector('img').cloneNode());
+   const src=box.querySelector('img,canvas'),copy=src.cloneNode();
+   if(src.tagName==='CANVAS')copy.getContext('2d').drawImage(src,0,0);
+   zoom.lastElementChild.replaceChildren(copy);
    zoom.showModal();
  }
  function showFindings(s,view,data,guide,id){

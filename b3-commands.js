@@ -139,10 +139,10 @@ window.B3Commands = function(options) {
        if(error){const alert=find('[role=alert]');alert.hidden=false;alert.textContent=error;alert.scrollIntoView({block:'nearest'});return}
        const text=[phase,units[unit],tasks.map(k=>labels[k]).join(' → '),...fields.map(([name],i)=>opts[i]?name+' – '+opts[i]:''),note.trim()].filter(Boolean).join(' · ');
        history.push(text);mark('Dokumentiert · '+text);
-       if(stage==='work'&&options.assign&&opts[1]){
-         const path=tasks.includes('care')?'medical':tasks.some(k=>k==='bind'||k==='support')?'support':null;
-         if(path)options.assign(opts[1],path,units[unit]);
-       }
+       const individual=stage==='work'&&options.isPerson?.(opts[1]);
+       const careTasks=individual?tasks.filter(k=>['bind','support','care'].includes(k)):[];
+       for(const task of careTasks)options.assign(opts[1],task==='care'?'medical':task,units[unit]);
+       if(!careTasks.length||tasks.length!==careTasks.length)options.committed?.(units[unit]);
        drafts.delete(stage);draft=blank();
        if(afterOrder)afterOrder(unit);
        else {draw('home');host.insertAdjacentHTML('afterbegin','<p role="status">Auftrag vermerkt · '+e(units[unit])+'</p>')}

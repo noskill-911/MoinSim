@@ -24,12 +24,13 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      if(op==='case'){
        const test=cases.find(t=>t.no===p.no);
        const nums=p.no===10?[1,2,3]:[1,2];
-       result={...test,n:p.no,media:nums.map(String),nums,captions:['Start'],story:p.no===22?'Frau im Rollstuhl und ein Mann':'Menschenleer',
+       const phaseImages=p.no===10?{work:{file:'truck'},'work:front':{file:'front'},'work:back':{file:'back'},handover:{file:'officer',label:'Übergabe an den C-Dienst'}}:{};
+       result={...test,n:p.no,phaseImages,media:nums.map(String),nums,captions:['Start'],story:p.no===22?'Frau im Rollstuhl und ein Mann':'Menschenleer',
          facts:p.no===20?'Der Betreiber bestätigt den Zugang.':'Weitere Informationen',attempt:{mode:p.mode},endAtHandover:true};
      }
      if(op==='asset')result=asset;
      if(op==='explore')result={caption:'Bild',findings:p.view===1?[['Verkäuferin ansprechen','Hinweis beim Kontakt'],['Umfeld prüfen','Details']]:[],people:[{idx:p.view-1,role:roles[p.view-1]}]};
-     if(op==='person')result={age:31,name:'Test',story:'Ich bin hier.',...(p.op==='care'?{at:1,proof:'test',elapsed:0,monitor:{},findings:{}}:{})};
+     if(op==='person')result={age:31,name:'Test',story:'Ich bin hier.',...(p.op!=='contact'?{at:1,proof:'test',pending:60}:{})};
      if(op==='finish')result={guide:Array(8).fill('Abgleich'),points:[],targets:[]};
      return r.fulfill({json:result});
    }
@@ -108,6 +109,9 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      for(let i=0;i<12 && !await count('.brRating');i++){
        if(!guided)assert.equal(await count('.b3-checklist'),0);
        await next();
+       if(await page.locator('h2').first().textContent()==='Übergabe'){
+         assert.match(await page.innerText('#b3main'),/Der C-Dienst trifft ein/);
+       }
        if(await count('#b3Summary')){
          assert(guided);summaries++;
          assert.equal(await count(points+'[open] input'),7);
@@ -117,6 +121,10 @@ const fs=require('node:fs'),crypto=require('node:crypto');
        }else if(!await count('.brRating'))assert.equal(await count(points),0);
        if(await count('#bc-stage')&&await page.locator('h2').first().textContent()==='Erste Arbeitsphase'){
          assert.equal(summaries,guided?1:0);
+         await page.waitForSelector('#b3phaseImage canvas');
+         assert.match(await page.innerText('#b3phaseImage'),/7 von 8/);
+         await page.click('#b3phaseImage button');await page.waitForSelector('#b3zoom canvas');
+         await page.click('#b3zoom button');
          await command('brief');await command('unit');await command('to:3');await command('spoken');
          assert.equal(await count('[name=wpTask]'),27);
          assert.match(await page.locator('[data-part="1"]').textContent(),/Ersthelfer/);
@@ -130,9 +138,10 @@ const fs=require('node:fs'),crypto=require('node:crypto');
          await page.check('[value=care]');
          await page.selectOption('[data-part="1"]',{label:'Lkw-Fahrer'});
          await command('submit');
-         await page.waitForSelector('#b3person1 strong:text("Monitor öffnen")');
-         assert.match(await page.innerText('#b3person1'),/Medizinisch erstversorgt durch Angriffstrupp/);
-         await open(1);await page.waitForSelector('.bpMonitor');await close();
+         await page.waitForSelector('#b3wait1');
+         assert.match(await page.innerText('#b3person1'),/Angriffstrupp · Übernahme in/);
+         assert.match(await page.innerText('#b3phaseImage'),/3 von 8/);
+         await open(1);await page.waitForSelector('#bpReport');assert.equal(await count('.bpMonitor'),0);await close();
        }
      }
      assert.equal(await count('.brRating'),1);
