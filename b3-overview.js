@@ -8,20 +8,20 @@ window.B3Overview=(()=>{
   const count=names=>names.reduce((sum,name)=>sum+size(name),0);
   const clock=s=>[Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':');
 
-  function normal(rank,people){
+  function normal(rank,people,dispatch){
     return units.map(name=>{
-      const duties=rank.reasons(name).map(key=>key.startsWith('person:')?people.duty(key):
+      const duties=rank.reasons(name).map(key=>key==='dispatch'?dispatch.duty(name):key.startsWith('person:')?people.duty(key):
         {label:key.replace(/^command:?/,'')||'Auftrag dokumentiert'});
       const due=Math.max(...duties.map(d=>d.due??Infinity));
       return {name,busy:!!duties.length,confirmed:duties.some(d=>!d.pending),
-        labels:duties.map(d=>d.label),waiting:duties.some(d=>d.waiting||d.due),
+        labels:[...duties.map(d=>d.label),...(dispatch?.checks(name)||[])],waiting:duties.some(d=>d.waiting||d.due),
         left:Number.isFinite(due)?Math.max(0,Math.ceil((due-Date.now())/1000)):null};
     });
   }
   function work(m,names){
     return names.map((name,i)=>{
       const jobs=m.pendingFor(i);
-      const due=Math.max(...jobs.map(j=>j.state===6?Infinity:j.due));
+      const due=Math.max(...jobs.map(j=>j.state>=6?Infinity:j.due));
       const checks=m.jobs.filter(j=>j.unit===i&&[2,5].includes(j.state));
       return {name,busy:!!jobs.length,labels:[
         ...jobs.map(j=>j.label+' · '+m.describe(j)),

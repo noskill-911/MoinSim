@@ -1,7 +1,7 @@
-// Tab-local speaking and documentation flow. Only the work phase has a simulation.
+// Tab-local speaking and documentation flow for both clocks.
 window.B3Commands = function(options) {
  'use strict';
- const {record,engine,config,afterOrder}=options;
+ const {record,engine,config,afterOrder,dispatch}=options;
  const e=B3.esc;
  const units=config?.units || ['Melder','Maschinist','Angriffstrupp','Wassertrupp','Schlauchtrupp'];
  const fireLevels=['fire','fireDouble','fireTriple'];
@@ -20,6 +20,7 @@ window.B3Commands = function(options) {
  ];
  const defaults=Object.assign({},...groups.map(g=>g[1]));
  const labels=config?Object.fromEntries(Object.entries(config.actions).map(([k,v])=>[k,v[0]])):defaults;
+ dispatch?.setup(units,labels);
  const extra=Object.keys(labels).filter(k=>!Object.hasOwn(defaults,k));
  if(extra.length)groups.push(['Weitere Aufträge',Object.fromEntries(extra.map(k=>[k,labels[k]]))]);
  const briefings={
@@ -50,7 +51,7 @@ window.B3Commands = function(options) {
    let state=open||'home';
    const blank=()=>({unit:null,tasks:[],opts:[],person:'',note:'',replace:false,spoken:false});
    let draft=drafts.get(stage)||blank();
-   const pending=()=>engine?.jobs.filter(j=>j.unit===draft.unit&&[0,1,6].includes(j.state))||[];
+   const pending=()=>(engine||dispatch)?.pendingFor(draft.unit)||[];
    const find=sel=>host.querySelector(sel);
    const sequence=()=>draft.tasks.map((k,i)=>'<div class="bcRow"><span>'+(i+1)+'. '+e(labels[k])+'</span>'+
      (i?button('up:'+i,'↑'):'')+(i<draft.tasks.length-1?button('down:'+i,'↓'):'')+button('remove:'+i,'×')+'</div>').join('');
@@ -106,7 +107,7 @@ window.B3Commands = function(options) {
        }
      }
      if(!engine&&keys.includes('care')&&people.length){
-       html+='<div class="bcPeople" hidden><small>Person zuordnen (optional)</small><div class="line">'+
+       html+='<div class="bcPeople" hidden><small>Person zuordnen</small><div class="line">'+
          people.map((role,i)=>button('person:'+i,role)).join('')+'</div></div>';
      }
      return html;
@@ -134,7 +135,8 @@ window.B3Commands = function(options) {
      if(state==='check')return '<h3>Was haben Sie angesprochen?</h3><p class="sub">Freiwillige Selbstkontrolle</p>'+
        topics.map((t,i)=>'<label class="bcTopic"><input type="checkbox" data-topic="'+i+'"'+(checks.get(key).has(i)?' checked':'')+'> '+e(t)+'</label>').join('')+
        '<div class="line">'+resume+button('home','Fertig')+'</div>';
-     if(state==='unit')return '<h3>Auftrag an</h3><div class="bcGrid">'+units.map((u,i)=>button('to:'+i,u)).join('')+'</div>'+button('home','Zurück');
+     if(state==='unit')return '<h3>Auftrag an</h3><div class="bcGrid">'+units.map((u,i)=>
+       button('to:'+i,u+(dispatch?.occupied(u)||engine?.pendingFor(i).length?' · gebunden':''))).join('')+'</div>'+button('home','Zurück');
      if(state==='speak')return '<h3>'+e(units[draft.unit])+'</h3>'+
        (pending().length?'<p class="warn">Laufender Auftrag · '+pending().map(j=>e(j.label)).join(' · ')+'</p>':'')+
        '<p>Sprechen Sie Ihren Befehl jetzt im Wortlaut. Es erfolgt keine Tonaufnahme.</p>'+
@@ -162,7 +164,7 @@ window.B3Commands = function(options) {
      else if(x.hasAttribute('data-part')){draft.opts[Number(x.dataset.part)]=x.value;syncHelp()}
      else if(x.id==='wp-replace')draft.replace=x.checked;
    };
-   host.onclick=ev=>{
+   host.onclick=async ev=>{
      const b=ev.target.closest('[data-cmd]');if(!b||b.disabled)return;
      const [act,n]=b.dataset.cmd.split(':'),i=Number(n);
      if(act==='person'){
@@ -194,16 +196,29 @@ window.B3Commands = function(options) {
        const taken=assignedHelp();
        const conflict=tasks.includes('bind')&&(tasks.includes('support')||taken==='support')||
          tasks.includes('support')&&taken==='bind';
-       const error=conflict?'Pro Person ist nur Binden oder Betreuen möglich. Bitte die Auswahl prüfen.':engine?engine.order(unit,tasks,tasks.length?'':note,replace):(!tasks.length&&!note.trim()?'Bitte Auftrag auswählen oder frei ergänzen.':'');
+       const careTasks=person?tasks.filter(k=>personal.includes(k)):[];
+       const error=conflict?'Pro Person ist nur Binden oder Betreuen möglich. Bitte die Auswahl prüfen.':
+         engine?engine.order(unit,tasks,tasks.length?'':note,replace):
+         dispatch?dispatch.issue(unit,tasks,note,replace,careTasks):
+         (!tasks.length&&!note.trim()?'Bitte Auftrag auswählen oder frei ergänzen.':'');
        if(error){const alert=find('[role=alert]');alert.hidden=false;alert.textContent=error;alert.scrollIntoView({block:'nearest'});return}
        const text=[phase,units[unit],tasks.map(k=>labels[k]+(person&&personal.includes(k)?' · '+person:'')).join(' → '),...fields.map(([name],i)=>opts[i]?name+' – '+opts[i]:''),note.trim()].filter(Boolean).join(' · ');
-       history.push(text);
-       const careTasks=person?tasks.filter(k=>personal.includes(k)):[];
-       for(const task of careTasks)options.assign(person,task==='care'?'medical':task,units[unit]);
-       if(!careTasks.length||tasks.length!==careTasks.length){
-         const other=tasks.filter(k=>!careTasks.includes(k)).map(k=>labels[k]);
-         options.committed?.(units[unit],'command:'+([...other,note.trim()].filter(Boolean).join(' → ')));
+       if(careTasks.length){
+         const task=careTasks[0];
+         const buttons=Array.from(host.querySelectorAll('button,input,select')).filter(el=>!el.disabled);
+         buttons.forEach(el=>el.disabled=true);
+         let done=false;
+         try{done=await options.assign(person,task==='care'?'medical':task,units[unit])}
+         catch{ /* Keep the draft and the original assignment for another attempt. */ }
+         finally{buttons.forEach(el=>el.disabled=false)}
+         if(!done){
+           const message=units[unit]+' · '+labels[task]+' · '+person+' · Durchführung nicht bestätigt. Zuständigkeit bei der Person prüfen.';
+           dispatch?.failed(message);
+           const alert=find('[role=alert]');alert.hidden=false;alert.textContent=message;
+           return;
+         }
        }
+       history.push(text);
        mark('Dokumentiert · '+text);
        drafts.delete(stage);draft=blank();
        if(afterOrder)afterOrder(unit);

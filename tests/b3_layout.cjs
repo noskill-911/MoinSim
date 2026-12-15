@@ -81,6 +81,8 @@ const current=()=>fs.readFileSync('b3.html','utf8');
      assert.equal(await roster.count(),1);
      if(!await roster.evaluate(el=>el.open))await roster.locator('summary').click();
    }
+   const dispatch=p.locator('.bdDispatch:visible details');
+   if(await dispatch.count()&&!await dispatch.evaluate(el=>el.open))await dispatch.locator('summary').click();
    const photos=p.locator('#b3main .photo:visible');
    for(const el of await photos.all()){
     await el.locator('img,canvas').waitFor();

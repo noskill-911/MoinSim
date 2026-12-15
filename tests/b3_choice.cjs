@@ -17,6 +17,9 @@ const {chromium}=require('playwright');
     await page.addScriptTag({path:'b3-formation.js'});
     await page.addScriptTag({path:'b3-overview.js'});
     await page.addScriptTag({path:'b3-review.js'});
+    await page.addScriptTag({path:'b3-work.js'});
+    await page.addScriptTag({path:'b3-dispatch.js'});
+    await page.addScriptTag({path:'b3-commands.js'});
     await page.evaluate(()=>{
       window.calls=[];window.historyLog=[];
       const request=async p=>{
@@ -31,13 +34,17 @@ const {chromium}=require('playwright');
       };
       window.formation=B3Formation();
       window.people=B3People(document.querySelector('dialog'),request,(key,label)=>{
-        historyLog.push(label);attempt.mark(key,label)
+        historyLog.push(label);attempt.mark(key,label);dispatch.person(key,label)
       },null,()=>formation);
       window.attach=()=>{
         window.board?.detach();
+        window.dispatch?.detach();
         window.board=B3Overview.board(()=>B3Overview.normal(formation,people),formation);
         window.attempt=B3Review(1,board.snapshot);
         board.mount(roster);
+        window.dispatch=B3Dispatch({rank:formation,people,attempt});
+        B3Commands({dispatch,record:attempt.mark});
+        dispatch.mount(document.querySelector('.brForces'));
         document.querySelector('.brForces').open=true;
       };
       attach();
@@ -118,6 +125,7 @@ const {chromium}=require('playwright');
     await assign('Wassertrupp');await page.waitForSelector('#bpReport');
     assert.match(await page.innerText('#bpReport'),/Wassertrupp · Übernahme in/);
     assert.match(await page.textContent('.brForces summary'),/6 von 8 frei.*Fahrzeugführer .*vsl. frei in/);
+    assert.doesNotMatch(await page.textContent('.bdDispatch'),/SK II|übernimmt die Erstversorgung/);
     assert.equal(await count(),6);
     assert.equal(await page.locator('.bpMonitor').count(),0);
     await close();
@@ -134,6 +142,11 @@ const {chromium}=require('playwright');
     await close();
     assert.doesNotMatch(await card(1),/Gebunden durch Fahrzeugführer/);
     assert.match(await card(1),/Medizinisch erstversorgt durch Wassertrupp/);
+    assert.match(await page.textContent('.bdDispatch'),/Wassertrupp übernimmt die Erstversorgung/);
+    assert.doesNotMatch(await page.textContent('.bdDispatch'),/SK II/);
+    await page.click('.bdDispatch summary');
+    await page.click('[data-dispatch="verified:person:1:medical"]');
+    assert.equal(await count(),6);
     await open(0);await confirm('support');
     assert(await ask('bind').isDisabled());
     assert.deepEqual(await options(),['Melder',helpers[0]]);
@@ -153,6 +166,7 @@ const {chromium}=require('playwright');
     assert.doesNotMatch(await page.innerText('.brForces'),/SK II/);
     await page.clock.fastForward(31000);
     assert.match(await card(1),/Trupprückmeldung · SK II/);
+    assert.match(await page.textContent('.bdInbox'),/Wassertrupp meldet · Golf-Fahrer · SK II/);
     assert.doesNotMatch(await card(0),/Monitor öffnen/);
     await page.clock.fastForward(30000);
     assert.equal(await count(),4);
@@ -183,6 +197,7 @@ const {chromium}=require('playwright');
     assert(await page.evaluate(()=>formation.occupied('Wassertrupp')));
     assert(!await page.evaluate(()=>formation.occupied('Angriffstrupp')));
     assert.match(await card(0),/Übernommen durch 25 RTW Anton/);
+    assert.match(await page.textContent('.bdInbox'),/25 RTW Anton hat Paketbote übernommen/);
     assert.match(await page.evaluate(()=>people.review(['affected','injured'])),/Angriffstrupp ist wieder frei/);
     assert.equal(await page.evaluate(()=>people.order('Paketbote','medical','Schlauchtrupp')),false);
     assert.equal(await page.evaluate(()=>historyLog.filter(t=>t.includes('25 RTW Anton')).length),2);

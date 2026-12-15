@@ -163,7 +163,7 @@ window.mountB3 = function(call){
  }
  function qr(c){
   active=c;
-  const u=new URL('b3.html?v=20',location.href);u.hash='kurs='+c.invite;
+  const u=new URL('b3.html?v=21',location.href);u.hash='kurs='+c.invite;
   page('<section class="qr"><div class="tag">MOINSIM · B3 – FÜHRUNGSTRAINING TH</div><h2>'+e(c.label)+'</h2>'+packageSummary(c,true)+'<p>'+(c.enabled?'':'Deaktiviert · ')+'Anmeldung vom '+date(c.opens)+' bis '+date(c.enroll_until)+' Uhr</p><div id="courseQR"></div><p>Mit der Kamera scannen, Zugang aktivieren und persönlichen Link speichern.</p><small>Drei Monate ab Aktivierung'+(c.stops?', längstens bis '+date(c.stops)+' Uhr':'')+'</small><input id="courseURL" aria-label="Lehrgangslink" readonly value="'+e(u.href)+'"></section><div class="line">'+b('copy','Link kopieren')+b('svg','QR für Präsentation ↓',true)+b('print','Drucken')+b('rotate:'+c.id,'QR erneuern')+b('courses','Zur Übersicht')+'</div>');
   const code=window.qrcode(0,'M');code.addData(u.href);code.make();
   $('courseQR').innerHTML=code.createSvgTag({cellSize:8,margin:32,scalable:true});
@@ -172,7 +172,7 @@ window.mountB3 = function(call){
  const status=(text,kind='')=>'<span class="bvBadge '+kind+'">'+e(text)+'</span>';
  const released=x=>status((x.published?'Online':'Archiviert')+' · V'+x.rev,x.published?'bvLive':'');
  const draftStatus=d=>status(stage(d)+' · V'+d.rev,d.review?'bvReview':'bvDraft');
- const previewLink=(no,isDraft=false,label='Vorschau')=>'<a class="action" href="b3.html?v=20#vorschau='+no+(isDraft?'&amp;draft=1':'')+'" target="_blank" rel="noopener" aria-label="'+e(label)+' für Lage '+num(no)+' in neuem Tab">'+e(label)+' ↗</a>';
+ const previewLink=(no,isDraft=false,label='Vorschau')=>'<a class="action" href="b3.html?v=21#vorschau='+no+(isDraft?'&amp;draft=1':'')+'" target="_blank" rel="noopener" aria-label="'+e(label)+' für Lage '+num(no)+' in neuem Tab">'+e(label)+' ↗</a>';
  const editLabel=x=>x.draft?(x.draft.review?'Prüfen und bearbeiten':'Entwurf bearbeiten'):x.published?'Neue Fassung':'Bearbeiten';
  const versionArgs=x=>({no:x.no,rev:x.live_rev??x.rev,token:x.draft?.token??null});
  function caseCard(x){

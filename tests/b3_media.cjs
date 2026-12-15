@@ -7,7 +7,7 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright');
   page.setDefaultTimeout(5000);page.on('pageerror',e=>errors.push(String(e)));
   await page.route('https://localhost/**',r=>r.fulfill({contentType:'text/html',body:'<section id="b3admin"><h2 id="b3title"></h2><nav id="b3tabs"></nav><div id="b3notice"></div><div id="b3view"></div></section><main></main>'}));
   await page.goto('https://localhost/');
-  for(const name of ['common','admin','work','recon','commands','overview','work-view'])await page.addScriptTag({path:'b3-'+name+'.js'});
+  for(const name of ['common','admin','work','recon','commands','overview','dispatch','work-view'])await page.addScriptTag({path:'b3-'+name+'.js'});
   await page.evaluate(()=>{
     let runs=0;
     const api=async(action,p)=>{

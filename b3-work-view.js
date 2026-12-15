@@ -16,6 +16,7 @@ window.B3WorkView=function(root,d,api){
  const intro='<p><b>'+e(d.keyword)+' · '+e(d.street)+'</b><br>'+e(d.info)+'</p><p>'+e(d.start)+' · '+e(c.weather)+'</p><p><strong>Florian Hamburg '+e(c.engine)+'</strong> · Stärke '+e(c.strength)+'</p><p>'+e(d.story)+'</p><p>'+e(c.initialText)+'</p><strong>Bereits alarmiert</strong><p>'+e(d.units)+'</p><strong>Letzte Rückmeldung an die RLST</strong><p>'+e(d.radio)+'</p>';
  const recon=B3Recon();
  const forces=B3Overview.board(()=>B3Overview.work(m,c.units));
+ const dispatch=B3Dispatch({engine:m});
  let patient=null,crew=null,job=null,report='';
  // In the takeover scenario the first crew is already treating the driver.
  function followCrew(){
@@ -29,7 +30,7 @@ window.B3WorkView=function(root,d,api){
    const observer=crew=B3Crew(api.person,label=>{
      report=name+' meldet · '+label;
      if(get('crew'))get('crew').textContent=report;
-     m.record(report,'report');
+     m.record(report,'report',true);
    });
    api.person({op:'care',path:'medical'}).then(observer.observe).catch(()=>{
      if(stopped||crew!==observer)return;
@@ -61,10 +62,10 @@ window.B3WorkView=function(root,d,api){
  function control(){
    const jobs=m.jobs.filter(j=>j.unit===unit);
    return '<h3>'+e(c.units[unit])+'</h3>'+jobs.map(j=>{
-    const ready=j.state===6&&j.code!=='custom';
+    const ready=j.state>=6;
     return '<div class="tile"><b>'+e(j.label)+'</b> · '+m.describe(j)+
-    (ready?btn('resume:'+j.id,'Voraussetzungen erneut prüfen'):
-    [2,5,6].includes(j.state)?'<p>Beschreiben Sie Ihren Kontrollbefund mündlich.</p><div class="line">'+btn('ok:'+j.id,'Wirkung bestätigt')+btn('open:'+j.id,'Wirkung offen')+'</div>':'')+'</div>';
+    (ready?btn('resume:'+j.id,j.code==='custom'?'Ausführung mündlich geklärt':'Voraussetzungen erneut prüfen'):
+    [2,5].includes(j.state)?'<p>Beschreiben Sie Ihren Kontrollbefund mündlich.</p><div class="line">'+btn('ok:'+j.id,'Wirkung bestätigt')+btn('open:'+j.id,'Wirkung offen')+'</div>':'')+'</div>';
    }).join('')+(!jobs.length?'<p>Kein Auftrag dokumentiert.</p>':'');
  }
  function body(){
@@ -92,10 +93,10 @@ window.B3WorkView=function(root,d,api){
  function review(){
    const gap=m.jobs.filter(j=>![3,4].includes(j.state));
    const observed=m.jobs.some(j=>j.state===3);
-   const changeIndex=m.log.findIndex(x=>x.label.startsWith('Zustandsänderung'));
+   const changeIndex=m.log.findIndex(x=>x.kind==='report'&&x.label.includes('Zustandsänderung gemeldet'));
    const reacted=m.log.slice(changeIndex+1).some(x=>x.label.endsWith('· beauftragt'));
    return '<h3>Zeitverlauf</h3>'+B3Overview.timeline(history(),'Übungszeit · simulierte Einsatzzeit · Ereignis')+
-    commands.review()+'<h3>Aufträge bei Übergabe</h3>'+list(m.jobs.map(j=>m.line(j)+' · '+m.describe(j)))+
+    commands.review()+dispatch.review()+
     (gap.length?'<p class="hint">Welche offenen Aufträge oder unbestätigten Wirkungen haben Sie übergeben?</p>':'')+
     (!observed?'<p>Keine Wirkung als bestätigt dokumentiert. Was war erkennbar, was blieb offen?</p>':'')+
     (!m.latest('care')?'<p class="warn">Der Versorgungsauftrag wurde abgelöst. Wer stellte die weitere Betreuung sicher?</p>':'')+
@@ -131,7 +132,10 @@ window.B3WorkView=function(root,d,api){
     (flash?'<p id="wp-msg" role="status" tabindex="-1">'+e(flash)+'</p>':'')+screen()+
     (api.preview&&m.active()?btn('mode',guide?'Ohne Hilfen üben':'Geführt üben'):'')+
     (api.preview?'':B3.button('home','Zur Lagenauswahl'))+'</div>';
-   if(photo>=0)forces.mount(root.querySelector('h2'));
+   if(photo>=0){
+     forces.mount(root.querySelector('h2'));
+     dispatch.mount(root.querySelector('.brForces'));
+   }else{dispatch.freeze();dispatch.detach()}
    if(photo>=0){
     const box=root.querySelector('.photo');
     const show=({url,origin})=>{
@@ -167,7 +171,7 @@ window.B3WorkView=function(root,d,api){
  function save(){
    const rating=root.querySelector('[name="wpRating"]:checked');
    const lines=['MoinSim · '+d.street+' · '+d.start,'Übungszeit · simulierte Einsatzzeit · Ereignis',...summary(),'',
-    'Einweisung und Befehle',...commands.lines(),'',...recon.lines(),...m.jobs.map(j=>m.line(j)+' · '+m.describe(j)),'',...notes.map((q,i)=>q+' '+reflection[i]),
+    'Einweisung und Befehle',...commands.lines(),'',...recon.lines(),...dispatch.lines(),'',...notes.map((q,i)=>q+' '+reflection[i]),
     ...aspects.map((a,i)=>a+' '+get('aspect'+i).selectedOptions[0].textContent),get('feedback0').value,
     rating?ratings[Number(rating.value)]:'Keine Einschätzung'];
    download(new Blob([lines.join('\r\n')],{type:'text/plain;charset=utf-8'}),'MoinSim-Lage-'+d.no+'-Reflexion.txt');
@@ -217,8 +221,8 @@ window.B3WorkView=function(root,d,api){
       }
       else if(key==='skip'||key==='tick'){panel='';time=key==='skip'?Infinity:15}
       else if(['ok','open','resume'].includes(key)){
-        m.check(Number(arg),key==='ok');time=5;
-        flash=key==='resume'&&m.jobs[Number(arg)].state===6?'Weiterhin Klärungsbedarf.':'Kontrolle dokumentiert.';
+       const error=m.check(Number(arg),key==='ok');time=5;
+       flash=error||(key==='resume'?'Auftragsstand aktualisiert.':'Kontrolle dokumentiert.');
       }else if(key==='close')panel='';
       else{
         if(key==='inspect'){
@@ -246,5 +250,5 @@ window.B3WorkView=function(root,d,api){
  const timer=setInterval(()=>{if(get('real'))get('real').textContent=clock(m.elapsed())},1000);
  root.addEventListener('click',click);
  render();
- return ()=>{stopped=true;forces.detach();crew?.stop();clearInterval(timer);root.removeEventListener('click',click)};
+ return ()=>{stopped=true;dispatch.detach();forces.detach();crew?.stop();clearInterval(timer);root.removeEventListener('click',click)};
 };

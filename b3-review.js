@@ -17,9 +17,9 @@ window.B3Review = function(no,snapshot) {
   ];
   let end,cutoff;
   const now=()=>Math.floor((performance.now()-origin)/1000);
-  function mark(key,label){
+  function mark(key,label,kind=B3Overview.category(key)){
     // Keep callbacks during discussion in case the participant returns to the exercise.
-    if(!events.has(key))events.set(key,{sec:now(),label,kind:B3Overview.category(key),busy:snapshot?.()})
+    if(!events.has(key))events.set(key,{sec:now(),label,kind,busy:snapshot?.()})
   }
   function time(sec){
     return (sec>=3600?num(Math.floor(sec/3600))+':':'')+num(Math.floor(sec/60)%60)+':'+num(sec%60)
@@ -63,5 +63,5 @@ window.B3Review = function(no,snapshot) {
       'Wie sicher beherrschst du diese Lage?',choice?.[1]||'Keine Einschätzung'];
     download(new Blob([lines.join('\r\n')],{type:'text/plain;charset=utf-8'}),'MoinSim-B3-Lage-'+num(no)+'-Reflexion.txt')
   }
-  return {mark,remember,timeline,discussion,rating,report,resume(){end=cutoff=undefined}}
+  return {mark,now,remember,timeline,discussion,rating,report,resume(){end=cutoff=undefined}}
 };

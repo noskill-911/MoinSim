@@ -17,17 +17,17 @@
  const draftView=!!preview&&params.get('draft')==='1';
  function activeCase(){return {no:item.n,rev:item.rev,attempt:item.attempt}}
  const call=(action,args={})=>rpc(action,{...args,key});
- let attempt,recon,stopWork,commands,formation,forces;
+ let attempt,recon,stopWork,commands,formation,forces,dispatch;
  const encountered=new Map(),revealed=new Set();
  const people=B3People($('bpDialog'),payload=>sessionCall('person',{...payload,no:item.n,rev:item.rev}),
-   (id,label)=>attempt?.mark(id,label),idx=>mode==='guide' && recon?.conversation(idx),()=>formation);
+   (id,label)=>{attempt?.mark(id,label);dispatch?.person(id,label)},idx=>mode==='guide' && recon?.conversation(idx),()=>formation);
  function sessionCall(action,p){
    if(!preview)return call(action,{...activeCase(),...p});
    const token=JSON.parse(read('traumasim:trainer-session')||'null')?.access_token;
    if(!token)throw new Error('Bitte erneut als Ausbilder anmelden.');
    return rpc(action,draftView?{...p,draft:true,token:item.draftToken}:p,token)
  }
- function url(){return location.origin+location.pathname+'?v=20#zugang='+key}
+ function url(){return location.origin+location.pathname+'?v=21#zugang='+key}
  const disclosure='<p class="b3-disclosure">Die dargestellte Einsatzlage ist frei erfunden und dient ausschließlich Ausbildungszwecken. Die als KI-generiert gekennzeichneten Szenenbilder und Videos wurden mithilfe künstlicher Intelligenz erstellt. Eine Darstellung tatsächlicher Schadensereignisse oder eine Zuschreibung von Verantwortlichkeiten an reale Personen oder Unternehmen ist nicht beabsichtigt.</p>';
  function mark(box,origin){
    box.dataset.origin=origin;
@@ -39,7 +39,7 @@
    strip.textContent=label;
  }
  function reset(){
-   stopWork?.();stopWork=null;formation?.detach();forces?.detach();
+   stopWork?.();stopWork=null;formation?.detach();forces?.detach();dispatch?.detach();
    epoch++;people.close();zoom.close();zoom.lastElementChild.replaceChildren();root.querySelectorAll('video').forEach(v=>v.pause());
    while(urls.length)URL.revokeObjectURL(urls.pop());msg.hidden=true;
  }
@@ -106,7 +106,7 @@
  let overview,showSummary=false;
  function start(){
    encountered.clear();revealed.clear();showSummary=false;
-   forces?.detach();forces=null;
+   forces?.detach();forces=null;dispatch?.detach();dispatch=null;
    commands=null;formation=B3Formation();
    if(item.phase?.version===1){
      reset();steps=[];overview=null;people.reset();attempt=recon=null;
@@ -126,16 +126,11 @@
      return;
    }
    overview=null;people.reset();
-   if(item.group==='th')forces=B3Overview.board(()=>B3Overview.normal(formation,people),formation);
+   if(item.group==='th')forces=B3Overview.board(()=>B3Overview.normal(formation,people,dispatch),formation);
    attempt=B3Review(item.n,forces?.snapshot);recon=B3Recon();step=0;steps=['dep'];
-   if(item.group==='th'&&Number(item.n)===10)commands=B3Commands({record:attempt.mark,committed:formation.assign,assistance:people.assistance,assign:async(role,path,unit)=>{
-     if(![...encountered.values()].includes(role))return;
-     const current=attempt;
-     try{
-       const done=await people.order(role,path,unit);
-       if(!done&&attempt===current)notice('Bitte prüft die Zuständigkeit direkt bei der Person. Ein bestehender Auftrag bleibt erhalten.');
-     }catch(err){if(attempt===current)notice('Auftrag dokumentiert. Bitte Versorgung im Personendialog erneut bestätigen. '+err.message)}
-   }});
+   if(item.group==='th'&&Number(item.n)===10)dispatch=B3Dispatch({rank:formation,people,attempt});
+   if(dispatch)commands=B3Commands({record:attempt.mark,dispatch,assistance:people.assistance,
+     assign:(role,path,unit)=>people.order(role,path,unit)});
    if(item.group==='th')steps.push('trip');
    steps.push(0);
    if(item.group==='th')steps.push('explore');
@@ -193,7 +188,8 @@
    }else if(s==='end'){
      title='Einsatzende';body=task('Schließt euren Einsatz im Wortlaut ab.', ['Ist euer Auftrag erfüllt?','An wen übergebt ihr die Einsatzstelle? Welche Restgefahren nennt ihr?','Ist das Fahrzeug einsatzbereit?','Sprecht die Abschlussmeldung. Endet nur euer Auftrag oder der gesamte Einsatz?'])
    }else if(s==='discussion'){
-     title='Nachbesprechung';body=attempt.discussion()+(commands?commands.review():'')+
+     dispatch?.freeze();
+     title='Nachbesprechung';body=attempt.discussion()+(commands?dispatch.review()+commands.review():'')+
        '<details><summary>Fragen für das gemeinsame Gespräch</summary>'+list(['Welche Erkenntnis war entscheidend?','Woran erkennt ihr, dass eure Maßnahmen erfolgreich sind?','Was würdet ihr beim nächsten Mal anders machen?'])+'</details>'
    }else{
      title=s===0?(th?'Eintreffphase':'Ausgangslage'):s===1&&d.event?'Lageänderung':th?'Erkundung':'Beurteilung';
@@ -206,8 +202,11 @@
    const phaseImage=['trip','work','medic','handover'].includes(s)&&d.phaseImages?.[s];
    if(phaseImage)body='<div id="b3phaseImage"></div>'+body;
    if(s==='dep')body=disclosure+body;
-   const commandStep=commands&&['trip','work'].includes(s);
-   if(commandStep)body+='<section class="bc tile" tabindex="-1" id="bc-stage"></section>';
+   const commandStep=commands&&['trip','work','radio','medic','handover'].includes(s);
+   if(commandStep){
+     const form='<section class="bc tile" tabindex="-1" id="bc-stage"></section>';
+     body+=['trip','work'].includes(s)?form:'<details><summary>Folgeauftrag erteilen</summary>'+form+'</details>';
+   }
    if(d.medic&&['medic','handover','end','discussion','work','radio'].includes(s))body+=people.transferPanel(s,ambulance());
    if(exploring)body+='<div id="b3findings"></div>';
    else if(typeof s!=='number')body+=people.links(s);
@@ -215,7 +214,10 @@
    const complete=guide&&!showSummary&&!recon.shown()&&s===d.media.length-1;
    const label=complete?'Erkundung abschließen':gate?'Entschluss steht':({trip:'Anfahrtsphase',explore:'Erkundung',work:'Erste Arbeitsphase',radio:'Rückmeldung',medic:'Rettungsdienst',handover:'Übergabe',end:'Einsatzende',discussion:'Nachbesprechung'}[next]||(next===undefined?'Abschließen & auswerten':next===0?'Eintreffen':'Weiter erkunden'));
    show('<div class="tag">LAGE '+num(d.n)+' · V'+d.rev+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><h2>'+title+'</h2>'+body+'<div class="nav">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle',guide?'Zur Prüfungssimulation':'Zur geführten Ansicht')));
-   if(s!=='dep'&&s!=='discussion')forces?.mount(root.querySelector('h2'));
+   if(s!=='dep'&&s!=='discussion'){
+     forces?.mount(root.querySelector('h2'));
+     dispatch?.mount(root.querySelector('.brForces'),s!=='trip');
+   }
    if(s==='work'&&phaseImage&&d.phaseImages['work:front']&&d.phaseImages['work:back']){
      const id=epoch;
      formation.mount($('b3phaseImage'),d.phaseImages,async file=>{
@@ -225,7 +227,8 @@
      },openZoom,mark);
    }else if(phaseImage)extraPhoto($('b3phaseImage'),phaseImage,title);
    if(commandStep){
-     commands.mount($('bc-stage'),{stage:s,guide,people:s==='work'?[...encountered.values()]:[]});
+     commands.mount($('bc-stage'),{stage:s,guide,people:s==='trip'?[]:[...encountered.values()],
+       open:['trip','work'].includes(s)?'home':commands.unfinished(s)?'catalog':'unit'});
    }
    if(typeof view==='number')loadImage(view,exploring,guide,title);
    else if(s!=='discussion'){
@@ -373,7 +376,7 @@
    const recap=document.createElement('div');
    recon.review(recap,mode==='guide');
    people.freeze();
-   show('<div class="tag">SELBSTKONTROLLE · LAGE '+num(item.n)+' · V'+item.rev+' · '+(mode==='guide'?'GEFÜHRT':'PRÜFUNG')+'</div><h2>'+e(item.title||'Auswertung')+'</h2>'+attempt.timeline()+(commands?commands.review():'')+hint(g[0])+people.review(f.targets)+'<h3>Entscheidende Beobachtungen</h3>'+list(f.points)+'<h3>Abgleich mit eurem Vorgehen</h3>'+list(g.slice(2,5))+'<p><b>Vertretbare Alternative</b><br>'+e(g[5])+'</p><p class="warn"><b>Kritischer Punkt</b><br>'+e(g[6])+'</p>'+hint(g[7])+attempt.rating(preview))
+   show('<div class="tag">SELBSTKONTROLLE · LAGE '+num(item.n)+' · V'+item.rev+' · '+(mode==='guide'?'GEFÜHRT':'PRÜFUNG')+'</div><h2>'+e(item.title||'Auswertung')+'</h2>'+attempt.timeline()+(commands?dispatch.review()+commands.review():'')+hint(g[0])+people.review(f.targets)+'<h3>Entscheidende Beobachtungen</h3>'+list(f.points)+'<h3>Abgleich mit eurem Vorgehen</h3>'+list(g.slice(2,5))+'<p><b>Vertretbare Alternative</b><br>'+e(g[5])+'</p><p class="warn"><b>Kritischer Punkt</b><br>'+e(g[6])+'</p>'+hint(g[7])+attempt.rating(preview))
    root.querySelector('.brRating').before(recap);
  }
  async function act(cmd){
@@ -448,7 +451,7 @@
      else{showSummary=false;step++}
      render()
    }
-   if(action==='report')return attempt.report(root,[...(commands?.lines()||[]),...recon.lines(),...[people.transferLine()].filter(Boolean)]);
+   if(action==='report')return attempt.report(root,[...(commands?.lines()||[]),...(dispatch?.lines()||[]),...recon.lines(),...[people.transferLine()].filter(Boolean)]);
    if(action==='rate'&&!preview){
      const rating=root.querySelector('[name="brRating"]:checked')?.value;
      if(!rating){root.querySelector('[name="brRating"]').focus();return notice('Bitte wähle deine Einschätzung oder gehe ohne neue Einschätzung zurück.')}
@@ -458,12 +461,12 @@
  root.onclick=ev=>{const btn=ev.target.closest('[data-b3]');if(btn)run(()=>act(btn.dataset.b3))};
  zoom.querySelector('button').onclick=()=>zoom.close();
  document.addEventListener('keydown',ev=>{
-   if(people.isOpen()||zoom.open||ev.target.closest('input,textarea,video,select,.bc')||ev.altKey||ev.ctrlKey||ev.metaKey||ev.repeat)return;
+   if(people.isOpen()||zoom.open||ev.target.closest('input,textarea,video,select,.bc,.bdDispatch')||ev.altKey||ev.ctrlKey||ev.metaKey||ev.repeat)return;
    const cmd=ev.key==='ArrowRight'?'next':ev.key==='ArrowLeft'?'back':null;
    if(cmd&&root.querySelector('[data-b3='+cmd+']')){ev.preventDefault();run(()=>act(cmd))}
  });
  let touch;
- root.addEventListener('touchstart',ev=>{touch=!people.isOpen()&&ev.touches.length===1&&!ev.target.closest('video,input,textarea,select,summary,.bc')?ev.touches[0]:null},{passive:true});
+ root.addEventListener('touchstart',ev=>{touch=!people.isOpen()&&ev.touches.length===1&&!ev.target.closest('video,input,textarea,select,summary,.bc,.bdDispatch')?ev.touches[0]:null},{passive:true});
  root.addEventListener('touchend',ev=>{
    if(!touch||people.isOpen())return;const dx=ev.changedTouches[0].clientX-touch.clientX,dy=ev.changedTouches[0].clientY-touch.clientY;touch=null;
    const cmd=dx<0?'next':'back';

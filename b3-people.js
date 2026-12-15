@@ -266,12 +266,12 @@ window.B3People = function(dialog, request, mark, questions, roster) {
       if(!roster?.()?.occupied(helper))x.released.push(helper);
     }
     const message=x.released.length?' · Wieder frei · '+x.released.join(', '):'';
-    mark('takeover:'+x.idx,unit+' übernimmt die Erstversorgung · '+x.role+message);
     x.crew=B3Crew(p=>request({...p,idx:x.idx,...x.tickets.medical}),label=>{
       x.report=label;
       mark('triage:'+x.idx,unit+' meldet · '+x.role+' · '+label);
       report(x);updateLinks();
     });
+    mark('takeover:'+x.idx,unit+' übernimmt die Erstversorgung · '+x.role+message);
     x.crew.observe(data);
     report(x);updateLinks();updateOptions();
   }
@@ -330,6 +330,15 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     return true;
   }
   const transferred=x=>rtw?.patient===x&&rtw.done;
+  function assignments(){
+    return entries.flatMap(x=>Object.entries(x.units).map(([path,unit])=>{
+      const key=unitKey(x,path),medical=path==='medical';
+      const active=roster().reasons(unit).includes(key);
+      const label=unit+' · '+({medical:'Erstversorgung',bind:'Binden',support:'Betreuen'})[path]+' · '+x.role;
+      const state=!active?'Übergeben':medical&&!x.crew?'Auftrag erteilt':'In Durchführung';
+      return {key,label,state,ready:state!=='Auftrag erteilt'};
+    }));
+  }
   function selectedHelp(x){
     return x.tickets.bind?'bind':x.tickets.support?'support':x.help||null;
   }
@@ -511,5 +520,5 @@ window.B3People = function(dialog, request, mark, questions, roster) {
       (x.report?'<br>Rückmeldung des Trupps · '+e(x.report):x.tickets.medical?'<br>Rückmeldung ausstehend':'')+
       '<br><small>'+e(performed(x))+'</small></div>').join('')
   }
-  return {duty,open,close,reset,freeze,order,assistance,meet,links,transferPanel,startTransfer,transferLine,review,isOpen:()=>dialog.open}
+  return {assignments,updateOptions,duty,open,close,reset,freeze,order,assistance,meet,links,transferPanel,startTransfer,transferLine,review,isOpen:()=>dialog.open}
 };
