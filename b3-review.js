@@ -1,5 +1,5 @@
 // Notes and step timings stay in this tab. Completion and optional self-rating are separate.
-window.B3Review = function(no) {
+window.B3Review = function(no,snapshot) {
   'use strict';
   const {esc:e,number:num,button:b,download}=B3;
   const start=Date.now(),origin=performance.now(),events=new Map();
@@ -15,23 +15,22 @@ window.B3Review = function(no) {
     ['again','Noch unsicher','Ich möchte einzelne Schritte wiederholen.'],
     ['practice','Trainingsbedarf','Ich brauche weitere Übung oder Unterstützung.']
   ];
-  let end;
+  let end,cutoff;
   const now=()=>Math.floor((performance.now()-origin)/1000);
   function mark(key,label){
-    if(end===undefined&&!events.has(key))events.set(key,{sec:now(),label})
+    // Keep callbacks during discussion in case the participant returns to the exercise.
+    if(!events.has(key))events.set(key,{sec:now(),label,kind:B3Overview.category(key),busy:snapshot?.()})
   }
   function time(sec){
     return (sec>=3600?num(Math.floor(sec/3600))+':':'')+num(Math.floor(sec/60)%60)+':'+num(sec%60)
   }
   const stamp=sec=>clock.format(start+1000*sec);
-  const rows=()=>[...events.values(),{sec:end,label:'Zur Nachbesprechung'}];
+  const rows=()=>B3Overview.history([...Array.from(events.values()).slice(0,cutoff),{sec:end,label:'Zur Nachbesprechung',kind:'phase'}]
+    .map(row=>({...row,first:stamp(row.sec),second:'+'+time(row.sec)})));
   function timeline(){
     return '<div class="brOverview">'+[['Beginn',stamp(0)],['Ende',stamp(end)],['Dauer',time(end)]].map(([label,value])=>
       '<div><small>'+label+'</small><strong>'+value+'</strong></div>').join('')+'</div>'+
-      '<details class="brTime"><summary>Dein Zeitverlauf · '+rows().length+' Einträge</summary>'+
-      '<p class="sub">'+day.format(start)+' · Ortszeit Hamburg · seit der Depesche</p>'+
-      '<ol>'+rows().map(({sec,label})=>'<li><span>'+stamp(sec)+'</span><b>+'+time(sec)+'</b><span>'+e(label)+'</span></li>').join('')+'</ol>'+
-      '<p class="sub">Die Zeiten zeigen, wann du Schritte zum ersten Mal geöffnet oder bestätigt hast. Pausen zählen mit. Die Dauer fließt nicht in deine Einschätzung ein.</p></details>'
+      B3Overview.timeline(rows(),day.format(start)+' · Ortszeit Hamburg · seit der Depesche. Erfasst sind erste Aufrufe und bestätigte Aktionen. Pausen zählen mit. Die Dauer wird nicht bewertet.')
   }
   function remember(root){
     for(const [key] of questions){
@@ -45,7 +44,7 @@ window.B3Review = function(no) {
     ).join('')+'</div>'+(final?'':'<p class="sub">Freiwillig · Deine Notizen bleiben in diesem Durchlauf. Nach dem Abgleich kannst du sie ergänzen und mit den Zeiten herunterladen.</p>')
   }
   function discussion(){
-    end??=now();
+    end??=now();cutoff??=events.size;
     return timeline()+reflect()
   }
   function rating(preview){
@@ -59,10 +58,10 @@ window.B3Review = function(no) {
     remember(root);
     const choice=choices.find(([key])=>key===root.querySelector('[name="brRating"]:checked')?.value);
     const lines=['MoinSim · B3 · Lage '+num(no),day.format(start)+' · Ortszeit Hamburg · Dauer '+time(end),'',
-      ...rows().map(({sec,label})=>stamp(sec)+'  +'+time(sec)+'  '+label),'',
+      ...B3Overview.lines(rows()),'',
       ...extra,...questions.flatMap(([key,label])=>[label,notes[key].trim()||'–','']),
       'Wie sicher beherrschst du diese Lage?',choice?.[1]||'Keine Einschätzung'];
     download(new Blob([lines.join('\r\n')],{type:'text/plain;charset=utf-8'}),'MoinSim-B3-Lage-'+num(no)+'-Reflexion.txt')
   }
-  return {mark,remember,timeline,discussion,rating,report,resume(){end=undefined}}
+  return {mark,remember,timeline,discussion,rating,report,resume(){end=cutoff=undefined}}
 };

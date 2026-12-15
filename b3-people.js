@@ -156,6 +156,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     return lines.map(line=>'<span>'+e(line)+'</span>').join('')+wait+'<strong>'+e(action)+'</strong>';
   }
   function updateLinks(){
+    roster?.()?.notify?.();
     for(const x of entries){
       if(!x)continue;
       const label=document.getElementById('b3person'+x.idx);
@@ -199,6 +200,17 @@ window.B3People = function(dialog, request, mark, questions, roster) {
   }
   const bridge=['Melder','Fahrzeugführer (selbst)'];
   const unitKey=(x,path)=>'person:'+x.idx+':'+path;
+  // Only expose the assignment, never monitor data or unrevealed findings.
+  function duty(key){
+    const [,idx,path]=key.split(':'),x=entries[idx];
+    if(!x?.units[path])return {label:'Bestätigung ausstehend',pending:true};
+    const medical=path==='medical';
+    const label=({medical:'Erstversorgung',bind:'Binden',support:'Betreuen'})[path]+' · '+x.role;
+    if(medical&&rtw?.patient===x&&!rtw.done)return {label:label+' · Übergabe an '+rtw.unit,due:rtw.due};
+    if(x.due)return medical?{label:label+' · '+(Date.now()<x.due?'Übernahme in '+remaining(x):'Bestätigung ausstehend'),waiting:true}
+      :{label:label+' · bis zur Übernahme',due:x.due};
+    return {label};
+  }
   const remaining=x=>time(Math.max(0,Math.ceil((x.due-Date.now())/1000)));
   const responding=x=>x.units.medical+(x.due>Date.now()?' · Übernahme in '+remaining(x):' · Übernahme wird abgefragt …');
   function optionsFor(x,path){
@@ -499,5 +511,5 @@ window.B3People = function(dialog, request, mark, questions, roster) {
       (x.report?'<br>Rückmeldung des Trupps · '+e(x.report):x.tickets.medical?'<br>Rückmeldung ausstehend':'')+
       '<br><small>'+e(performed(x))+'</small></div>').join('')
   }
-  return {open,close,reset,freeze,order,assistance,meet,links,transferPanel,startTransfer,transferLine,review,isOpen:()=>dialog.open}
+  return {duty,open,close,reset,freeze,order,assistance,meet,links,transferPanel,startTransfer,transferLine,review,isOpen:()=>dialog.open}
 };

@@ -15,6 +15,7 @@ window.B3WorkView=function(root,d,api){
  const list=arr=>'<ul>'+arr.map(t=>'<li>'+e(t)+'</li>').join('')+'</ul>';
  const intro='<p><b>'+e(d.keyword)+' · '+e(d.street)+'</b><br>'+e(d.info)+'</p><p>'+e(d.start)+' · '+e(c.weather)+'</p><p><strong>Florian Hamburg '+e(c.engine)+'</strong> · Stärke '+e(c.strength)+'</p><p>'+e(d.story)+'</p><p>'+e(c.initialText)+'</p><strong>Bereits alarmiert</strong><p>'+e(d.units)+'</p><strong>Letzte Rückmeldung an die RLST</strong><p>'+e(d.radio)+'</p>';
  const recon=B3Recon();
+ const forces=B3Overview.board(()=>B3Overview.work(m,c.units));
  let patient=null,crew=null,job=null,report='';
  // In the takeover scenario the first crew is already treating the driver.
  function followCrew(){
@@ -28,7 +29,7 @@ window.B3WorkView=function(root,d,api){
    const observer=crew=B3Crew(api.person,label=>{
      report=name+' meldet · '+label;
      if(get('crew'))get('crew').textContent=report;
-     m.record(report);
+     m.record(report,'report');
    });
    api.person({op:'care',path:'medical'}).then(observer.observe).catch(()=>{
      if(stopped||crew!==observer)return;
@@ -51,7 +52,7 @@ window.B3WorkView=function(root,d,api){
    '</div><dl>'+c.findings[i].map((t,j)=>'<dt>'+('XABCDE'[j])+'</dt><dd>'+e(t)+'</dd>').join('')+'</dl><small>Simulierte Werte · '+(i?'nach Rückmeldung':'bei Übernahme')+'</small>';
  }
  const options=arr=>arr.map((t,i)=>'<option value="'+i+'">'+e(t)+'</option>').join('');
- const commands=B3Commands({engine:m,config:c,record:(_,label)=>m.record(label),afterOrder:i=>{
+ const commands=B3Commands({engine:m,config:c,record:(_,label)=>m.record(label,'order'),afterOrder:i=>{
    panel='';
    const messages=m.advance(5);
    flash=['Auftrag dokumentiert · '+c.units[i],...messages].join(' · ');
@@ -86,13 +87,14 @@ window.B3WorkView=function(root,d,api){
     '<div class="nav">'+btn('tick','+ 15 Sekunden')+btn('skip','Vorspulen bis Meldung')+
     (m.stage==='work'?btn('change','Befehlsgebung abgeschlossen',true):'')+'</div><small>Die Einsatzzeit läuft bei Aktionen und beim Vorspulen. Wichtige Meldungen halten den Vorlauf an.</small>';
  }
- const summary=()=>m.log.map(x=>clock(x.real)+' · +'+clock(x.sec)+' · '+x.label);
+ const history=()=>B3Overview.history(m.log.map(x=>({...x,first:clock(x.real),second:'+'+clock(x.sec)})),c.units);
+ const summary=()=>B3Overview.lines(history());
  function review(){
    const gap=m.jobs.filter(j=>![3,4].includes(j.state));
    const observed=m.jobs.some(j=>j.state===3);
    const changeIndex=m.log.findIndex(x=>x.label.startsWith('Zustandsänderung'));
    const reacted=m.log.slice(changeIndex+1).some(x=>x.label.endsWith('· beauftragt'));
-   return '<h3>Zeitverlauf</h3><small>Übungszeit · simulierte Einsatzzeit · Ereignis</small><ol class="wpLog">'+summary().map(s=>'<li>'+e(s)+'</li>').join('')+'</ol>'+
+   return '<h3>Zeitverlauf</h3>'+B3Overview.timeline(history(),'Übungszeit · simulierte Einsatzzeit · Ereignis')+
     commands.review()+'<h3>Aufträge bei Übergabe</h3>'+list(m.jobs.map(j=>m.line(j)+' · '+m.describe(j)))+
     (gap.length?'<p class="hint">Welche offenen Aufträge oder unbestätigten Wirkungen haben Sie übergeben?</p>':'')+
     (!observed?'<p>Keine Wirkung als bestätigt dokumentiert. Was war erkennbar, was blieb offen?</p>':'')+
@@ -129,6 +131,7 @@ window.B3WorkView=function(root,d,api){
     (flash?'<p id="wp-msg" role="status" tabindex="-1">'+e(flash)+'</p>':'')+screen()+
     (api.preview&&m.active()?btn('mode',guide?'Ohne Hilfen üben':'Geführt üben'):'')+
     (api.preview?'':B3.button('home','Zur Lagenauswahl'))+'</div>';
+   if(photo>=0)forces.mount(root.querySelector('h2'));
    if(photo>=0){
     const box=root.querySelector('.photo');
     const show=({url,origin})=>{
@@ -186,7 +189,7 @@ window.B3WorkView=function(root,d,api){
       feedback=await api.finish();if(stopped)return;m.next();
     }else if(key==='next'){
       if(m.stage==='questions'){
-        m.record('Rückfrage beantwortet · '+questionList[idx]);
+        m.record('Rückfrage beantwortet · '+questionList[idx],'report');
         if(++idx===questionList.length)m.next();
       }else{
         m.next();if(m.stage==='questions')questionList=m.questions();
@@ -198,10 +201,10 @@ window.B3WorkView=function(root,d,api){
       }else if(key==='ask'){
         const [q,a]=answers.get(Number(arg));asked.add(Number(arg));
         flash=Number(arg)===0&&m.stage==='change'?c.change:'Bei Übernahme · '+a;
-        m.record('Erfragt · '+q);time=5;
+        m.record('Erfragt · '+q,'contact');time=5;
       }else if(key==='detail'){
         const data=await api.explore(1);if(stopped)return;
-        answers.set('detail',data.findings[0]);panel='detail';m.record('Fahrerplatz kontrolliert');time=5;
+        answers.set('detail',data.findings[0]);panel='detail';m.record('Fahrerplatz kontrolliert','contact');time=5;
       }else if(key==='summary'){
         if(!canSummarize())return;
         panel='summary';m.record('Erkundung abgeschlossen');
@@ -220,12 +223,12 @@ window.B3WorkView=function(root,d,api){
       else{
         if(key==='inspect'){
           unit=Number(get('unit').value);
-          m.record(c.units[unit]+' · Stand erfragt');time=5;
+          m.record(c.units[unit]+' · Stand erfragt','contact');time=5;
         }
         if(key==='monitor'){
           patient??=await api.contact();if(stopped)return;
           recon.remember('patient',patient.role||'Fahrer');
-          m.record('Monitor und XABCDE eingesehen');time=5;
+          m.record('Monitor und XABCDE eingesehen','contact');time=5;
         }
         panel=key;
       }
@@ -243,5 +246,5 @@ window.B3WorkView=function(root,d,api){
  const timer=setInterval(()=>{if(get('real'))get('real').textContent=clock(m.elapsed())},1000);
  root.addEventListener('click',click);
  render();
- return ()=>{stopped=true;crew?.stop();clearInterval(timer);root.removeEventListener('click',click)};
+ return ()=>{stopped=true;forces.detach();crew?.stop();clearInterval(timer);root.removeEventListener('click',click)};
 };

@@ -8,19 +8,21 @@ window.B3Formation=function(){
     {slot:'work:front',units:['Maschinist',...pairs],places:[[166,191,956],[554,200,931],[936,221,912],[1303,232,894]]}
   ];
   const busy=new Map();
-  let redraw=null;
+  let redraw=null,listener;
+  function notify(){listener?.()}
+  function changed(){redraw?.();notify()}
   function available(){
     return ranks.flatMap(rank=>rank.units.filter(unit=>!busy.has(unit)));
   }
   function assign(unit,reason='command'){
     if(!busy.has(unit))busy.set(unit,new Set());
-    busy.get(unit).add(reason);redraw?.();
+    busy.get(unit).add(reason);changed();
   }
   function release(unit,reason){
     const reasons=busy.get(unit);
     if(!reasons?.delete(reason))return;
     if(!reasons.size)busy.delete(unit);
-    redraw?.();
+    changed();
   }
   function mount(host,manifest,load,zoom,mark){
     const button=document.createElement('button'),caption=document.createElement('p');
@@ -68,5 +70,6 @@ window.B3Formation=function(){
     show();
   }
   function detach(){redraw=null}
-  return {assign,release,available,mount,detach,occupied:unit=>busy.has(unit)};
+  return {assign,release,available,mount,detach,occupied:unit=>busy.has(unit),
+    reasons:unit=>Array.from(busy.get(unit)||[]),notify,onChange(fn){listener=fn}};
 };

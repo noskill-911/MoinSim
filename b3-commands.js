@@ -197,10 +197,14 @@ window.B3Commands = function(options) {
        const error=conflict?'Pro Person ist nur Binden oder Betreuen möglich. Bitte die Auswahl prüfen.':engine?engine.order(unit,tasks,tasks.length?'':note,replace):(!tasks.length&&!note.trim()?'Bitte Auftrag auswählen oder frei ergänzen.':'');
        if(error){const alert=find('[role=alert]');alert.hidden=false;alert.textContent=error;alert.scrollIntoView({block:'nearest'});return}
        const text=[phase,units[unit],tasks.map(k=>labels[k]+(person&&personal.includes(k)?' · '+person:'')).join(' → '),...fields.map(([name],i)=>opts[i]?name+' – '+opts[i]:''),note.trim()].filter(Boolean).join(' · ');
-       history.push(text);mark('Dokumentiert · '+text);
+       history.push(text);
        const careTasks=person?tasks.filter(k=>personal.includes(k)):[];
        for(const task of careTasks)options.assign(person,task==='care'?'medical':task,units[unit]);
-       if(!careTasks.length||tasks.length!==careTasks.length)options.committed?.(units[unit]);
+       if(!careTasks.length||tasks.length!==careTasks.length){
+         const other=tasks.filter(k=>!careTasks.includes(k)).map(k=>labels[k]);
+         options.committed?.(units[unit],'command:'+([...other,note.trim()].filter(Boolean).join(' → ')));
+       }
+       mark('Dokumentiert · '+text);
        drafts.delete(stage);draft=blank();
        if(afterOrder)afterOrder(unit);
        else {draw('home');host.insertAdjacentHTML('afterbegin','<p role="status">Auftrag vermerkt · '+e(units[unit])+'</p>')}

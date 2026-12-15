@@ -17,7 +17,7 @@
  const draftView=!!preview&&params.get('draft')==='1';
  function activeCase(){return {no:item.n,rev:item.rev,attempt:item.attempt}}
  const call=(action,args={})=>rpc(action,{...args,key});
- let attempt,recon,stopWork,commands,formation;
+ let attempt,recon,stopWork,commands,formation,forces;
  const encountered=new Map(),revealed=new Set();
  const people=B3People($('bpDialog'),payload=>sessionCall('person',{...payload,no:item.n,rev:item.rev}),
    (id,label)=>attempt?.mark(id,label),idx=>mode==='guide' && recon?.conversation(idx),()=>formation);
@@ -27,7 +27,7 @@
    if(!token)throw new Error('Bitte erneut als Ausbilder anmelden.');
    return rpc(action,draftView?{...p,draft:true,token:item.draftToken}:p,token)
  }
- function url(){return location.origin+location.pathname+'?v=19#zugang='+key}
+ function url(){return location.origin+location.pathname+'?v=20#zugang='+key}
  const disclosure='<p class="b3-disclosure">Die dargestellte Einsatzlage ist frei erfunden und dient ausschließlich Ausbildungszwecken. Die als KI-generiert gekennzeichneten Szenenbilder und Videos wurden mithilfe künstlicher Intelligenz erstellt. Eine Darstellung tatsächlicher Schadensereignisse oder eine Zuschreibung von Verantwortlichkeiten an reale Personen oder Unternehmen ist nicht beabsichtigt.</p>';
  function mark(box,origin){
    box.dataset.origin=origin;
@@ -39,7 +39,7 @@
    strip.textContent=label;
  }
  function reset(){
-   stopWork?.();stopWork=null;formation?.detach();
+   stopWork?.();stopWork=null;formation?.detach();forces?.detach();
    epoch++;people.close();zoom.close();zoom.lastElementChild.replaceChildren();root.querySelectorAll('video').forEach(v=>v.pause());
    while(urls.length)URL.revokeObjectURL(urls.pop());msg.hidden=true;
  }
@@ -106,6 +106,7 @@
  let overview,showSummary=false;
  function start(){
    encountered.clear();revealed.clear();showSummary=false;
+   forces?.detach();forces=null;
    commands=null;formation=B3Formation();
    if(item.phase?.version===1){
      reset();steps=[];overview=null;people.reset();attempt=recon=null;
@@ -124,7 +125,9 @@
      });
      return;
    }
-   overview=null;people.reset();attempt=B3Review(item.n);recon=B3Recon();step=0;steps=['dep'];
+   overview=null;people.reset();
+   if(item.group==='th')forces=B3Overview.board(()=>B3Overview.normal(formation,people),formation);
+   attempt=B3Review(item.n,forces?.snapshot);recon=B3Recon();step=0;steps=['dep'];
    if(item.group==='th'&&Number(item.n)===10)commands=B3Commands({record:attempt.mark,committed:formation.assign,assistance:people.assistance,assign:async(role,path,unit)=>{
      if(![...encountered.values()].includes(role))return;
      const current=attempt;
@@ -212,6 +215,7 @@
    const complete=guide&&!showSummary&&!recon.shown()&&s===d.media.length-1;
    const label=complete?'Erkundung abschließen':gate?'Entschluss steht':({trip:'Anfahrtsphase',explore:'Erkundung',work:'Erste Arbeitsphase',radio:'Rückmeldung',medic:'Rettungsdienst',handover:'Übergabe',end:'Einsatzende',discussion:'Nachbesprechung'}[next]||(next===undefined?'Abschließen & auswerten':next===0?'Eintreffen':'Weiter erkunden'));
    show('<div class="tag">LAGE '+num(d.n)+' · V'+d.rev+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><h2>'+title+'</h2>'+body+'<div class="nav">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle',guide?'Zur Prüfungssimulation':'Zur geführten Ansicht')));
+   if(s!=='dep'&&s!=='discussion')forces?.mount(root.querySelector('h2'));
    if(s==='work'&&phaseImage&&d.phaseImages['work:front']&&d.phaseImages['work:back']){
      const id=epoch;
      formation.mount($('b3phaseImage'),d.phaseImages,async file=>{

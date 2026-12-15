@@ -135,6 +135,9 @@ const fs=require('node:fs'),crypto=require('node:crypto');
          assert.equal(summaries,guided?1:0);
          await page.waitForSelector('#b3phaseImage canvas');
          assert.match(await page.innerText('#b3phaseImage'),/7 von 8/);
+         assert.match(await page.innerText('.brForces summary'),/7 von 8 frei/);
+         await page.click('.brForces summary');
+         assert.match(await page.innerText('.brForces'),/Binden · Verkäuferin/);
          await page.click('#b3phaseImage button');await page.waitForSelector('#b3zoom canvas');
          await page.click('#b3zoom button');
          await command('brief');await command('unit');await command('to:3');await command('spoken');
@@ -158,6 +161,10 @@ const fs=require('node:fs'),crypto=require('node:crypto');
          await page.waitForSelector('#b3wait1');
          assert.match(await page.innerText('#b3person1'),/Angriffstrupp · Übernahme in/);
          assert.match(await page.innerText('#b3phaseImage'),/3 von 8/);
+         assert.match(await page.innerText('.brForces'),/3 von 8 frei/);
+         assert.match(await page.innerText('.brForces'),/EigenerBefehl <Test>/);
+         assert.equal(await count('.brForces test'),0);
+         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
          await open(1);await page.waitForSelector('#bpReport');assert.equal(await count('.bpMonitor'),0);await close();
        }
      }
@@ -166,9 +173,15 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      assert.equal(summaries,guided?1:0);
      assert.equal(await count(points+' input'),guided?0:7);
      assert.equal(await count('.b3-checklist input:checked'),guided?1:0);
+     assert.equal(await count('.brForces'),0);
+     await page.selectOption('[data-br-filter]','forces');
+     assert.equal(await count('.brTime li:visible'),3);
+     assert.match(await page.innerText('.brTime'),/Melder gebunden.*7 von 8 frei[\s\S]*Wassertrupp gebunden.*5 von 8 frei[\s\S]*Angriffstrupp gebunden.*3 von 8 frei/);
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
      const [download]=await Promise.all([page.waitForEvent('download'),button('report').click()]);
      const body=fs.readFileSync(await download.path(),'utf8');
      assert.match(body,/EigenerBefehl <Test>/);
+     assert.match(body,/Wassertrupp gebunden · 5 von 8 frei/);
      assert.match(body,/Übergabe an 25 RTW Anton begonnen · Lkw-Fahrer · Angriffstrupp/);
      assert.match(body,/Wassertrupp · Umfeld kontrollieren → Erkunden · EigenerBefehl/);
      assert.doesNotMatch(body,/Rückmeldung – Nach Abschluss|Vorbefehl/);
@@ -178,6 +191,7 @@ const fs=require('node:fs'),crypto=require('node:crypto');
    }
    for(const no of [20,21,22]){
      await go('guide:'+no);await next();
+     assert.equal(await count('.brForces'),0);
      assert.equal(await count(points),0);
      assert.equal(await count(questions),no===22?1:0);
      await next();
@@ -195,6 +209,20 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      await go('home');
    }
    await page.clock.install();
+   const statuses=await page.evaluate(()=>{
+     const units=['Melder','Maschinist','Angriffstrupp','Wassertrupp','Schlauchtrupp'];
+     const m=B3WorkEngine({units,initial:[[2,'care',1],[3,'chocks',2]],actions:{
+       care:['Erstversorgung',60],chocks:['Sichern',10],prep:['Vorbereiten',20,['chocks']]}});
+     const status=()=>B3Overview.work(m,units).map(r=>[r.busy,r.left]);
+     m.order(0,['chocks','prep']);
+     const start=status();
+     m.advance();const first=status();
+     m.advance();const blocked=status();
+     m.check(2,true);m.check(3,true);m.advance();
+     return [start,first,blocked,status()];
+   });
+   assert.deepEqual(statuses[0].slice(0,4),[[true,40],[false,null],[true,null],[false,null]]);
+   assert.deepEqual(statuses.map(rows=>rows[0]),[[true,40],[true,25],[true,null],[false,null]]);
    // The independent work phase has no linear "last image". Require every enquiry
    // and the driver view before offering one explicit completion.
    await page.evaluate(()=>{
@@ -208,7 +236,10 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      });
    });
    const work=k=>page.click('[data-work="'+k+'"]');
+   await page.click('.brForces summary');
+   assert.match(await page.innerText('.brForces'),/Erstversorgung · In Durchführung/);
    await work('look');await work('ask:0');await work('detail');
+   assert.equal(await count('.brForces[open]'),1);
    assert.equal(await count(points),0);
    assert.equal(await count('[data-work=summary]'),0);
    await work('look');await work('ask:1');
