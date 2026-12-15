@@ -47,6 +47,7 @@ const {chromium}=require('playwright');
     const options=()=>page.locator('[data-unit]:visible').allTextContents();
     const card=i=>page.locator('#b3person'+i).innerText();
     await page.waitForSelector('[data-assessment=affected]');
+    assert.equal(await page.innerText('#bpPerson fieldset legend'),'Deine Ersteinschätzung als Führungskraft');
     for(const width of [1280,375]){
       await page.setViewportSize({width,height:820});
       const picks=page.locator('[data-person=pick]');
@@ -149,6 +150,38 @@ const {chromium}=require('playwright');
     const review=await page.evaluate(()=>people.review(['affected','injured']));
     assert.match(review,/Melder/);assert.match(review,/Wassertrupp/);assert.match(review,/Freigegeben/);
     assert.equal(await page.evaluate(()=>historyLog.filter(t=>t.includes('meldet')).length),2);
+    await close();
+    const startRTW=idx=>page.evaluate(i=>people.startTransfer(i,'25 RTW Anton'),idx);
+    assert.equal(await startRTW(99),false);
+    assert(await startRTW(0));assert.equal(await startRTW(1),false);
+    await page.clock.fastForward(119000);
+    assert.equal(await count(),4);
+    assert.match(await page.evaluate(()=>people.transferLine()),/Paketbote.*25 RTW Anton.*00:01/);
+    await page.clock.fastForward(1000);
+    assert.equal(await count(),6);
+    assert(await page.evaluate(()=>formation.occupied('Wassertrupp')));
+    assert(!await page.evaluate(()=>formation.occupied('Angriffstrupp')));
+    assert.match(await card(0),/Übernommen durch 25 RTW Anton/);
+    assert.match(await page.evaluate(()=>people.review(['affected','injured'])),/Angriffstrupp ist wieder frei/);
+    assert.equal(await page.evaluate(()=>people.order('Paketbote','medical','Schlauchtrupp')),false);
+    assert.equal(await page.evaluate(()=>historyLog.filter(t=>t.includes('25 RTW Anton')).length),2);
+    await page.evaluate(async()=>{
+      people.reset();window.formation=B3Formation();
+      people.meet(0,[{idx:0,role:'Fahrer'}]);
+      await people.order('Fahrer','medical','Wassertrupp');
+      formation.assign('Wassertrupp','command');
+    });
+    assert(await startRTW(0));
+    await page.clock.fastForward(60000);await page.clock.fastForward(61000);
+    assert.equal(await count(),6);
+    assert.match(await page.evaluate(()=>people.transferLine()),/anderweitig eingesetzt/);
+    await page.evaluate(()=>formation.release('Wassertrupp','command'));
+    assert.equal(await count(),8);
+    await page.evaluate(()=>{people.reset();people.meet(0,[{idx:0,role:'Fahrerin'}])});
+    assert(await startRTW(0));
+    await page.evaluate(()=>people.reset());
+    await page.clock.fastForward(122000);
+    assert.equal(await page.evaluate(()=>people.transferLine()),'');
     assert.deepEqual(errors,[]);
     console.log('B3 contact, delegation, delayed crew reports and roster passed')
   }finally{await browser.close()}

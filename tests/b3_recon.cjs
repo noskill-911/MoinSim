@@ -25,7 +25,7 @@ const fs=require('node:fs'),crypto=require('node:crypto');
        const test=cases.find(t=>t.no===p.no);
        const nums=p.no===10?[1,2,3]:[1,2];
        const phaseImages=p.no===10?{work:{file:'truck'},'work:front':{file:'front'},'work:back':{file:'back'},handover:{file:'officer',label:'Übergabe an den C-Dienst'}}:{};
-       result={...test,n:p.no,phaseImages,media:nums.map(String),nums,captions:['Start'],story:p.no===22?'Frau im Rollstuhl und ein Mann':'Menschenleer',
+       result={...test,n:p.no,medic:p.no===10?'Der 25-RTW-A trifft ein.':'',phaseImages,media:nums.map(String),nums,captions:['Start'],story:p.no===22?'Frau im Rollstuhl und ein Mann':'Menschenleer',
          facts:p.no===20?'Der Betreiber bestätigt den Zugang.':'Weitere Informationen',attempt:{mode:p.mode},endAtHandover:true};
      }
      if(op==='asset')result=asset;
@@ -112,7 +112,16 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      for(let i=0;i<12 && !await count('.brRating');i++){
        if(!guided)assert.equal(await count('.b3-checklist'),0);
        await next();
+       if(await page.locator('h2').first().textContent()==='Rettungsdienst einweisen'){
+         assert.match(await page.innerText('#bpTransfer'),/Welchen Patienten soll der 25 RTW Anton übernehmen/);
+         assert.deepEqual(await page.locator('#bpPatient option').allTextContents(),['Person auswählen',...roles]);
+         await button('transfer').click();assert.equal(await count('#bpPatient'),1);
+         await page.selectOption('#bpPatient','1');await button('transfer').click();
+         assert.match(await page.innerText('#bpTransfer'),/Lkw-Fahrer.*25 RTW Anton.*0[12]:.*Angriffstrupp/);
+         assert.equal(await count('#bpPatient'),0);
+       }
        if(await page.locator('h2').first().textContent()==='Übergabe'){
+         assert.match(await page.innerText('#bpTransfer'),/Lkw-Fahrer.*25 RTW Anton/);
          assert.match(await page.innerText('#b3main'),/Der C-Dienst trifft ein/);
        }
        if(await count('#b3Summary')){
@@ -160,6 +169,7 @@ const fs=require('node:fs'),crypto=require('node:crypto');
      const [download]=await Promise.all([page.waitForEvent('download'),button('report').click()]);
      const body=fs.readFileSync(await download.path(),'utf8');
      assert.match(body,/EigenerBefehl <Test>/);
+     assert.match(body,/Übergabe an 25 RTW Anton begonnen · Lkw-Fahrer · Angriffstrupp/);
      assert.match(body,/Wassertrupp · Umfeld kontrollieren → Erkunden · EigenerBefehl/);
      assert.doesNotMatch(body,/Rückmeldung – Nach Abschluss|Vorbefehl/);
      assert.equal(body.includes('[x] 1. Personen'),guided);

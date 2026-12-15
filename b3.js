@@ -27,7 +27,7 @@
    if(!token)throw new Error('Bitte erneut als Ausbilder anmelden.');
    return rpc(action,draftView?{...p,draft:true,token:item.draftToken}:p,token)
  }
- function url(){return location.origin+location.pathname+'?v=17#zugang='+key}
+ function url(){return location.origin+location.pathname+'?v=18#zugang='+key}
  function reset(){
    stopWork?.();stopWork=null;formation?.detach();
    epoch++;people.close();zoom.close();zoom.lastElementChild.replaceChildren();root.querySelectorAll('video').forEach(v=>v.pause());
@@ -137,6 +137,9 @@
  }
  const list=arr=>'<ol>'+arr.map(t=>'<li>'+e(t)+'</li>').join('')+'</ol>';
  const hint=t=>'<p class="hint">'+e(t)+'</p>';
+ function ambulance(){
+   return Number(item.n)===10?'25 RTW Anton':'RTW'
+ }
  function render(){
    const d=item,s=showSummary?'summary':steps[step],guide=mode==='guide',th=d.group==='th';
    const task=(intro,arr)=>hint(intro)+(guide?list(arr):'');
@@ -190,6 +193,7 @@
    if(phaseImage)body='<div id="b3phaseImage"></div>'+body;
    const commandStep=commands&&['trip','work'].includes(s);
    if(commandStep)body+='<section class="bc tile" tabindex="-1" id="bc-stage"></section>';
+   if(d.medic&&['medic','handover','end','discussion','work','radio'].includes(s))body+=people.transferPanel(s,ambulance());
    if(exploring)body+='<div id="b3findings"></div>';
    else if(typeof s!=='number')body+=people.links(s);
    const next=steps[step+1],gate=next===1&&d.event;
@@ -381,6 +385,15 @@
      const no=action==='random'?home.cases[Math.floor(Math.random()*home.cases.length)].no:Number(v);
      mode=action==='guide'?'guide':'exam';item=await call('case',{no,staged:true,mode});return start()
    }
+   if(action==='transfer'&&steps[step]==='medic'){
+     const patient=$('bpPatient');
+     if(!patient||!patient.reportValidity())return;
+     if(people.startTransfer(Number(patient.value),ambulance())){
+       const panel=$('bpTransfer');
+       panel.className='hint';panel.setAttribute('role','timer');panel.tabIndex=-1;panel.focus();
+     }
+     return
+   }
    if(action==='person')return people.open(Number(v));
    if(action==='zoom')return openZoom(root.querySelector('[data-b3="zoom"]'));
    if(action==='clip'){
@@ -413,7 +426,7 @@
      else{showSummary=false;step++}
      render()
    }
-   if(action==='report')return attempt.report(root,[...(commands?.lines()||[]),...recon.lines()]);
+   if(action==='report')return attempt.report(root,[...(commands?.lines()||[]),...recon.lines(),...[people.transferLine()].filter(Boolean)]);
    if(action==='rate'&&!preview){
      const rating=root.querySelector('[name="brRating"]:checked')?.value;
      if(!rating){root.querySelector('[name="brRating"]').focus();return notice('Bitte wähle deine Einschätzung oder gehe ohne neue Einschätzung zurück.')}

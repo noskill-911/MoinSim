@@ -79,7 +79,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
   const metrics=[['h','Puls','/min',25],['o','SpO₂','%',25],['r','AF','/min',40],['g','GCS','/15',45],['s','Blutdruck','mmHg',70]];
   const time=s=>[Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':');
   const get=id=>dialog.querySelector('#'+id);
-  let entries=[], active, timer, tick, serial=0;
+  let entries=[], rtw, active, timer, tick, serial=0;
   function stop(){
     ++serial;
     clearTimeout(timer);clearInterval(tick);
@@ -126,9 +126,12 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     if(cmd==='assign')refresh('care',button.dataset.unit,button.dataset.path);
     if(cmd==='retry')refresh(initialOp(active))
   });
-  function freeze(){entries.forEach(x=>{x.frozen=true;x.crew?.stop();clearInterval(x.countdown);clearTimeout(x.handoff)})}
+  function freeze(){
+    clearInterval(rtw?.clock);
+    entries.forEach(x=>{x.frozen=true;x.crew?.stop();clearInterval(x.countdown);clearTimeout(x.handoff)});
+  }
   function reset(){
-    close();freeze();entries=[]
+    close();freeze();entries=[];rtw=null
   }
   // Results may arrive out of roster order. Keep the original index for care and review.
   function meet(step,people){
@@ -137,14 +140,15 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     }
   }
   function initialOp(x){
-    return x.tickets.medical?'monitor':'contact'
+    return x.tickets.medical&&(x.crew||!transferred(x))?'monitor':'contact'
   }
   function linkBody(x){
     const lines=[];
+    if(rtw?.patient===x)lines.push(rtw.done?'Übernommen durch '+rtw.unit:'Übergabe an '+rtw.unit+' läuft');
     if(!x.crew&&x.units.bind)lines.push('Gebunden durch '+x.units.bind);
     if(!x.crew&&x.units.support)lines.push('Betreut durch '+x.units.support);
     if(x.crew){
-      lines.push('Medizinisch erstversorgt durch '+x.units.medical);
+      lines.push((transferred(x)?'Erstversorgung zuvor durch ':'Medizinisch erstversorgt durch ')+x.units.medical);
       lines.push(x.report?'Trupprückmeldung · '+x.report:'Rückmeldung ausstehend');
     }
     const action=x.crew?'Monitor öffnen':x.due||lines.length?'Kontakt öffnen':labels[x.choice]||'Ansprechen';
@@ -177,7 +181,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     const notes=x.notes.map(note=>note.replace(/„([^“]+)“/g,(quote,words)=>data.story.includes(words)?'':quote).trim()).filter(Boolean);
     get('bpPerson').innerHTML='<p class="hint">„'+e(data.story)+'“</p>'+
       notes.map(note=>'<p class="bpNote">'+e(note)+'</p>').join('')+
-      '<fieldset><legend>Deine Einschätzung als Führungskraft</legend><div class="bpChoices">'+Object.keys(labels).map(pick).join('')+
+      '<fieldset><legend>Deine Ersteinschätzung als Führungskraft</legend><div class="bpChoices">'+Object.keys(labels).map(pick).join('')+
       '</div><small>Du kannst deine Einschätzung ändern.</small></fieldset>'+
       '<p id="bpReport" role="status" hidden></p><div id="bpCare" aria-live="polite"></div>';
     report(x);
@@ -190,6 +194,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     node.hidden=false;
     node.textContent=x.due?responding(x):x.units.medical+(x.report?' meldet · '+x.report:' · Erstversorgung läuft. Rückmeldung steht aus.')+
       (x.released?.length?' · Bei Übernahme freigegeben · '+x.released.join(', '):'');
+    if(rtw?.patient===x)node.textContent=rtw.done?transferLine()+(x.report?' · '+x.report:''):node.textContent+' · '+transferLine();
     node.className=x.report?'hint':'sub';
   }
   const bridge=['Melder','Fahrzeugführer (selbst)'];
@@ -238,7 +243,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     x.handoff=setTimeout(check,seconds*1000);
   }
   function takeover(x,data){
-    if(x.frozen||x.crew)return;
+    if(x.frozen||x.crew||transferred(x))return;
     clearInterval(x.countdown);clearTimeout(x.handoff);x.due=null;
     const unit=x.units.medical;
     x.released=[];
@@ -258,6 +263,61 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     x.crew.observe(data);
     report(x);updateLinks();updateOptions();
   }
+  // One RTW per exercise. Only the medical assignment for this patient ends.
+  function transferLine(){
+    if(!rtw)return '';
+    const {patient:x,unit,done,result}=rtw;
+    return done?unit+' hat '+x.role+' übernommen.'+result:
+      x.role+' · Übergabe an '+unit+' · Noch '+remaining(rtw)+
+      (x.units.medical?' · '+x.units.medical+' bleibt bis zur Übernahme gebunden.':'');
+  }
+  function transferPanel(stage,unit){
+    if(rtw)return '<p class="hint" id="bpTransfer" role="timer">'+e(transferLine())+'</p>';
+    if(stage!=='medic'||!unit)return '';
+    const known=entries.filter(x=>x.from>=0);
+    if(!known.length)return '<p>Es wurde noch keine Person angetroffen.</p>';
+    return '<section class="tile" id="bpTransfer"><label for="bpPatient">Welchen Patienten soll der '+e(unit)+' übernehmen?</label>'+
+      '<select id="bpPatient" required><option value="">Person auswählen</option>'+
+      known.map(x=>'<option value="'+x.idx+'">'+e(x.role)+'</option>').join('')+'</select>'+
+      '<p class="sub">Die Übergabe dauert zwei Minuten. Ein eingesetzter Trupp bleibt bis zur Übernahme gebunden.</p>'+
+      '<button type="button" data-b3="transfer">Übergabe starten</button></section>';
+  }
+  function updateTransfer(){
+    if(!rtw||rtw.patient.frozen||rtw.done)return;
+    const {patient:x,unit}=rtw;
+    if(Date.now()>=rtw.due){
+      clearInterval(rtw.clock);
+      rtw.done=true;
+      if(x.due){
+        clearInterval(x.countdown);clearTimeout(x.handoff);x.due=null;
+      }
+      const team=x.units.medical;
+      if(team){
+        const rank=roster?.();
+        rank?.release(team,unitKey(x,'medical'));
+        rtw.result=' '+team+(rank?.occupied(team)?' bleibt anderweitig eingesetzt.':' ist wieder frei.');
+      }
+      mark('rtw:done',transferLine());
+      updateLinks();updateOptions();
+      if(active===x&&get('bpCare')&&!x.crew)showAction(x);
+    }
+    const node=document.getElementById('bpTransfer');
+    if(node){
+      node.textContent=transferLine();
+      if(rtw.done){node.className='good';node.setAttribute('role','status')}
+    }
+    if(x===active)report(x);
+  }
+  function startTransfer(idx,unit){
+    const x=entries[idx];
+    if(rtw||!unit||!x||x.from<0||x.frozen)return false;
+    rtw={patient:x,unit,due:Date.now()+120000,done:false,result:''};
+    mark('rtw:start','Übergabe an '+unit+' begonnen · '+x.role+(x.units.medical?' · '+x.units.medical:''));
+    rtw.clock=setInterval(updateTransfer,1000);
+    updateLinks();updateTransfer();
+    return true;
+  }
+  const transferred=x=>rtw?.patient===x&&rtw.done;
   function selectedHelp(x){
     return x.tickets.bind?'bind':x.tickets.support?'support':x.help||null;
   }
@@ -281,7 +341,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     rank?.assign(unit,key);
     x.starting=Promise.resolve().then(()=>request({idx:x.idx,op:'care',path:route})).then(data=>{
       if(!entries.includes(x)||x.frozen)return data;
-      if(!medical&&x.crew){rank?.release(unit,key);return data}
+      if(transferred(x)||(!medical&&x.crew)){rank?.release(unit,key);return data}
       x.tickets[path]={at:data.at,proof:data.proof,path:route};
       x.units[path]=unit;
       mark(path+':'+x.idx,unit+' · '+actions[path]+' · '+x.role);
@@ -301,7 +361,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     if(matches.length!==1)return false;
     const x=matches[0];
     while(x.starting)await x.starting;
-    if(!entries.includes(x)||x.frozen)return false;
+    if(!entries.includes(x)||x.frozen||transferred(x))return false;
     if(x.tickets[path])return x.units[path]===unit;
     if(conflicts(x,path)||x.crew||!optionsFor(x,path).includes(unit)||roster?.()?.occupied(unit))return false;
     await startCare(x,path,unit);
@@ -315,6 +375,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     if(x.crew){
       box.textContent='Monitor wird geladen …';refresh('monitor');return
     }
+    if(transferred(x)){box.textContent=transferLine();return}
     if(!path&&!x.due){box.innerHTML='<p>Wähle eine Einordnung für den nächsten Schritt.</p>';return}
     if(path==='end'&&!x.due){box.innerHTML='<button type="button" data-person="end">'+actions.end+'</button>';return}
     const choices=['bind','support'];
@@ -329,7 +390,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     }).join('')+'</div><div id="bpDecision"></div>';
   }
   function ask(path){
-    if(conflicts(active,path)||active.starting||active.crew)return;
+    if(transferred(active)||conflicts(active,path)||active.starting||active.crew)return;
     if(path==='bind'||path==='support')active.help=path;
     showAction(active,path);
     const task={bind:'das Binden',support:'das Betreuen',medical:'die medizinische Erstversorgung'}[path];
@@ -372,7 +433,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
   async function refresh(op,unit,action){
     const x=active;
     if(!x||!dialog.open)return;
-    if(op==='care'&&(conflicts(x,action)||!optionsFor(x,action).includes(unit)||x.starting||x.crew||x.tickets[action]||
+    if(op==='care'&&(transferred(x)||conflicts(x,action)||!optionsFor(x,action).includes(unit)||x.starting||x.crew||x.tickets[action]||
         (action==='medical'?x.choice!=='injured':!x.due&&!['injured','affected'].includes(x.choice))))return;
     const id=++serial;
     clearTimeout(timer);
@@ -393,7 +454,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
         mark('contact:'+x.idx,'Erstkontakt · '+x.role)
       }
       dialog.querySelector('fieldset').disabled=false;
-      if(path!=='medical'||data.pending)return showAction(x);
+      if(path!=='medical'||data.pending||(transferred(x)&&!x.crew))return showAction(x);
       if(!data.monitor)throw Error('Monitor nicht verfügbar. Bitte erneut laden.');
       if(!x.crew)takeover(x,data);
       get('bpCare').removeAttribute('aria-live');
@@ -417,6 +478,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     }
   }
   document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden)updateTransfer();
     if(!active||!dialog.open)return;
     if(document.hidden){clearTimeout(timer);clearInterval(tick)}
     else if(get('bpTime'))refresh('monitor')
@@ -425,6 +487,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     const done=Object.keys(x.tickets).map(path=>x.units[path]+' · '+actions[path]);
     if(x.due)done.push('Übernahme ausstehend');
     if(x.crew)done.push('Erstversorgung übernommen'+(x.released.length?' · Freigegeben · '+x.released.join(', '):''));
+    if(rtw?.patient===x)done.push(transferLine());
     if(x.ended)done.push('Gespräch beendet');
     return done.join(' · ')||'Keine Aktion bestätigt'
   }
@@ -436,5 +499,5 @@ window.B3People = function(dialog, request, mark, questions, roster) {
       (x.report?'<br>Rückmeldung des Trupps · '+e(x.report):x.tickets.medical?'<br>Rückmeldung ausstehend':'')+
       '<br><small>'+e(performed(x))+'</small></div>').join('')
   }
-  return {open,close,reset,freeze,order,assistance,meet,links,review,isOpen:()=>dialog.open}
+  return {open,close,reset,freeze,order,assistance,meet,links,transferPanel,startTransfer,transferLine,review,isOpen:()=>dialog.open}
 };
