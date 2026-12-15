@@ -4,12 +4,18 @@ window.B3Commands = function(options) {
  const {record,engine,config,afterOrder}=options;
  const e=B3.esc;
  const units=config?.units || ['Melder','Maschinist','Angriffstrupp','Wassertrupp','Schlauchtrupp'];
+ const fireLevels=['fire','fireDouble','fireTriple'];
+ const personal=['bind','support','care'];
+ const tools={hydraulic:'Hydraulisches Rettungsgerät',pneumatic:'Pneumatisches Rettungsgerät',pry:'Brechwerkzeug'};
+ const rescueTasks=Object.fromEntries(['prepare','perform'].flatMap(stage=>Object.entries(tools).map(([id,label])=>[
+   stage+'-'+id,(stage==='prepare'?'Technische Rettung an der Geräteablage vorbereiten':'Technische Rettung durchführen')+' · '+label
+ ])));
  const groups=[
    ['Erkundung und Führung',{look:'Erkunden',search:'Umfeld kontrollieren',message:'Information einholen',observe:'Verlauf beobachten',guide:'Nachrückende Kräfte einweisen',ready:'Bereitstellung melden'}],
-   ['Personen',{bind:'Ansprechperson binden',support:'Betreuen',care:'Medizinische Erstversorgung',assist:'Rettungsdienst unterstützen'}],
-   ['Sicherung',{road:'Verkehr absichern',chocks:'Gegen Wegrollen sichern',slide:'Gegen Wegrutschen sichern',stabilize:'Stabilisieren',fuel:'Betriebsstoffe sichern',drain:'Straßeneinlauf schützen'}],
-   ['Brandschutz',{fire:'Brandschutz aufbauen',water:'Wasserversorgung herstellen'}],
-   ['Technische Rettung',{tech:'Zugang vorbereiten',tools:'Rettungsgeräte vorbereiten',rescue:'Technische Rettung einleiten'}],
+   ['Personen',{bind:'Binden',support:'Betreuen',care:'Medizinische Erstversorgung',assist:'Rettungsdienst unterstützen'}],
+   [engine?'Sicherung':'Sicherungsmaßnahmen',{road:'Verkehrsabsicherung',chocks:'Gegen Wegrollen sichern',slide:'Gegen Wegrutschen sichern',settle:'Gegen Nachsacken sichern',stabilize:'Stabilisierungsmaßnahmen',fuel:'Betriebsstoffe sichern',drain:'Straßeneinlauf schützen'}],
+   ['Brandschutz',{fire:'Einfacher Brandschutz',fireDouble:'Zweifacher Brandschutz',fireTriple:'Dreifacher Brandschutz',water:'Wasserversorgung herstellen'}],
+   ['Technische Rettung',engine?{tech:'Zugang vorbereiten',tools:'Rettungsgeräte vorbereiten',rescue:'Technische Rettung einleiten'}:{tech:'Zugang vorbereiten',...rescueTasks}],
    ['Organisation und Geräte',{space:'Arbeitsbereich ordnen',other:'Ablage einrichten',transport:'Gerät bereitstellen',protect:'Sichtschutz vorbereiten',lighting:'Beleuchtung vorbereiten',workarea:'Rettungsweg freihalten'}]
  ];
  const defaults=Object.assign({},...groups.map(g=>g[1]));
@@ -29,30 +35,35 @@ window.B3Commands = function(options) {
    return label+' · '+(set.size?'Selbstkontrolle · '+[...set].map(i=>topics[i]).join(', '):'gesprochen · keine Selbstkontrolle vermerkt');
  }),...history];
  const review=()=>'<h3>Einweisung und Befehle</h3>'+(lines().length?'<ol class="bcReview">'+lines().map(t=>'<li>'+e(t)+'</li>').join('')+'</ol>':'<p>Keine Einweisung und kein Befehl dokumentiert.</p>')+
-   '<p class="sub">Nur eigene Einträge. Welche Aufträge waren eindeutig? Wo hätten Ziel oder Rückmeldung präziser sein können?</p>';
- function mount(host,{stage,guide,open,targets=[]}){
-   const trip=stage==='trip',early=stage==='arrival';
+   '<p class="sub">Nur eigene Einträge. Welche Aufträge waren eindeutig?'+(engine?' Wo hätten Ziel oder Rückmeldung präziser sein können?':'')+'</p>';
+ function mount(host,{stage,guide,open,targets=[],people=[]}){
+   const trip=stage==='trip';
    const [heading,topics]=briefings[trip?'trip':'work'];
    const key=trip?'trip':'work';
-   const phase=trip?'Anfahrt':early?'Eintreffen':stage==='change'?'Lageänderung':'Arbeitsphase';
-   const fields=[
+   const phase=trip?'Anfahrt':stage==='change'?'Lageänderung':'Arbeitsphase';
+   const fields=engine?[
      ['Mittel',['Funkgerät','Verkehrsleitmaterial','Beleuchtungsgerät','Rettungsgeräte','Sanitätsmaterial']],
      ['Ziel',[...new Set([...targets,'Einsatzstelle','Umfeld','Arbeitsbereich'])]],
      ['Weg',['Über die Fahrbahn','Über den Gehweg','Über den Zugang']],
      ['Rückmeldung',['Nach Erkundung','Bei Veränderung','Nach Abschluss']]
-   ];
+   ]:[];
    let state=open||'home';
-   const blank=()=>({unit:null,tasks:[],opts:[],note:'',replace:false,spoken:false});
+   const blank=()=>({unit:null,tasks:[],opts:[],person:'',note:'',replace:false,spoken:false});
    let draft=drafts.get(stage)||blank();
    const pending=()=>engine?.jobs.filter(j=>j.unit===draft.unit&&[0,1,6].includes(j.state))||[];
    const find=sel=>host.querySelector(sel);
    const sequence=()=>draft.tasks.map((k,i)=>'<div class="bcRow"><span>'+(i+1)+'. '+e(labels[k])+'</span>'+
      (i?button('up:'+i,'↑'):'')+(i<draft.tasks.length-1?button('down:'+i,'↓'):'')+button('remove:'+i,'×')+'</div>').join('');
    function assignedHelp(){
-     return stage==='work'&&draft.opts[1]?options.assistance?.(draft.opts[1]):null;
+     return draft.person?options.assistance?.(draft.person):null;
    }
    function syncHelp(){
      const taken=assignedHelp();
+     host.querySelectorAll('.bcPeople button').forEach((b,i)=>{
+       const assigned=options.assistance?.(people[i]);
+       const opposite=assigned==='bind'?'support':assigned==='support'?'bind':null;
+       b.disabled=draft.person!==people[i]&&!!opposite&&draft.tasks.includes(opposite);
+     });
      for(const key of ['bind','support']){
        const input=find('[name=wpTask][value="'+key+'"]');
        if(!input)continue;
@@ -62,8 +73,16 @@ window.B3Commands = function(options) {
    }
    host.onfocusin=syncHelp;
    function refresh(){
+     const recipients=find('.bcPeople');
+     const relevant=draft.tasks.some(k=>personal.includes(k));
+     if(!relevant||!people.includes(draft.person))draft.person='';
+     if(recipients){
+       recipients.hidden=!relevant;
+       recipients.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(people[i]===draft.person)));
+     }
      syncHelp();
      const box=find('.bcSequence');
+     if(!engine)box.parentElement.hidden=!draft.tasks.length;
      box.innerHTML=sequence()||'<small>Auftrag auswählen oder frei ergänzen.</small>';
      box.querySelectorAll('button').forEach(b=>{
        const [act,i]=b.dataset.cmd.split(':');
@@ -74,26 +93,43 @@ window.B3Commands = function(options) {
        g.querySelector('span').textContent=count?' ('+count+')':'';
      });
    }
+   function taskBox(key,label){
+     return '<label><input type="checkbox" name="wpTask" value="'+e(key)+'"'+(draft.tasks.includes(key)?' checked':'')+'> '+e(label)+'</label>';
+   }
+   function groupOptions(keys){
+     const grid=rows=>'<div class="bcGrid">'+rows.join('')+'</div>';
+     let html=grid(keys.filter(k=>engine||!Object.hasOwn(rescueTasks,k)).map(k=>taskBox(k,labels[k])));
+     if(!engine&&keys.includes('prepare-hydraulic')){
+       for(const [stage,title] of [['prepare','An der Geräteablage vorbereiten'],['perform','Durchführen']]){
+         html+='<fieldset class="bcRescue"><legend>'+title+'</legend>'+
+          grid(Object.entries(tools).map(([id,label])=>taskBox(stage+'-'+id,label)))+'</fieldset>';
+       }
+     }
+     if(!engine&&keys.includes('care')&&people.length){
+       html+='<div class="bcPeople" hidden><small>Person zuordnen (optional)</small><div class="line">'+
+         people.map((role,i)=>button('person:'+i,role)).join('')+'</div></div>';
+     }
+     return html;
+   }
    function catalog(){
      return '<h3>'+e(units[draft.unit])+' · Auftrag dokumentieren</h3><p class="sub">Nur Gesprochenes markieren. Mehrere Aufgaben lassen sich anschließend sortieren.</p>'+
        groups.map(([title,group])=>{
          const keys=Object.keys(group).filter(k=>Object.hasOwn(labels,k));
-         return keys.length?'<details class="bcGroup"><summary>'+e(title)+'<span></span></summary><div class="bcGrid">'+keys.map(k=>
-          '<label><input type="checkbox" name="wpTask" value="'+e(k)+'"'+(draft.tasks.includes(k)?' checked':'')+'> '+e(labels[k])+'</label>').join('')+'</div></details>':'';
+         return keys.length?'<details class="bcGroup"><summary>'+e(title)+'<span></span></summary>'+groupOptions(keys)+'</details>':'';
        }).join('')+
-       '<h4>Reihenfolge</h4><div class="bcSequence" aria-live="polite"></div>'+
-       '<div class="bcGrid">'+fields.map(([name,options],i)=>'<label>'+name+'<select data-part="'+i+'"><option value="">Keine Angabe</option>'+
-         options.map(t=>'<option'+(draft.opts[i]===t?' selected':'')+'>'+e(t)+'</option>').join('')+'</select></label>').join('')+'</div>'+
-       '<label>Freier Auftrag oder Ergänzung<input id="wp-free" maxlength="200" placeholder="Z. B. Ausführungssignal" value="'+e(draft.note)+'"></label>'+
+       '<div><h4>'+(engine?'Reihenfolge':'Auftrag')+'</h4><div class="bcSequence" aria-live="polite"></div></div>'+
+       (fields.length?'<div class="bcGrid">'+fields.map(([name,options],i)=>'<label>'+name+'<select data-part="'+i+'"><option value="">Keine Angabe</option>'+
+         options.map(t=>'<option'+(draft.opts[i]===t?' selected':'')+'>'+e(t)+'</option>').join('')+'</select></label>').join('')+'</div>':'')+
+       '<label>'+(engine?'Freier Auftrag oder Ergänzung':'Freier Auftrag (optional)')+'<input id="wp-free" maxlength="200" value="'+e(draft.note)+'"></label>'+
        (engine?'<small>Nur ausgewählte Aufgaben wirken in der Simulation. Ein Auftrag nur im Freitext bleibt zur Klärung offen.</small>':'<small>Die Dokumentation bleibt bis zur Auswertung in diesem Tab.</small>')+
        (pending().length?'<label class="bcReplace"><input id="wp-replace" type="checkbox"'+(draft.replace?' checked':'')+'> Laufenden Auftrag ausdrücklich ablösen</label>':'')+
        '<p hidden role="alert"></p><div class="line">'+button('submit','Auftrag vermerken',true)+button('speak','Zum Wortlaut')+button('discard','Verwerfen')+'</div>';
    }
    function content(){
-     const start=button('unit',early?'Vorbefehl geben':'Befehl geben',true);
+     const start=button('unit','Befehl geben',true);
      const resume=draft.spoken?button('resume','Dokumentation fortsetzen',true):start;
-     if(state==='home')return (early?'':'<h3>'+heading+'</h3><p>'+(checks.has(key)?'Einweisung gesprochen.':'Sprechen Sie frei. Was muss Ihre Mannschaft jetzt wissen?')+'</p>')+
-       '<div class="line">'+(early?'':checks.has(key)?button('check','Einweisung überprüfen'):button('brief','Einweisung gesprochen',true))+resume+'</div>'+
+     if(state==='home')return ('<h3>'+heading+'</h3><p>'+(checks.has(key)?'Einweisung gesprochen.':'Sprechen Sie frei. Was muss Ihre Mannschaft jetzt wissen?')+'</p>')+
+       '<div class="line">'+(checks.has(key)?button('check','Einweisung überprüfen'):button('brief','Einweisung gesprochen',true))+resume+'</div>'+
        (history.length?'<small>'+history.length+(history.length===1?' Befehl':' Befehle')+' dokumentiert</small>':'');
      if(state==='check')return '<h3>Was haben Sie angesprochen?</h3><p class="sub">Freiwillige Selbstkontrolle</p>'+
        topics.map((t,i)=>'<label class="bcTopic"><input type="checkbox" data-topic="'+i+'"'+(checks.get(key).has(i)?' checked':'')+'> '+e(t)+'</label>').join('')+
@@ -116,6 +152,10 @@ window.B3Commands = function(options) {
    host.onchange=ev=>{
      const x=ev.target;
      if(x.name==='wpTask'){
+       if(!engine&&x.checked&&fireLevels.includes(x.value)){
+         draft.tasks=draft.tasks.filter(k=>!fireLevels.includes(k));
+         for(const level of fireLevels)find('[name=wpTask][value="'+level+'"]').checked=level===x.value;
+       }
        draft.tasks=x.checked?[...draft.tasks,x.value]:draft.tasks.filter(k=>k!==x.value);
        refresh();
      }else if(x.hasAttribute('data-topic'))checks.get(key)[x.checked?'add':'delete'](Number(x.dataset.topic));
@@ -123,9 +163,11 @@ window.B3Commands = function(options) {
      else if(x.id==='wp-replace')draft.replace=x.checked;
    };
    host.onclick=ev=>{
-     const b=ev.target.closest('[data-cmd]');if(!b)return;
+     const b=ev.target.closest('[data-cmd]');if(!b||b.disabled)return;
      const [act,n]=b.dataset.cmd.split(':'),i=Number(n);
-     if(act==='brief'){
+     if(act==='person'){
+       draft.person=draft.person===people[i]?'':people[i];refresh();
+     }else if(act==='brief'){
        checks.set(key,new Set());mark(phase+' · Einweisung gesprochen');draw(guide?'check':'home');
      }else if(act==='to'){
        if(draft.unit!==i){
@@ -148,17 +190,16 @@ window.B3Commands = function(options) {
        refresh();
        (find('[data-cmd="remove:'+Math.min(draft.tasks.length-1,act==='remove'?i:pos)+'"]')||host).focus({preventScroll:true});
      }else if(act==='submit'){
-       const {unit,tasks,opts,note,replace}=draft;
+       const {unit,tasks,opts,person,note,replace}=draft;
        const taken=assignedHelp();
        const conflict=tasks.includes('bind')&&(tasks.includes('support')||taken==='support')||
          tasks.includes('support')&&taken==='bind';
        const error=conflict?'Pro Person ist nur Binden oder Betreuen möglich. Bitte die Auswahl prüfen.':engine?engine.order(unit,tasks,tasks.length?'':note,replace):(!tasks.length&&!note.trim()?'Bitte Auftrag auswählen oder frei ergänzen.':'');
        if(error){const alert=find('[role=alert]');alert.hidden=false;alert.textContent=error;alert.scrollIntoView({block:'nearest'});return}
-       const text=[phase,units[unit],tasks.map(k=>labels[k]).join(' → '),...fields.map(([name],i)=>opts[i]?name+' – '+opts[i]:''),note.trim()].filter(Boolean).join(' · ');
+       const text=[phase,units[unit],tasks.map(k=>labels[k]+(person&&personal.includes(k)?' · '+person:'')).join(' → '),...fields.map(([name],i)=>opts[i]?name+' – '+opts[i]:''),note.trim()].filter(Boolean).join(' · ');
        history.push(text);mark('Dokumentiert · '+text);
-       const individual=stage==='work'&&options.isPerson?.(opts[1]);
-       const careTasks=individual?tasks.filter(k=>['bind','support','care'].includes(k)):[];
-       for(const task of careTasks)options.assign(opts[1],task==='care'?'medical':task,units[unit]);
+       const careTasks=person?tasks.filter(k=>personal.includes(k)):[];
+       for(const task of careTasks)options.assign(person,task==='care'?'medical':task,units[unit]);
        if(!careTasks.length||tasks.length!==careTasks.length)options.committed?.(units[unit]);
        drafts.delete(stage);draft=blank();
        if(afterOrder)afterOrder(unit);

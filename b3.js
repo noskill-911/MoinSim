@@ -27,7 +27,7 @@
    if(!token)throw new Error('Bitte erneut als Ausbilder anmelden.');
    return rpc(action,draftView?{...p,draft:true,token:item.draftToken}:p,token)
  }
- function url(){return location.origin+location.pathname+'#zugang='+key}
+ function url(){return location.origin+location.pathname+'?v=17#zugang='+key}
  function reset(){
    stopWork?.();stopWork=null;formation?.detach();
    epoch++;people.close();zoom.close();zoom.lastElementChild.replaceChildren();root.querySelectorAll('video').forEach(v=>v.pause());
@@ -114,7 +114,7 @@
      return;
    }
    overview=null;people.reset();attempt=B3Review(item.n);recon=B3Recon();step=0;steps=['dep'];
-   if(item.group==='th'&&Number(item.n)===10)commands=B3Commands({record:attempt.mark,committed:formation.assign,assistance:people.assistance,isPerson:role=>[...encountered.values()].includes(role),assign:async(role,path,unit)=>{
+   if(item.group==='th'&&Number(item.n)===10)commands=B3Commands({record:attempt.mark,committed:formation.assign,assistance:people.assistance,assign:async(role,path,unit)=>{
      if(![...encountered.values()].includes(role))return;
      const current=attempt;
      try{
@@ -182,13 +182,13 @@
      title=s===0?(th?'Eintreffphase':'Ausgangslage'):s===1&&d.event?'Lageänderung':th?'Erkundung':'Beurteilung';
      body=photo(s);
      if(!th)body+=s===0?'<p>'+e(d.story)+'</p>'+hint('Beurteilt die Ausgangslage und formuliert euren ersten Entschluss.'):s===d.media.length-1?'<p>'+e(d.facts)+'</p>'+hint(d.task):'';
-     else if(!s)body+=task('Beurteilt die Lage beim Eintreffen.', ['Ist die vorläufige Fahrzeugaufstellung geeignet? Zeigt und begründet den Standort.','Was muss sofort geschehen? Sprecht den Vorbefehl aus.','Auf welche Gefahren müsst ihr sofort reagieren?','Welche Sicherungsmaßnahmen sind nötig? Wen beauftragt ihr?']);
+     else if(!s)body+=task('Beurteilt die Lage beim Eintreffen.', ['Ist die vorläufige Fahrzeugaufstellung geeignet? Zeigt und begründet den Standort.',commands?'Was muss sofort geschehen? Wen sprecht ihr zuerst an?':'Was muss sofort geschehen? Sprecht den Vorbefehl aus.','Auf welche Gefahren müsst ihr sofort reagieren?','Welche Sicherungsmaßnahmen sind nötig? Wen beauftragt ihr?']);
      else if(s===1&&d.event)body+='<div id="b3change"></div>';
      else if(guide)body+='<p>Was habt ihr hier erkannt? Was müsst ihr noch klären?</p>'
    }
    const phaseImage=['trip','work','medic','handover'].includes(s)&&d.phaseImages?.[s];
    if(phaseImage)body='<div id="b3phaseImage"></div>'+body;
-   const commandStep=commands&&['trip',0,'work'].includes(s);
+   const commandStep=commands&&['trip','work'].includes(s);
    if(commandStep)body+='<section class="bc tile" tabindex="-1" id="bc-stage"></section>';
    if(exploring)body+='<div id="b3findings"></div>';
    else if(typeof s!=='number')body+=people.links(s);
@@ -205,8 +205,7 @@
      },openZoom);
    }else if(phaseImage)extraPhoto($('b3phaseImage'),phaseImage,title);
    if(commandStep){
-     const targets=s==='work'?['Pkw','Gehweg','Verkaufsraum',...encountered.values()]:s===0?['Pkw','Gehweg']:[];
-     commands.mount($('bc-stage'),{stage:s===0?'arrival':s,guide,targets});
+     commands.mount($('bc-stage'),{stage:s,guide,people:s==='work'?[...encountered.values()]:[]});
    }
    if(typeof view==='number')loadImage(view,exploring,guide,title);
    else if(s!=='discussion'){
@@ -402,7 +401,7 @@
    }
    if(action==='next'){
      if(!root.querySelector('[data-b3=next]')||root.querySelector('[data-b3=next]').disabled)return;
-     if(commands?.unfinished(steps[step]===0?'arrival':steps[step])&&!confirm('Ein Befehl ist noch nicht vermerkt. Trotzdem weitergehen?'))return;
+     if(commands?.unfinished(steps[step])&&!confirm('Ein Befehl ist noch nicht vermerkt. Trotzdem weitergehen?'))return;
      if(steps[step+1]===1&&item.event){
        if(!confirm('Habt ihr euren ersten Entschluss formuliert und begründet?'))return;
        attempt.mark('decision','Erster Entschluss bestätigt')

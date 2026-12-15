@@ -84,8 +84,11 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     ++serial;
     clearTimeout(timer);clearInterval(tick);
   }
+  function cancelChoice(){
+    if(active&&!active.starting&&!active.tickets.bind&&!active.tickets.support)active.help=null;
+  }
   function close(){
-    stop();active=null;
+    cancelChoice();stop();active=null;
     if(dialog.open)dialog.close();
     dialog.replaceChildren()
   }
@@ -112,13 +115,13 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     }
     if(cmd==='ask')ask(button.dataset.path);
     if(cmd==='cancel'){
-      showAction(active);
+      cancelChoice();showAction(active);
       get('bpCare').querySelector('[data-path="'+button.dataset.path+'"]')?.focus();
     }
     if(cmd==='confirm'){
       get('bpConfirm').hidden=true;
       get('bpAssign').hidden=false;
-      get('bpAssign').querySelector('button').focus();
+      get('bpAssign').querySelector('button:enabled')?.focus();
     }
     if(cmd==='assign')refresh('care',button.dataset.unit,button.dataset.path);
     if(cmd==='retry')refresh(initialOp(active))
@@ -256,7 +259,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     report(x);updateLinks();updateOptions();
   }
   function selectedHelp(x){
-    return x.tickets.bind?'bind':x.tickets.support?'support':null;
+    return x.tickets.bind?'bind':x.tickets.support?'support':x.help||null;
   }
   function assistance(role){
     const matches=entries.filter(x=>x.role===role);
@@ -267,11 +270,14 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     return (path==='bind'||path==='support')&&taken&&taken!==path;
   }
   function startCare(x,path,unit){
+    if(conflicts(x,path))throw Error('Pro Person ist nur Binden oder Betreuen möglich.');
     if(x.starting)return x.starting;
     const medical=path==='medical';
     const route=medical?'dispatch':'support';
     const rank=roster?.(),key=unitKey(x,path);
     if(rank?.occupied(unit))throw Error('Diese Funktion ist bereits im Einsatz.');
+    // Reserve the one non-medical action before the first asynchronous request.
+    if(!medical)x.help=path;
     rank?.assign(unit,key);
     x.starting=Promise.resolve().then(()=>request({idx:x.idx,op:'care',path:route})).then(data=>{
       if(!entries.includes(x)||x.frozen)return data;
@@ -286,7 +292,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
       }
       updateLinks();
       return data;
-    }).catch(err=>{rank?.release(unit,key);throw err}).finally(()=>{x.starting=null;updateOptions()});
+    }).catch(err=>{if(!medical&&!x.tickets[path])x.help=null;rank?.release(unit,key);throw err}).finally(()=>{x.starting=null;updateOptions()});
     return x.starting;
   }
   async function order(role,path,unit){
@@ -316,14 +322,15 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     box.innerHTML='<div class="line">'+choices.map(key=>{
       if(x.tickets[key])return '<p class="good">'+actions[key]+' · '+e(x.units[key])+'</p>';
       const pending=selection===key;
-      const blocked=conflicts(x,key)||(selection&&selection!=='medical'&&key!=='medical'&&!pending);
-      const state=blocked?' disabled class="bpExcluded"':pending?' disabled aria-pressed="true"':'';
+      const blocked=conflicts(x,key);
+      const state=blocked?' disabled aria-disabled="true" class="bpExcluded"':pending?' disabled aria-pressed="true"':'';
       return '<button type="button" data-person="ask" data-path="'+key+'"'+state+'>'+
-        (key==='medical'?'Medizinische Erstversorgung einleiten':actions[key])+'</button>';
+        (key==='medical'?'Medizinische Erstversorgung einleiten':blocked?(key==='bind'?'Binden':'Betreuen')+' · gesperrt':actions[key])+'</button>';
     }).join('')+'</div><div id="bpDecision"></div>';
   }
   function ask(path){
     if(conflicts(active,path)||active.starting||active.crew)return;
+    if(path==='bind'||path==='support')active.help=path;
     showAction(active,path);
     const task={bind:'das Binden',support:'das Betreuen',medical:'die medizinische Erstversorgung'}[path];
     const question=path==='medical'?'Habt ihr die medizinische Erstversorgung befohlen? Der Trupp übernimmt nach einer Minute.':'Habt ihr '+task+' eingeleitet?';

@@ -37,3 +37,10 @@
 .bc .bcSequence{margin-bottom:1rem}
 .bc .bcReplace{margin-top:.7rem}
 .bcReview{padding-left:1.5rem;overflow-wrap:anywhere}
+
+.bc .bcPeople{margin:.5rem .75rem .75rem}
+.bc .bcPeople button[aria-pressed=true]{background:var(--active-surface);outline:2px solid var(--blue);color:var(--ink)}
+.bc .bcPeople button[aria-pressed=true]::after{content:" ✓"}
+.bc .bcPeople button:disabled{opacity:.55;filter:grayscale(1);cursor:not-allowed}
+.bc .bcRescue{min-inline-size:0;border:0;border-top:1px solid var(--line);margin:.65rem 0 0;padding:0}
+.bc .bcRescue legend{margin-inline:.6rem;padding:0 .25rem;font-weight:650;font-size:.95rem;color:var(--ink)}
