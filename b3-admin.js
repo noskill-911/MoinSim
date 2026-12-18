@@ -37,7 +37,7 @@ window.mountB3 = function(call){
   page('<div class="line">'+b('create','Lehrgang anlegen',true)+b('courses','Aktualisieren')+'</div><p>Neue Durchläufe verwenden die aktuelle Freigabe. Begonnene Durchläufe behalten ihren Stand. Drei Kalendermonate je Zugang ab Aktivierung. Alle Zeitangaben gelten für Hamburg.</p>'+
    (data.courses.length?data.courses.map(c=>{
     const now=Date.now(),state=!c.enabled?'Deaktiviert':now<Date.parse(c.opens)?'Geplant':c.stops&&now>=Date.parse(c.stops)?'Beendet':now>=Date.parse(c.enroll_until)?'Anmeldung beendet':'Freigeschaltet';
-    return '<article class="tile"><span class="tag">'+state+' · '+e(scopes[c.scope])+'</span><h3>'+e(c.label)+'</h3>'+packageSummary(c)+'<div>'+c.used+' / '+c.seats+' Plätze belegt</div><p>Anmeldung vom '+date(c.opens)+' bis '+date(c.enroll_until)+' Uhr'+(c.stops?'<br>Lehrgangsende am '+date(c.stops)+' Uhr':'')+'</p><div class="line">'+b('qr:'+c.id,'Lehrgangs-QR',true)+b('edit:'+c.id,'Bearbeiten')+b('members:'+c.id,'Zugänge')+b('switch:'+c.id,c.enabled?'Deaktivieren':'Aktivieren')+'</div></article>'
+    return '<article class="tile"><span class="tag">'+state+' · '+e(scopes[c.scope])+'</span><h3>'+e(c.label)+'</h3>'+packageSummary(c)+'<div>'+c.used+' / '+c.seats+' Plätze belegt</div><p>Anmeldung vom '+date(c.opens)+' bis '+date(c.enroll_until)+' Uhr'+(c.stops?'<br>Lehrgangsende am '+date(c.stops)+' Uhr':'')+'</p><div class="line">'+b('qr:'+c.id,'QR anzeigen',true)+b('copyCourse:'+c.id,'Link kopieren')+b('members:'+c.id,'Zugänge')+b('edit:'+c.id,'Bearbeiten')+'</div><p class="courseStatus" role="status" hidden></p><details class="courseRisk"><summary>Freigabe ändern</summary>'+b('switch:'+c.id,c.enabled?'Lehrgang deaktivieren':'Lehrgang aktivieren')+'</details></article>'
    }).join('<br>'):'<p class="hint">Legt euren ersten Lehrgang an und zeigt den QR-Code am Ende des Unterrichts.</p>'))
  }
  function stamp(v){
@@ -161,12 +161,18 @@ window.mountB3 = function(call){
    const course=data.courses.find(x=>x.id===id);
    if(course)qr(course);else notices('Der gespeicherte Lehrgang fehlt in der Liste. Bitte aktualisieren.')
  }
+ function courseLink(c){
+  const u=new URL('b3.html?v=22',location.href);u.hash='kurs='+c.invite;return u;
+ }
  function qr(c){
   active=c;
-  const u=new URL('b3.html?v=22',location.href);u.hash='kurs='+c.invite;
-  page('<section class="qr"><div class="tag">MOINSIM · B3 – FÜHRUNGSTRAINING TH</div><h2>'+e(c.label)+'</h2>'+packageSummary(c,true)+'<p>'+(c.enabled?'':'Deaktiviert · ')+'Anmeldung vom '+date(c.opens)+' bis '+date(c.enroll_until)+' Uhr</p><div id="courseQR"></div><p>Mit der Kamera scannen, Zugang aktivieren und persönlichen Link speichern.</p><small>Drei Monate ab Aktivierung'+(c.stops?', längstens bis '+date(c.stops)+' Uhr':'')+'</small><input id="courseURL" aria-label="Lehrgangslink" readonly value="'+e(u.href)+'"></section><div class="line">'+b('copy','Link kopieren')+b('svg','QR für Präsentation ↓',true)+b('print','Drucken')+b('rotate:'+c.id,'QR erneuern')+b('courses','Zur Übersicht')+'</div>');
+  const u=courseLink(c);
+  page('<section class="qr"><div class="tag">MOINSIM · B3 – FÜHRUNGSTRAINING TH</div><h2>'+e(c.label)+'</h2>'+packageSummary(c,true)+'<p>'+(c.enabled?'':'Deaktiviert · ')+'Anmeldung vom '+date(c.opens)+' bis '+date(c.enroll_until)+' Uhr</p><div id="courseQR"></div><p>Mit der Kamera scannen, Zugang aktivieren und persönlichen Link speichern.</p><small>Drei Monate ab Aktivierung'+(c.stops?', längstens bis '+date(c.stops)+' Uhr':'')+'</small><input id="courseURL" aria-label="Lehrgangslink" readonly value="'+e(u.href)+'"></section><div class="line">'+b('copy','Link kopieren')+b('svg','QR für Präsentation ↓',true)+b('print','Drucken')+b(tab,tab==='library'?'Zurück zu den Lagen':'Zur Übersicht')+'</div><p id="qrStatus" role="status" hidden></p><details class="courseRisk"><summary>QR-Code ersetzen</summary><p>Damit werden alle bisher verteilten Lehrgangs-QR-Codes dieses Lehrgangs ungültig. Persönliche Zugänge bleiben erhalten.</p>'+b('rotate:'+c.id,'Bisherigen QR-Code ersetzen')+'</details>');
   const code=window.qrcode(0,'M');code.addData(u.href);code.make();
   $('courseQR').innerHTML=code.createSvgTag({cellSize:8,margin:32,scalable:true});
+  const section=view.querySelector('.qr');
+  section.tabIndex=-1;section.focus({preventScroll:true});
+  section.scrollIntoView({block:'start'});
  }
  const stage=d=>d.review?'Zur Prüfung':'In Bearbeitung';
  const status=(text,kind='')=>'<span class="bvBadge '+kind+'">'+e(text)+'</span>';
@@ -179,11 +185,13 @@ window.mountB3 = function(call){
   const current=x.rev>0,d=data.editor&&x.draft;
   const tags=[x.published?'online':current?'archived':'',d?(d.review?'review':'draft'):''].filter(Boolean).join(' ');
   const info=['Lage '+num(x.no),x.title,scopes[x.group],d?.title,scopes[d?.group]].join(' ');
-  return '<article class="tile msCase" data-search="'+e(info)+'" data-versions="'+tags+'">'+
+  return '<article class="tile msCase" data-no="'+e(x.no)+'" data-search="'+e(info)+'" data-versions="'+tags+'">'+
    '<div class="bvBadges"><span class="tag">LAGE '+num(x.no)+'</span>'+(current?released(x):'')+'</div><h4>'+e(x.title)+'</h4>'+
    (d?'<div class="bvSub">'+draftStatus(d)+(d.title!==x.title?'<small>'+e(d.title)+'</small>':'')+'</div>':'')+
    '<div class="line">'+previewLink(x.no,!current,!current?'Entwurf':d?'Vorschau V'+x.rev:'Vorschau')+b('card:'+x.no,'Ausbilderkarte')+'</div>'+
-   (data.editor?'<details><summary>Verwalten</summary><div class="line">'+b('editor:'+x.no,editLabel(x),true)+b('versions:'+x.no,'Versionen')+
+   (current&&x.published&&((x.no===10&&x.rev===4)||(x.no===12&&x.rev===2))?
+      '<a class="pilotEntry" href="b3-pilot.html#vorschau='+x.no+'" target="_blank" rel="noopener">Lageentwicklung testen ↗</a>':'')+
+    (data.editor?'<details><summary>Verwalten</summary><div class="line">'+b('editor:'+x.no,editLabel(x),true)+b('versions:'+x.no,'Versionen')+
     (d&&current?previewLink(x.no,true,'Entwurf'):'')+'</div></details>':'')+'</article>'
  }
  async function checkCases(host){
@@ -196,6 +204,7 @@ window.mountB3 = function(call){
    const summary=live.length+' freigegeben · '+(rows.length-live.length)+' Entwürfe · '+
      (flagged.length?flagged.length+' mit Prüfbedarf':'keine technischen Auffälligkeiten');
    const line=x=>'Lage '+num(x.no)+' · '+(x.draft?'Entwurf ':'')+'V'+x.rev;
+   if(flagged.length)view.querySelector('.msInfo')?.after(host);
    host.innerHTML='<details'+(flagged.length?' open':'')+'><summary>Qualitätsprüfung · '+e(summary)+'</summary>'+
     '<p>Geprüft werden Bildzuordnung, Dateien, Personen, Auskünfte und Freigabezeitpunkte. Taktische Plausibilität und Nutzungsrechte bitte gesondert beurteilen.</p>'+
     flagged.map(x=>'<section class="tile"><strong>'+e(line(x))+'</strong><ul>'+x.issues.map(t=>'<li>'+e(t)+'</li>').join('')+'</ul></section>').join('')+
@@ -212,11 +221,18 @@ window.mountB3 = function(call){
   };
   const filter=data.editor?'<select id="bvFilter" aria-label="Lagen nach Status filtern">'+
     Object.entries({all:'Alle Stände',online:'Online',draft:'In Bearbeitung',review:'Zur Prüfung',archived:'Archiviert'}).map(([v,label])=>'<option value="'+v+'" '+(v===versionFilter?'selected':'')+'>'+label+'</option>').join('')+'</select>':'';
-  page('<p>Die Vorschau öffnet die Lage im neuen Tab und belegt keinen Teilnehmerplatz.</p>'+
-    '<div class="line msSearch"><input type="search" aria-label="Lagen nach Nummer, Titel oder Bereich filtern" id="b3search" placeholder="Nummer oder Titel der Lage" value="'+e(searchTerm)+'">'+filter+(data.editor?b('new','Neue Lage',true):'')+b('library','Aktualisieren')+'</div>'+
-    (data.editor?'<div class="tile" id="b3quality" aria-live="polite"></div>':'')+
-    '<p class="hint" id="b3empty" role="status" hidden>Keine passende Lage. Prüfe Suchbegriff und Filter.</p>'+
-    (data.cases.length?group('th')+group('tactic'):'<p class="hint">Noch keine Lagen vorhanden.</p>'))
+  const now=Date.now();
+  const running=data.courses.filter(c=>c.enabled&&Date.parse(c.opens)<=now&&Date.parse(c.enroll_until)>now&&(!c.stops||Date.parse(c.stops)>now));
+  const quick=running.length?
+    '<div class="msQuick" role="group" aria-label="Lehrgangs-QR anzeigen"><strong>QR</strong>'+
+    running.map(c=>b('qr:'+c.id,c.label)).join('')+'</div>':'';
+  const shortcut=running.length>3?'<details><summary>QR-Codes der offenen Lehrgänge</summary>'+quick+'</details>':quick;
+  page('<div class="msSearch"><input type="search" aria-label="Lagen nach Nummer, Titel oder Bereich filtern" id="b3search" placeholder="Nummer oder Titel" value="'+e(searchTerm)+'">'+filter+
+    '<div class="msShortcuts">'+(data.editor?b('new','Neue Lage'):'')+b('library','Aktualisieren')+'</div></div>'+shortcut+
+    '<p class="sub msInfo">Die Vorschau belegt keinen Platz im Lehrgang.</p>'+
+    '<div class="hint" id="b3empty" role="status" hidden>Keine passende Lage. '+b('resetFilter','Filter löschen')+'</div>'+
+    (data.cases.length?group('th')+group('tactic'):'<p class="hint">Noch keine Lagen vorhanden.</p>')+
+    (data.editor?'<div id="b3quality" aria-live="polite"></div>':''))
   if(data.editor)checkCases($('b3quality'));
   const search=$('b3search');
   search.oninput=()=>{
@@ -228,7 +244,9 @@ window.mountB3 = function(call){
       const cards=group.querySelectorAll('.msCase');
       let shown=0;
       for(const row of cards){
-        row.hidden=!(versionFilter==='all'||row.dataset.versions.split(' ').includes(versionFilter))||!terms.every(word=>row.dataset.search.toLowerCase().includes(word));
+        const exact=terms.length===1&&/^\d+$/.test(terms[0]);
+        const found=exact?Number(row.dataset.no)===Number(terms[0]):terms.every(word=>row.dataset.search.toLowerCase().includes(word));
+        row.hidden=!(versionFilter==='all'||row.dataset.versions.split(' ').includes(versionFilter))||!found;
         if(!row.hidden)shown++
       }
       group.hidden=!shown;count+=shown;
@@ -498,13 +516,40 @@ window.mountB3 = function(call){
  async function act(cmd){
   const [action,v,id]=cmd.split(':'),c=data?.courses.find(x=>x.id===v);
   if(['courses','files','library'].includes(action))return load(action);
+  if(action==='resetFilter'){
+    if($('bvFilter'))$('bvFilter').value='all';
+    $('b3search').value='';$('b3search').oninput();$('b3search').focus();return;
+  }
   if(action==='file')return fileDownload(data.files[Number(v)]);
   if(action==='origins')return origins();
   if(action==='quality')return checkCases($('b3quality'));
   if(action==='create'||action==='edit')return form(c);
   if(action==='savedQR')return savedQR(v);
-  if(action==='qr')return qr(c);
-  if(action==='copy')return notices(await copy($('courseURL')));
+  if(action==='qr'){
+    const id=session,latest=await call('list',{});
+    if(id!==session)return;
+    const updated=latest.courses.find(x=>x.id===v);
+    if(!updated)return notices('Dieser Lehrgang ist nicht mehr verfügbar. Bitte aktualisieren.');
+    data=latest;return qr(updated);
+  }
+  if(action==='copyCourse'){
+    const id=session,link=courseLink(c).href;
+    try{
+      await navigator.clipboard.writeText(link);
+      if(id!==session)return;
+      const note=Array.from(view.querySelectorAll('[data-b3]')).find(el=>el.dataset.b3===cmd)?.closest('article')?.querySelector('.courseStatus');
+      if(note){note.hidden=false;note.textContent='Lehrgangslink kopiert.'}
+    }catch{
+      if(id!==session)return;
+      qr(c);$('courseURL').focus();$('courseURL').select();
+      $('qrStatus').hidden=false;$('qrStatus').textContent='Der Link ist markiert. Bitte kopieren.';
+    }
+    return;
+  }
+  if(action==='copy'){
+    const note=$('qrStatus');
+    note.textContent=await copy($('courseURL'));note.hidden=false;return;
+  }
   if(action==='print'){document.body.classList.add('b3print');window.print();return}
   if(action==='svg'){
    const svg=$('courseQR').firstElementChild.cloneNode(true);svg.setAttribute('width','1200');svg.setAttribute('height','1200');
@@ -516,7 +561,7 @@ window.mountB3 = function(call){
   }
   if(['switch','rotate','revoke'].includes(action)){
     if(action==='switch'&&c.enabled&&!confirm('Diesen Lehrgang einschließlich bestehender Zugänge vorübergehend sperren?'))return;
-    if(action==='rotate'&&!confirm('Bisherigen QR-Code ersetzen? Persönliche Zugänge bleiben gültig.'))return;
+    if(action==='rotate'&&!confirm('QR-Code für „'+c.label+'“ ersetzen? Bereits verteilte Lehrgangs-QR-Codes werden ungültig.'))return;
     if(action==='revoke'&&!confirm('Diesen persönlichen Zugang dauerhaft widerrufen?'))return;
     await call(action,{id:v,enabled:!c.enabled,member:id});await load('courses');
     if(action==='rotate')qr(data.courses.find(x=>x.id===v));return

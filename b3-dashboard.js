@@ -45,8 +45,13 @@
   }
 
   function tile(item, results = {}, legacy) {
+    const open=modes.some(mode=>!current(item,results[mode.key]));
+    const repeat=modes.some(mode=>{
+      const result=results[mode.key];
+      return result&&(!current(item,result)||['again','practice'].includes(result.rating));
+    });
     const title = 'Lage '+esc(number(item.no));
-    return '<section class="tile bd-case"><div><span class="tag">'+title+' · Stand '+esc(item.rev)+'</span>'+
+    return '<section class="tile bd-case" data-no="'+esc(item.no)+'" data-open="'+open+'" data-repeat="'+repeat+'"><div><span class="tag">'+title+' · Stand '+esc(item.rev)+'</span>'+
       '<h4>'+esc(item.label)+'</h4></div>'+modes.map(mode =>
         '<div class="bd-mode" role="group" aria-label="'+title+' · '+mode.name+'">'+
         button(mode.key+':'+item.no, mode.name, mode.key === 'guide')+
@@ -54,21 +59,46 @@
       ).join('')+legacyNote(item, legacy)+'</section>';
   }
 
-  function recommendations(cases, learning) {
-    const picks = [];
-    for (const item of cases) {
-      for (const mode of modes) {
-        const result = learning[item.no]?.[mode.key];
-        if (!result) continue;
-        const old = !current(item, result);
-        if (!old && !['again','practice'].includes(result.rating)) continue;
-        const reason = old ? 'Neue Fassung' : rating(result);
-        picks.push(button(mode.key+':'+item.no, 'Lage '+number(item.no)+' · '+mode.name+' · '+reason));
+  // Retain only the current tab's filters. No participant data goes into the URL.
+  let term='',filter='all';
+  window.bindDashboard = (root,returnNo) => {
+    const search=root.querySelector('#bdSearch');
+    if(!search)return;
+    const groups=root.querySelectorAll('.bd-group');
+    const filters=root.querySelectorAll('[data-filter]');
+    const reset=root.querySelector('#bdReset');
+    function apply(){
+      const q=term.trim().toLowerCase();
+      let count=0;
+      for(const group of groups){
+        let shown=0;
+        for(const row of group.querySelectorAll('.bd-case')){
+          const haystack=[group.querySelector('h3').firstChild.textContent,'Lage '+number(row.dataset.no),row.querySelector('h4').textContent].join(' ').toLowerCase();
+          const match=/^\d+$/.test(q)?Number(q)===Number(row.dataset.no):q.split(/\s+/).every(t=>haystack.includes(t));
+          row.hidden=!match||(filter!=='all'&&row.dataset[filter]!=='true');
+          if(!row.hidden)shown++;
+        }
+        group.hidden=!shown;
+        group.querySelector('h3 small').textContent=' ('+shown+')';
+        count+=shown;
+      }
+      for(const b of filters)b.setAttribute('aria-pressed',String(b.dataset.filter===filter));
+      reset.hidden=!!count;
+    }
+    search.value=term;
+    search.oninput=()=>{term=search.value;apply()};
+    for(const b of filters)b.onclick=()=>{filter=b.dataset.filter;apply()};
+    reset.querySelector('button').onclick=()=>{search.value=term='';filter='all';apply();search.focus()};
+    apply();
+    if(returnNo){
+      const currentRow=Array.from(root.querySelectorAll('.bd-case:not([hidden])')).find(row=>Number(row.dataset.no)===Number(returnNo));
+      if(currentRow){
+        const heading=currentRow.querySelector('h4');
+        heading.tabIndex=-1;heading.focus({preventScroll:true});
+        currentRow.scrollIntoView({block:'nearest'});
       }
     }
-    return picks.length ? '<details class="bd-repeat"><summary>Zum Wiederholen · '+picks.length+
-      '</summary><div>'+picks.join('')+'</div></details>' : '';
-  }
+  };
 
   window.MoinDashboard = (home, linkHtml) => {
     const cases = home.cases;
@@ -76,16 +106,19 @@
     const progress = home.progress || {};
     const group = (title, key) => {
       const list = cases.filter(item => item.group === key);
-      return list.length ? '<section class="bd-group"><h3>'+title+'</h3>'+
+      return list.length ? '<section class="bd-group"><h3>'+title+'<small></small></h3>'+
         list.map(item => tile(item, learning[item.no], progress[item.no])).join('')+'</section>' : '';
     };
     const stats = cases.length
       ? '<div class="bd-summary">'+modes.map(mode => summary(cases, learning, mode)).join('')+'</div>'+
-        '<p class="sub">Es zählen nur Abschlüsse der aktuellen Fassung. Bei jeder Lage seht ihr Datum und Selbsteinschätzung des letzten Abschlusses je Modus.</p>'
+        '<div class="bd-tools"><input id="bdSearch" type="search" aria-label="Lage suchen" placeholder="Nummer, Titel oder Bereich" autocomplete="off">'+
+        '<div class="bd-filter" role="group" aria-label="Lagen filtern">'+
+        [['all','Alle'],['open','Offen'],['repeat','Wiederholen']].map(([key,label])=>'<button type="button" class="action-secondary" data-filter="'+key+'">'+label+'</button>').join('')+
+        '</div></div><div id="bdReset" role="status" hidden>Keine passende Lage. <button class="action-secondary" type="button">Alle anzeigen</button></div>'
       : '<p>Für diesen Lehrgang sind noch keine Lagen freigegeben.</p>';
-    return '<div class="bd"><h2>Meine Selbsttrainingslagen</h2>'+stats+linkHtml+
-      '<div class="line">'+(cases.length ? button('random','Zufällige Prüfung',true) : '')+button('home','Aktualisieren')+'</div>'+
-      recommendations(cases, learning)+group('Führungsvorgang','th')+group('Taktische Ausrichtung','tactic')+
-      '<div class="nav"><a href="./">MoinSim</a>'+button('forget','Zugang auf diesem Gerät entfernen')+'</div></div>';
+    return '<div class="bd"><div class="bd-head"><h2>Meine Lagen</h2>'+(cases.length ? button('random','Zufällige Prüfung') : '')+'</div>'+
+      linkHtml+stats+group('Führungsvorgang','th')+group('Taktische Ausrichtung','tactic')+
+      '<p class="sub">Offen bedeutet, dass mindestens ein Modus der aktuellen Fassung noch fehlt. Unter „Wiederholen“ findest du neue Fassungen und Lagen mit Trainingsbedarf oder Unsicherheit.</p>'+
+      '<div class="nav">'+button('home','Aktualisieren')+button('forget','Zugang auf diesem Gerät entfernen')+'</div></div>';
   };
 })();

@@ -83,9 +83,9 @@ window.B3WorkView=function(root,d,api){
  function activeView(){
    return (m.stage==='change'?'<div class="warn"><strong>'+e(m.latest('care')?.unit===2?'Angriffstrupp meldet':'Lageänderung am Patienten')+'</strong><p>'+e(c.change)+'</p>Überprüfen Sie Ihren Entschluss.</div>':'')+
     '<p>'+e(m.stage==='work'?d.approach:'Formulieren Sie Ihre Entscheidung und veranlassen Sie nötige Änderungen.')+'</p>'+help('Leitfragen zur Beurteilung','Welche Gefahr steht im Vordergrund? Welche Wirkung haben Sie festgestellt? Welche Kräfte stehen Ihnen zur Verfügung? Begründen Sie Ihren Entschluss.')+
-    '<div class="wpTools">'+btn('look','Erkunden')+btn('monitor','Patient')+btn('brief',commands.briefed('work')?'Einweisung prüfen':'Mannschaft einweisen')+btn('order',commands.unfinished(m.stage)?'Befehl fortsetzen':'Befehl')+btn('check','Kontrolle')+btn('radio','Funkgerät')+'</div>'+
+    '<div class="wpTools" role="group" aria-label="Maßnahmen">'+btn('look','Erkunden')+btn('monitor','Patient')+btn('brief',commands.briefed('work')?'Einweisung prüfen':'Einweisen')+btn('order',commands.unfinished(m.stage)?'Befehl fortsetzen':'Befehl geben',true)+btn('check','Kontrolle')+btn('radio','Funkgerät')+'</div>'+
     (panel?'<section class="wpPanel" id="wp-panel" tabindex="-1">'+body()+'<div class="line">'+btn('close','Schließen')+'</div></section>':'')+
-    '<div class="nav">'+btn('tick','+ 15 Sekunden')+btn('skip','Vorspulen bis Meldung')+
+    '<div class="nav wpAdvance">'+btn('tick','+ 15 Sekunden')+btn('skip','Bis zur Meldung')+
     (m.stage==='work'?btn('change','Befehlsgebung abgeschlossen',true):'')+'</div><small>Die Einsatzzeit läuft bei Aktionen und beim Vorspulen. Wichtige Meldungen halten den Vorlauf an.</small>';
  }
  const history=()=>B3Overview.history(m.log.map(x=>({...x,first:clock(x.real),second:'+'+clock(x.sec)})),c.units);
@@ -144,6 +144,10 @@ window.B3WorkView=function(root,d,api){
     if(!cache.has(photo))cache.set(photo,api.photo(photo));
     cache.get(photo).then(show,fail);
    }
+   for(const action of root.querySelectorAll('.wpTools button')){
+     if(panel)action.setAttribute('aria-controls','wp-panel');
+     action.setAttribute('aria-expanded',String(action.dataset.work===panel||(action.dataset.work==='look'&&['detail','summary'].includes(panel))));
+   }
    if(get('command'))commands.mount(get('command'),{guide,stage:m.stage,
      open:panel==='order'?(commands.unfinished(m.stage)?'catalog':'unit'):'home',
      targets:Number(d.n)===12?['Roter Pkw','Gelber Pkw','Fahrerplatz','Geräteablage']:[]});
@@ -159,6 +163,7 @@ window.B3WorkView=function(root,d,api){
    const focus=get('msg')||get('panel')||root.querySelector('h2');
    focus.focus({preventScroll:true});
    if(panel==='detail'||!m.active()||(m.log.length===1&&!panel))root.scrollIntoView({block:'start'});
+   else if(panel&&!flash)focus.scrollIntoView({block:'start'});
    else focus.scrollIntoView({block:'nearest'});
  }
  function save(){

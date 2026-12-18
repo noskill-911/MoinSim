@@ -118,7 +118,7 @@
  // Load the existing view only after checking the route. No participant
  // endpoint is allowed by this page's content security policy.
  const client=document.createElement('script');
- client.src='b3.js?v=22';
+ client.src='b3.js?v=23';
  client.onerror=()=>{root.textContent='Die Vorschau konnte nicht geladen werden. Bitte die Seite erneut öffnen.'};
  document.body.append(client);
 })();

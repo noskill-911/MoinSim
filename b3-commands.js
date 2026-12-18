@@ -114,6 +114,8 @@ window.B3Commands = function(options) {
    }
    function catalog(){
      return '<h3>'+e(units[draft.unit])+' · Auftrag dokumentieren</h3><p class="sub">Nur Gesprochenes markieren. Mehrere Aufgaben lassen sich anschließend sortieren.</p>'+
+       '<input type="search" class="bcSearch" aria-label="Auftrag suchen" placeholder="Auftrag suchen" autocomplete="off">'+
+       '<p class="sub bcNone" role="status" hidden>Kein Treffer. Suchbegriff ändern oder löschen.</p>'+
        groups.map(([title,group])=>{
          const keys=Object.keys(group).filter(k=>Object.hasOwn(labels,k));
          return keys.length?'<details class="bcGroup"><summary>'+e(title)+'<span></span></summary>'+groupOptions(keys)+'</details>':'';
@@ -126,17 +128,19 @@ window.B3Commands = function(options) {
        (pending().length?'<label class="bcReplace"><input id="wp-replace" type="checkbox"'+(draft.replace?' checked':'')+'> Laufenden Auftrag ausdrücklich ablösen</label>':'')+
        '<p hidden role="alert"></p><div class="line">'+button('submit','Auftrag vermerken',true)+button('speak','Zum Wortlaut')+button('discard','Verwerfen')+'</div>';
    }
+   function unitList(){
+     return '<h3>Befehl an</h3><div class="bcGrid bcUnits">'+units.map((u,i)=>
+       button('to:'+i,u+(dispatch?.occupied(u)||engine?.pendingFor(i).length?' · gebunden':''))).join('')+'</div>';
+   }
    function content(){
-     const start=button('unit','Befehl geben',true);
-     const resume=draft.spoken?button('resume','Dokumentation fortsetzen',true):start;
+     const resume=draft.spoken?button('resume','Dokumentation fortsetzen',true):unitList();
      if(state==='home')return ('<h3>'+heading+'</h3><p>'+(checks.has(key)?'Einweisung gesprochen.':'Sprechen Sie frei. Was muss Ihre Mannschaft jetzt wissen?')+'</p>')+
-       '<div class="line">'+(checks.has(key)?button('check','Einweisung überprüfen'):button('brief','Einweisung gesprochen',true))+resume+'</div>'+
+       '<div class="line">'+(checks.has(key)?button('check','Einweisung überprüfen'):button('brief','Einweisung gesprochen',true))+'</div>'+resume+
        (history.length?'<small>'+history.length+(history.length===1?' Befehl':' Befehle')+' dokumentiert</small>':'');
      if(state==='check')return '<h3>Was haben Sie angesprochen?</h3><p class="sub">Freiwillige Selbstkontrolle</p>'+
        topics.map((t,i)=>'<label class="bcTopic"><input type="checkbox" data-topic="'+i+'"'+(checks.get(key).has(i)?' checked':'')+'> '+e(t)+'</label>').join('')+
-       '<div class="line">'+resume+button('home','Fertig')+'</div>';
-     if(state==='unit')return '<h3>Auftrag an</h3><div class="bcGrid">'+units.map((u,i)=>
-       button('to:'+i,u+(dispatch?.occupied(u)||engine?.pendingFor(i).length?' · gebunden':''))).join('')+'</div>'+button('home','Zurück');
+       '<div class="line">'+button('home','Einweisung abschließen')+'</div>'+resume;
+     if(state==='unit')return unitList()+button('home','Zurück');
      if(state==='speak')return '<h3>'+e(units[draft.unit])+'</h3>'+
        (pending().length?'<p class="warn">Laufender Auftrag · '+pending().map(j=>e(j.label)).join(' · ')+'</p>':'')+
        '<p>Sprechen Sie Ihren Befehl jetzt im Wortlaut. Es erfolgt keine Tonaufnahme.</p>'+
@@ -150,7 +154,31 @@ window.B3Commands = function(options) {
      if(state==='catalog')refresh();
      if(next){host.focus({preventScroll:true});host.scrollIntoView({block:'start'})}
    }
-   host.oninput=ev=>{if(ev.target.id==='wp-free')draft.note=ev.target.value};
+   host.oninput=ev=>{
+     if(ev.target.id==='wp-free')draft.note=ev.target.value;
+     if(!ev.target.matches('.bcSearch'))return;
+     const term=ev.target.value.trim().toLowerCase();
+     let found=false;
+     for(const g of host.querySelectorAll('.bcGroup')){
+       if(term&&!g.hasAttribute('data-open'))g.dataset.open=String(g.open);
+       let any=false;
+       for(const entry of g.querySelectorAll('label')){
+         const name=labels[entry.querySelector('input').value];
+         const words=(g.querySelector('summary').firstChild.textContent+' '+name).toLowerCase();
+         entry.hidden=!term.split(/\s+/).every(t=>words.includes(t));
+         if(!entry.hidden)any=true;
+       }
+       for(const field of g.querySelectorAll('fieldset'))field.hidden=!field.querySelector('label:not([hidden])');
+       g.hidden=!any;
+       if(term)g.open=any;
+       else if(g.hasAttribute('data-open')){
+         g.open=g.dataset.open==='true'||!!g.querySelector('input:checked');
+         delete g.dataset.open;
+       }
+       found||=any;
+     }
+     find('.bcNone').hidden=found;
+   };
    host.onchange=ev=>{
      const x=ev.target;
      if(x.name==='wpTask'){

@@ -1,0 +1,118 @@
+/* Shared by the B3 exercise, the instructor rehearsal and self-training administration. */
+.b3 :is(button,a.action,summary){touch-action:manipulation}
+.b3 :is(button,a,input,select,summary,textarea):focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+#b3main :is(h2,h4)[tabindex="-1"]:focus,#bpWho:focus{outline:none}
+#b3 .page-banner{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.22rem .65rem;padding:.7rem 1rem;margin-bottom:.75rem}
+#b3 .banner-topline{display:contents}
+#b3 .banner-label{grid-area:1/1;justify-self:start}
+#b3 .theme-toggle{grid-area:1/2/3/3}
+#b3mode{grid-area:2/1;font-size:clamp(1.13rem,4vw,1.52rem);margin:0;line-height:1.2}
+#b3state{grid-area:3/1/4/-1;color:#d9ebfa;font-size:.86rem}
+.b3 .bd-head,.b3 .bd-tools{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.b3 .bd-head h2{margin:0}
+.b3 .bd-head button{font-size:.9rem;padding-inline:.65rem}
+.b3 .bd>details{background:none;border:0;padding:0;margin:0}
+.b3 .bd>details summary{line-height:1.3;padding:.7rem 0;color:var(--blue);font-size:.92rem}
+.b3 .bd-summary>div{padding:.5rem .75rem;line-height:1.35}
+.b3 .bd-summary progress{height:.6rem}
+.b3 .bd-summary b{margin-top:.25rem;font-size:.95rem}
+.b3 .bd-tools{margin-top:1rem}
+.b3 .bd-tools input{margin:0;flex:1 1 13rem;min-height:44px}
+.b3 .bd-filter{display:flex;gap:.2rem;flex:1 1 auto;padding:.18rem;border-radius:.6rem;background:var(--surface-soft);border:1px solid var(--line)}
+.b3 .bd-filter button{flex:1 0 auto;background:transparent;color:var(--muted);border:0;font-size:.92rem;font-weight:600;padding:.5rem}
+.b3 .bd-filter button[aria-pressed=true]{background:var(--nav-active);color:white}
+.b3 .bd-group{margin-top:1rem}
+.b3 .bd-group h3 small{font-weight:500}
+.b3 .bd-case{padding:.8rem;background:var(--surface)}
+.b3 .bd-case:focus-within{border-color:var(--active-line);background:var(--active-surface)}
+.b3 .bd-mode button{font-weight:600}
+.b3 .b3Progress{display:block;height:.5rem;margin:.25rem 0 .55rem}
+.b3 .b3Step{background:var(--surface);padding:.65rem 0;align-items:stretch}
+.b3 .b3Step button{font-weight:600}
+.b3 .b3Step [data-b3=next]{margin-inline-start:auto}
+.b3 .b3Step [data-b3=back]{flex:0 0 auto}
+.b3 .b3Step+button{display:block;margin:0 auto;border-color:transparent;color:var(--muted)}
+.b3 .b3Step+button:hover{color:var(--blue)}
+.b3 .b3-disclosure{font-size:.9rem;line-height:1.45}
+.b3 .bpChoices{display:grid;grid-template-columns:1.2fr 1fr 1fr}
+#bpDialog .bpChoices button{padding:.4rem .25rem;font-weight:600}
+#bpDialog .bpChoices button:not([aria-pressed=true]):hover{background:var(--hover-surface)}
+#bpDialog .bpChoices button[aria-pressed=true]{background:var(--nav-active);color:#fff;border-color:var(--nav-active);outline:0}
+#bpDialog .bpChoices button::after{content:none}
+#bpDialog .bpUnits,#bpCare>.line{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;align-items:stretch}
+#bpCare>.line :is([data-path=medical],p.good){grid-column:1/-1}
+#bpCare>.line p.good{margin:0}
+#bpCare>.line p.good+button:not([data-path=medical]){grid-column:1/-1}
+#bpAssign{padding-top:.6rem;border-top:1px solid var(--line);scroll-margin-top:6rem}
+#bpAssign :is(h3,p){margin:.2rem 0 .6rem}
+#bpAssign button{padding:.6rem .35rem}
+#bpDialog :is(button,summary){scroll-margin-top:6rem}
+#bpDialog .bpContent{padding-bottom:1rem}
+.b3 .bcUnits,.b3 .wpTools{grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:.5rem}
+.b3 .bcUnits button{text-align:center;padding:.5rem .25rem}
+.b3 .bcGroup label{cursor:pointer;padding:.35rem;border-radius:var(--radius)}
+.b3 .bcGroup label:has(input:checked){background:var(--active-surface);color:var(--navy)}
+.b3 .bcGroup label:has(input:disabled){opacity:.65;cursor:default}
+.b3 .wpTools button[aria-expanded=true]{box-shadow:inset 0 -4px 0 var(--green-line)}
+.b3 .wpAdvance{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.b3 .wpAdvance [data-work=change]{grid-column:1/-1;font-weight:700}
+.b3 .wpAdvance button{height:100%;padding-inline:.4rem}
+#b3tabs{margin-bottom:.55rem;padding-bottom:.6rem}
+#b3admin .msSearch{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:0}
+#b3admin .msSearch input{flex:1 1 13rem}
+#b3admin .msSearch select{flex:0 1 11rem;margin:0}
+#b3admin .msShortcuts{display:flex;gap:.45rem;flex-wrap:wrap}
+#b3admin .msShortcuts button{min-width:0;font-size:.9rem;padding-inline:.65rem}
+#b3admin .msQuick{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;margin:.6rem 0 0}
+#b3admin .msQuick strong{font-size:.87rem;color:var(--muted)}
+#b3admin .msQuick button{min-width:0;font-size:.92rem;padding:.45rem .7rem;font-weight:650}
+body:has(#b3admin:not([hidden]) #courseQR) #trainerLoginLink{visibility:hidden}
+#b3state{text-wrap:balance}
+#b3admin .msInfo{font-size:.88rem;margin:.45rem 0 .9rem}
+#b3admin .pilotEntry{display:flex;align-items:center;min-height:44px;color:var(--blue);font-weight:600}
+#b3admin .msCase details{margin-top:.5rem;padding:0}
+#b3admin .msCase summary{padding:.7rem 0}
+#b3admin .courseRisk{margin:1rem 0 0;padding:.6rem .25rem 0;border:none;border-top:1px solid var(--line);background:transparent}
+#b3admin .courseRisk summary{padding:.6rem 0;color:var(--muted)}
+#b3admin .courseRisk button{color:var(--red-ink);border-color:var(--red-line);background:var(--red-bg)}
+#b3admin .qr input{max-width:38rem}
+#b3admin .qr:focus{outline:none}
+#b3admin .qr h2{margin-block:.15rem}
+#b3admin .qr .tag{font-size:.77rem}
+#b3admin .qr p{margin-block:.35rem}
+#b3admin .msQuick button:hover{background:var(--active-surface)}
+#b3admin .msQuick{padding-block:.15rem}
+#b3admin .qr+.line{justify-content:center}
+@media screen and (min-height:32rem){
+  #b3main .b3Step{position:sticky;bottom:0;z-index:3;box-shadow:0 -6px 12px -10px #001c37aa;padding-bottom:max(.65rem,env(safe-area-inset-bottom))}
+  #b3main:has(.b3Step) :is(input,textarea,button,summary,a,select,[tabindex]){scroll-margin-bottom:6rem}
+}
+@media(max-width:44rem){
+  #b3main{padding:.8rem}
+  #b3 .page-banner{padding:.6rem .8rem}
+  #b3admin .msSearch{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+  #b3admin .msSearch input:not(:has(+select)),#b3admin .msShortcuts{grid-column:1/-1}
+  #b3admin .msShortcuts button{flex:1 1 auto;font-size:.85rem;padding:.5rem .4rem}
+  #b3admin .msSearch :is(input,select){padding-inline:.4rem;font-size:1rem}
+  #b3admin .msQuick button{font-size:.86rem;flex:1 1 auto;padding-inline:.35rem}
+  #b3admin .msCases{margin-top:.4rem}
+  #b3admin .msCase>.line>*{flex:1 1 7rem;padding-inline:.3rem}
+  #b3admin .qr+.line,.b3 .wpTools,.b3 .bcUnits{display:grid;grid-template-columns:1fr 1fr}
+  .b3 .b3Step [data-b3=next]{flex:1 1 9rem}
+  .b3 .b3Step button{font-size:.92rem;padding:.6rem}
+  .b3 .bd-summary>div,.b3 .bd-case{padding:.55rem}
+  .b3 .bd-filter button{padding-inline:.25rem;font-size:.875rem}
+  .b3 .bd-group h3{font-size:1.08rem}
+  #bpDialog .bpContent{padding-inline:.7rem}
+  #bpDialog .bpChoices button{font-size:.86rem}
+  #bpDialog .bpUnits button,.b3 .bcUnits button{font-size:.9rem}
+  #bpCare>.line button{padding-inline:.35rem}
+}
+@media(max-width:365px){
+  #bpDialog .bpChoices{grid-template-columns:1fr}
+  #b3admin .msSearch{grid-template-columns:1fr}
+  #b3admin .msQuick strong{flex-basis:100%}
+}
+@media print{
+  #b3admin .courseRisk,#qrStatus,.b3 .b3Step{display:none!important}
+}

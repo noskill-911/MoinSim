@@ -99,12 +99,22 @@
  function status(d){state.textContent=d.label+' · Zugang '+d.member+' · gültig bis '+date(d.until)+' Uhr'}
  const linkBox=()=>'<details><summary>Persönlichen Link speichern</summary><p>Als Lesezeichen speichern oder für das eigene Zweitgerät kopieren. Bitte nicht weitergeben.</p><input aria-label="Persönlicher Link" id="personal" readonly value="'+e(url())+'">'+b('copy','Link kopieren')+'</details>';
  async function dashboard(data){
+   const returnNo=item?.n;
    home=data||await call('home');people.reset();overview=null;recon=attempt=null;item=null;review=null;saveLink();status(home);
    show(window.MoinDashboard(home,linkBox()));
+   window.bindDashboard?.(root,returnNo);
    if(data||read(storage)!==key)root.querySelector('#personal').closest('details').open=true
  }
- let overview,showSummary=false;
+ let overview,showSummary=false,started=false;
+ function leaveExercise(){
+   return preview||!item||!started||root.querySelector('.brRating')||
+     confirm('Laufende Übung verlassen? Dieser Durchlauf wird nicht als Abschluss gespeichert. Bereits abgeschlossene Lagen bleiben erhalten.');
+ }
+ $('b3back').addEventListener('click',ev=>{
+   if(!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey&&!leaveExercise())ev.preventDefault();
+ });
  function start(){
+   started=item.phase?.version===1;
    encountered.clear();revealed.clear();showSummary=false;
    forces?.detach();forces=null;dispatch?.detach();dispatch=null;
    commands=null;formation=B3Formation();
@@ -213,7 +223,7 @@
    const next=steps[step+1],gate=next===1&&d.event;
    const complete=guide&&!showSummary&&!recon.shown()&&s===d.media.length-1;
    const label=complete?'Erkundung abschließen':gate?'Entschluss steht':({trip:'Anfahrtsphase',explore:'Erkundung',work:'Erste Arbeitsphase',radio:'Rückmeldung',medic:'Rettungsdienst',handover:'Übergabe',end:'Einsatzende',discussion:'Nachbesprechung'}[next]||(next===undefined?'Abschließen & auswerten':next===0?'Eintreffen':'Weiter erkunden'));
-   show('<div class="tag">LAGE '+num(d.n)+' · V'+d.rev+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><h2>'+title+'</h2>'+body+'<div class="nav">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle',guide?'Zur Prüfungssimulation':'Zur geführten Ansicht')));
+   show('<div class="tag">LAGE '+num(d.n)+' · V'+d.rev+' · '+(guide?'GEFÜHRT':'PRÜFUNG')+' · '+(step+1)+' / '+steps.length+'</div><progress class="b3Progress" aria-label="Fortschritt in der Lage" max="'+steps.length+'" value="'+(step+1)+'"></progress><h2>'+title+'</h2>'+body+'<div class="nav b3Step">'+(step?b('back','Zurück'):'')+b('next',label+' →',true)+'</div>'+(!preview?b('home','Zur Lagenauswahl'):b('toggle',guide?'Zur Prüfungssimulation':'Zur geführten Ansicht')));
    if(s!=='dep'&&s!=='discussion'){
      forces?.mount(root.querySelector('h2'));
      dispatch?.mount(root.querySelector('.brForces'),s!=='trip');
@@ -384,6 +394,7 @@
  async function act(cmd){
    const [action,v]=cmd.split(':');
    if(action==='retry')return location.reload();
+   if(action==='home'&&!leaveExercise())return;
    if(action==='resume'||action==='home')return dashboard();
    if(action==='activate'){
      const cache=storage+':pending:'+course.id;
@@ -448,6 +459,7 @@
      }
      if(step===steps.length-1){const f=preview?review:await call('finish',activeCase());steps=[];return self(f)}
      if(!preview)await call('status',activeCase());
+     started=true;
      if(steps[step]==='handover')dispatch?.handover();
      // A single, explicit completion screen after the last successfully loaded view.
      if(mode==='guide'&&!recon.shown()&&steps[step]===item.media.length-1)showSummary=true;
@@ -469,13 +481,13 @@
    if(cmd&&root.querySelector('[data-b3='+cmd+']')){ev.preventDefault();run(()=>act(cmd))}
  });
  let touch;
- root.addEventListener('touchstart',ev=>{touch=!people.isOpen()&&ev.touches.length===1&&!ev.target.closest('video,input,textarea,select,summary,.bc,.bdDispatch')?ev.touches[0]:null},{passive:true});
+ root.addEventListener('touchstart',ev=>{touch=!people.isOpen()&&ev.touches.length===1&&!zoom.open&&!ev.target.closest('video,input,textarea,select,summary,button:not(.photo),a,.bc,.bdDispatch')?ev.touches[0]:null},{passive:true});
  root.addEventListener('touchend',ev=>{
-   if(!touch||people.isOpen())return;const dx=ev.changedTouches[0].clientX-touch.clientX,dy=ev.changedTouches[0].clientY-touch.clientY;touch=null;
+   if(!touch||people.isOpen()||zoom.open)return;const dx=ev.changedTouches[0].clientX-touch.clientX,dy=ev.changedTouches[0].clientY-touch.clientY;touch=null;
    const cmd=dx<0?'next':'back';
    if(Math.abs(dx)>65&&Math.abs(dx)>2*Math.abs(dy)&&root.querySelector('[data-b3='+cmd+']')){if(ev.cancelable)ev.preventDefault();run(()=>act(cmd))}
  },{passive:false});
- const check=()=>{if(!document.hidden&&home&&!busy)run(async()=>{if(!item)return dashboard();status(await call('status',activeCase()))})};
+ const check=()=>{if(!document.hidden&&home&&!busy)run(async()=>{if(!item){if(root.querySelector('#bdSearch:focus,.bd details[open]'))return;return dashboard()}status(await call('status',activeCase()))})};
  document.addEventListener('visibilitychange',check);
  setInterval(()=>{if(item&&home)check()},60000);
  run(init)

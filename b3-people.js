@@ -106,7 +106,8 @@ window.B3People = function(dialog, request, mark, questions, roster) {
       mark('choice:'+active.idx+':'+active.changes++,(previous?'Einordnung geändert':'Erste Einordnung')+' · '+active.role+' · '+labels[active.choice]);
       for(const b of dialog.querySelectorAll('[data-assessment]'))b.setAttribute('aria-pressed',String(b===button));
       updateLinks();
-      showAction(active)
+      showAction(active);
+      get('bpCare').scrollIntoView({block:'nearest'});
     }
     if(cmd==='end'){
       active.ended=true;
@@ -117,11 +118,6 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     if(cmd==='cancel'){
       cancelChoice();showAction(active);
       get('bpCare').querySelector('[data-path="'+button.dataset.path+'"]')?.focus();
-    }
-    if(cmd==='confirm'){
-      get('bpConfirm').hidden=true;
-      get('bpAssign').hidden=false;
-      get('bpAssign').querySelector('button:enabled')?.focus();
     }
     if(cmd==='assign')refresh('care',button.dataset.unit,button.dataset.path);
     if(cmd==='retry')refresh(initialOp(active))
@@ -415,13 +411,15 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     if(path==='bind'||path==='support')active.help=path;
     showAction(active,path);
     const task={bind:'das Binden',support:'das Betreuen',medical:'die medizinische Erstversorgung'}[path];
-    const question=path==='medical'?'Habt ihr die medizinische Erstversorgung befohlen? Der Trupp übernimmt nach einer Minute.':'Habt ihr '+task+' eingeleitet?';
-    const cancel='<button type="button" data-person="cancel" data-path="'+path+'" class="action-secondary">Abbrechen</button>';
-    get('bpDecision').innerHTML='<div id="bpConfirm"><p>'+question+'</p>'+
-      '<div class="line"><button type="button" data-person="confirm" id="bpYes">Ja, bestätigen</button>'+cancel+'</div></div>'+
-      '<div id="bpAssign" hidden><p><strong>Wer übernimmt '+task+'?</strong></p><div class="line">'+
-      optionsFor(active,path).map(unit=>'<button type="button" data-person="assign" data-path="'+path+'" data-unit="'+unit+'">'+unit+'</button>').join('')+cancel+'</div></div>';
-    updateOptions();get('bpYes').focus();
+    const help=path==='medical'?'Der Trupp übernimmt nach einer Minute. ':'';
+    get('bpDecision').innerHTML='<section id="bpAssign" aria-labelledby="bpWho">'+
+      '<h3 id="bpWho" tabindex="-1">Wer übernimmt '+task+'?</h3>'+
+      '<p class="sub">'+help+'Mit der Auswahl bestätigst du den Auftrag.</p>'+
+      '<div class="bpUnits">'+optionsFor(active,path).map(unit=>'<button type="button" data-person="assign" data-path="'+path+'" data-unit="'+unit+'">'+unit+'</button>').join('')+
+      '<button type="button" data-person="cancel" data-path="'+path+'" class="action-secondary">Abbrechen</button></div></section>';
+    updateOptions();
+    get('bpWho').focus({preventScroll:true});
+    get('bpAssign').scrollIntoView({block:'nearest'});
   }
   function buildMonitor(){
     get('bpCare').innerHTML='<section class="bpMonitor" aria-label="Patientenmonitor"><div class="bpHeadline"><strong>Monitor</strong><span>Seit Erstversorgung <time id="bpTime"></time></span></div>'+
@@ -459,7 +457,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
     const id=++serial;
     clearTimeout(timer);
     const path=op==='contact'?'contact':op==='monitor'?'medical':action;
-    if(op==='care'&&get('bpYes')){
+    if(op==='care'&&get('bpAssign')){
       dialog.querySelector('fieldset').disabled=true;
       get('bpCare').querySelectorAll('button').forEach(b=>b.disabled=true)
     }
@@ -491,7 +489,7 @@ window.B3People = function(dialog, request, mark, questions, roster) {
       if(/gesperrt|abgelaufen|unbekannt|Stand der Lage|erneut als Ausbilder|aktualisiert|freigegeben/i.test(err.message)){
         get('bpPerson').replaceChildren()
       }
-      if(get('bpYes')){dialog.querySelector('fieldset').disabled=false;showAction(x)}
+      if(get('bpAssign')){dialog.querySelector('fieldset').disabled=false;showAction(x)}
       const note=get('bpError');
       note.hidden=false;note.innerHTML='<p>'+e(err.message)+'</p><button type="button" data-person="retry">Erneut laden</button>';
       if(get('bpStatus')){get('bpStatus').textContent='Verbindung unterbrochen · letzte Messung';get('bpTrace').hidden=true;}
