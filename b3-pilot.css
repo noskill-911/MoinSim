@@ -1,0 +1,11 @@
+.b3 .pilotFlag{display:flex;align-items:center;flex-wrap:wrap;gap:.2rem .8rem;padding:.65rem .85rem;margin:.75rem 0;background:var(--active-surface);border:1px solid var(--active-line);color:var(--navy);border-radius:var(--radius);font-size:.92rem}
+.b3 .pilotFlag a{margin-left:auto;color:var(--blue)}
+.b3 .pilotLinks a{display:grid;align-content:start;gap:.5rem;text-decoration:none;color:var(--ink);padding:1rem}
+.b3 .pilotLinks strong{font-size:1.13rem;color:var(--blue)}
+.b3 .pilotLinks small{font-weight:bold;letter-spacing:.08em}
+.b3 .pilotLinks a:is(:hover,:focus-visible){background:var(--active-surface);border-color:var(--blue)}
+.b3 .pilotNote{background:var(--active-surface);border-left:4px solid var(--blue);padding:.8rem;margin:.7rem 0}
+.b3 .pilotNote h3{font-size:1.04rem}
+.b3 .pilotNote p:last-child{margin-bottom:0}
+.b3 .pilotNote.wait{border-color:var(--yellow-line);background:var(--yellow-bg);color:var(--yellow-ink)}
+.b3 .pilotNote button{white-space:normal;max-width:100%}
